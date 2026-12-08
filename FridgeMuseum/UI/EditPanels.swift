@@ -425,7 +425,8 @@ struct TagEditor: View {
                     .onSubmit(addDraft)
                     .submitLabel(.done)
                 Button(action: addDraft) {
-                    Text("加入").font(.fm(15, bold: true))
+                    // Own key: 加入 alone is the Family Museum's Join (en Join / ja 参加). zh-Hant still shows 加入.
+                    Text("tag.add").font(.fm(15, bold: true))
                 }
                 .buttonStyle(SoftPillStyle())
                 .frame(width: 80)

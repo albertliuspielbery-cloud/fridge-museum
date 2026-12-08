@@ -817,6 +817,30 @@
         }
       }
     },
+    "tag.add" : {
+      "comment" : "Tag editor: button next to the new-tag field that adds the typed tag. Not the Family Museum 加入 (Join).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入"
+          }
+        }
+      }
+    },
     "一次買斷，不是訂閱。支援「家人共享」。" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8378,7 +8402,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使った画材"
+            "value" : "素材"
           }
         }
       }
@@ -9237,7 +9261,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "作品を自分の美術館にコピーして退出"
+            "value" : "自分の美術館にコピーして退出"
           }
         }
       }
