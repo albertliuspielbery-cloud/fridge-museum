@@ -26,6 +26,8 @@ struct SettingsView: View {
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
     @AppStorage(Diagnostics.mainLensKey) private var cameraMainLens = false
     @State private var versionTaps: [Date] = []
+    /// Screenshot scene `school-calendar` (`only:` it; not in the default list): opens 學期制度 once the sheet is up.
+    @State private var demoSchoolCalendar = false
 
     static let privacyURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/privacy.html")!
     static let supportURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/support.html")!
@@ -262,6 +264,12 @@ struct SettingsView: View {
                 }
             }
             .overlay(alignment: .topLeading) { if DemoMode.scene("settings") { ReadyMarker() } }
+            .navigationDestination(isPresented: $demoSchoolCalendar) { SchoolCalendarPicker() }
+            .task {
+                guard DemoMode.scene("school-calendar") else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                demoSchoolCalendar = true
+            }
         }
     }
 

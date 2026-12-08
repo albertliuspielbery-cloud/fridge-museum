@@ -90,8 +90,14 @@ struct EditView: View {
     @State private var discardAfterPeek = false
     /// 1.5 自動判斷畫作／勞作: what the automatic check did here (a switch with 改回, or a gentle question).
     @State private var kindAdvice: KindAdvice?
-    /// The parent changed the kind in this editor: the automatic check never overrides that.
+    /// The parent changed the kind in this editor, or answered the question (保持…): the automatic check never
+    /// overrides that, nor asks again.
     @State private var kindTouched = false
+    /// The card has been on screen. An automatic switch the parent never saw doesn't stick (see `onDisappear`).
+    @State private var kindAdviceSeen = false
+    /// 收進這次 / 存到手機 wait a moment after an automatic switch to 勞作 shows up (free version): when stepping
+    /// through captures, a tap meant for the previous one must not spend a craft trial before the card can be read.
+    @State private var kindAdviceHold = false
     /// A kind change made by the check (so `onChange(of: kindSelection)` doesn't count it as the parent's).
     @State private var autoKindChange: ArtworkKind?
     /// The check's numbers, for the TestFlight diagnostics card.
@@ -130,9 +136,14 @@ struct EditView: View {
             KindAdviceBanner(advice: kindAdvice, quotaNote: kindQuotaNote(kindAdvice),
                              onUndo: { kindSelection = kindAdvice.from },
                              onAccept: { kindSelection = kindAdvice.to },
-                             onDismiss: { withAnimation(.easeInOut(duration: 0.2)) { self.kindAdvice = nil } })
+                             onDismiss: {
+                                 // 保持…: answered — the later, slower check must not ask again.
+                                 kindTouched = true
+                                 withAnimation(.easeInOut(duration: 0.2)) { self.kindAdvice = nil }
+                             })
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
+                .onAppear { kindAdviceAppeared(kindAdvice) }
         } else if let duplicate, showsDuplicateNotice {
             DuplicateNotice(existing: duplicate, onPeek: { peekDuplicate = true }, onDiscard: { confirmDiscard = true })
                 .padding(.horizontal, Metrics.gutter)
@@ -245,6 +256,10 @@ struct EditView: View {
             if DemoMode.isActive {
                 model.render()
                 DemoMode.configure(editor: model, tool: $tool, compare: $compare, activeCorner: $activeCorner, showLabel: $showLabel)
+                if let advice = DemoMode.kindAdvice {
+                    kindAdviceSeen = true   // a still picture: no announcement, no hold
+                    kindAdvice = advice
+                }
                 return
             }
             // 1.5 自動判斷畫作／勞作, once per capture / import of this launch, before anything is kept. With a depth map
@@ -304,6 +319,13 @@ struct EditView: View {
                 Task { await model.evictCaches() }
                 return
             }
+            // An automatic switch whose card never showed (the editor closed first) doesn't stick: the capture keeps
+            // the kind it was taken as — what 全部收進 counts — and the check runs again when it next opens here.
+            if let advice = kindAdvice, advice.mode == .switched, !kindAdviceSeen, !kindTouched, !artwork.isKept,
+               model.recipe.kind == advice.to {
+                model.recipe.kind = advice.from
+                app.rearmKindCheck(artwork.id)
+            }
             Task {
                 if rendersLater {
                     let edited = model.isDirty
@@ -325,6 +347,7 @@ struct EditView: View {
         if DemoMode.scene("crop-loupe") { return activeCorner != nil && model.source != nil }
         if DemoMode.scene("crop") { return tool == .crop && model.source != nil }
         if DemoMode.scene("edit-craft", "adjust", "brush-craft") { return model.output != nil || model.failed }
+        if DemoMode.scene("kind-switched", "kind-ask") { return model.output != nil && kindAdvice != nil }
         return false
     }
 
@@ -800,14 +823,44 @@ struct EditView: View {
         !artwork.isKept && !artwork.isSample && tool == nil && !compare && !pickingParts && model.output != nil
     }
 
-    /// 「勞作免費試用剩 N 次」 under an automatic switch to 勞作 (free version only).
+    /// 「勞作免費試用剩 N 次」 on a card about 勞作 — an automatic switch to it, or the question — in the free version.
     private func kindQuotaNote(_ advice: KindAdvice) -> String? {
-        guard advice.mode == .switched, advice.to == .craft, !app.store.isUnlocked, app.store.quota.isTracking else { return nil }
+        guard advice.to == .craft, craftTrialsCount else { return nil }
         return app.store.bubbleText(for: .craft)
     }
 
+    /// Keeping a 勞作 here would use one of the free version's craft trials.
+    private var craftTrialsCount: Bool { !app.store.isUnlocked && app.store.quota.isTracking }
+
+    /// 收進這次 / 存到手機 count the kind on screen: not while a kind change is still on its way from the switch to the
+    /// editor's model (a split second), nor during the moment after an automatic switch to 勞作 appears.
+    private var keepBlocked: Bool { model.recipe.kind != kindSelection || kindAdviceHold }
+
+    /// The card is on screen (the first time): VoiceOver hears it — queued, so the editor's own screen change doesn't
+    /// cut it off — and after a switch to 勞作 in the free version, 收進這次 / 存到手機 wait a second.
+    private func kindAdviceAppeared(_ advice: KindAdvice) {
+        guard !kindAdviceSeen else { return }
+        kindAdviceSeen = true
+        let said: String
+        switch (advice.mode, advice.to) {
+        case (.switched, .craft): said = String(localized: "看起來是立體勞作，已切換成「勞作」")
+        case (.switched, .flat): said = String(localized: "看起來是平面畫作，已切換成「畫作」")
+        case (.suggested, .craft): said = String(localized: "這張像是立體勞作嗎？")
+        case (.suggested, .flat): said = String(localized: "這張像是平面畫作嗎？")
+        }
+        UIAccessibility.post(notification: .announcement,
+                             argument: NSAttributedString(string: said, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+        if advice.mode == .switched, advice.to == .craft, craftTrialsCount {
+            kindAdviceHold = true
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                kindAdviceHold = false
+            }
+        }
+    }
+
     /// Applies the check's verdict: switch (depth, sure) with the banner and 改回, or just ask. Never after the parent
-    /// touched the kind switch here, never on a kept artwork or a sample.
+    /// touched the kind switch here (or answered), never on a kept artwork or a sample.
     private func applyKindSuggestion(_ suggestion: KindSuggestion, beforePreview: Bool) {
         kindDiagnostics = suggestion
         guard !kindTouched, !artwork.isKept, !artwork.isSample else { return }
@@ -819,13 +872,16 @@ struct EditView: View {
             // Before the first preview: set it on the model directly, so that preview renders it (the switch's
             // onChange → setKind is then a no-op). Later: the onChange renders it like a tap would.
             if beforePreview { model.recipe.kind = kind }
-            autoKindChange = kind
-            kindSelection = kind
+            // The card has to be seen: a tool panel opened in the first moment would hide it (and the hint line).
+            tool = nil
+            if kindSelection != kind {
+                autoKindChange = kind
+                kindSelection = kind
+            }
+            kindAdviceSeen = false
             withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = KindAdvice(mode: .switched, from: current, to: kind) }
-            let said = kind == .craft ? String(localized: "看起來是立體勞作，已切換成「勞作」")
-                : String(localized: "看起來是平面畫作，已切換成「畫作」")
-            UIAccessibility.post(notification: .announcement, argument: said)
         case .suggest(let kind):
+            kindAdviceSeen = false
             withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = KindAdvice(mode: .suggested, from: current, to: kind) }
         }
     }
@@ -955,7 +1011,7 @@ struct EditView: View {
                 }
                 .buttonStyle(SecondaryCapsuleStyle())
                 .frame(maxWidth: 160)
-                .disabled(model.output == nil || isSaving)
+                .disabled(model.output == nil || isSaving || keepBlocked)
             }
             Button(action: save) {
                 HStack(spacing: 8) {
@@ -964,7 +1020,7 @@ struct EditView: View {
                 }
             }
             .buttonStyle(PrimaryCapsuleStyle())
-            .disabled(isSaving || model.output == nil)
+            .disabled(isSaving || model.output == nil || keepBlocked)
         }
         .padding(.horizontal, Metrics.gutter)
         .padding(.bottom, 6)
@@ -980,6 +1036,7 @@ struct EditView: View {
     }
 
     private func keep() {
+        guard !keepBlocked else { return }
         let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
         // Stepping through pending captures: the commit (and its render) happens when the editor closes, queued
         // behind the walk (onDisappear → AppModel.renderLater).
@@ -994,6 +1051,7 @@ struct EditView: View {
     }
 
     private func save() {
+        guard !keepBlocked else { return }
         isSaving = true
         let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
         let wasPending = !artwork.isKept
@@ -1109,22 +1167,24 @@ struct DuplicateNotice: View {
                     .font(.fm(13.5))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
-                // Side by side when they fit; stacked on narrow phones / long English labels.
+                // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry their
+                // own 5 pt of tap area above and below, so no extra gap here.)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         peekButton
                         discardButton
                     }
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 0) {
                         peekButton
                         discardButton
                     }
                 }
-                .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 5)   // + the pills' 5 pt tap margin = the 10 pt the card had
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Palette.surface)
@@ -1138,11 +1198,13 @@ struct DuplicateNotice: View {
         Button(action: onPeek) {
             Text("看一下")
                 .font(.fm(14.5, bold: true))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Palette.onTeal)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
                 .background(Capsule().fill(Palette.teal))
+                .hintCardTapArea()
         }
         .buttonStyle(.plain)
     }
@@ -1153,10 +1215,11 @@ struct DuplicateNotice: View {
                 .font(.fm(14.5, bold: true))
                 .foregroundStyle(Palette.red)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
                 .overlay(Capsule().strokeBorder(Palette.red, lineWidth: 1.5))
-                .contentShape(Capsule())
+                .hintCardTapArea()
         }
         .buttonStyle(.plain)
     }

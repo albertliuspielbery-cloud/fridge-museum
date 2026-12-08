@@ -132,6 +132,9 @@ enum Palette {
     static let teal = Color(0x227F6E, 0x4FC3A8)
     static let tealInk = Color(0x1F6E60, 0x8FE3CF)
     static let tealSoft = Color(0xD5EFE7, 0x234A48)
+    /// Text on a `teal` pill: white by day; the night-kitchen navy on the brighter night teal, where white would be
+    /// 2.2 : 1 (navy 7 : 1) — the same idea as `primaryInk` and the magnet letters.
+    static let onTeal = Color(0xFFFFFF, 0x1E2340)
     static let switchOff = Color(0xE6D6BF, 0x444A7A)
     static let warn = Color(0xB8361F, 0xFFAB8A)
 
@@ -170,6 +173,12 @@ enum FMFont {
     static var display: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "Huninn-Regular" }
     static var regular: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "ChironGoRoundTC-Regular" }
     static var bold: String { AppLanguage.isJapanese ? "HiraginoSans-W6" : "ChironGoRoundTC-Bold" }
+
+    /// Extra space between wrapped lines, set once at the root (environment `lineSpacing`; a view's own wins).
+    /// Hiragino's line height on iOS is only its em box (its glyphs even reach past it), about 15 % tighter than the
+    /// bundled fonts' 1.12–1.18 em, so wrapped Japanese lines would nearly touch. Single lines are unaffected, so
+    /// fixed-height pills and the magnet letters keep their size. Chinese and English: 0, exactly as before.
+    static var wrappedLineSpacing: CGFloat { AppLanguage.isJapanese ? 4 : 0 }
 }
 
 extension Font {

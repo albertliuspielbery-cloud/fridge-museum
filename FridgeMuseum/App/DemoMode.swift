@@ -68,6 +68,16 @@ enum DemoMode {
 
     // MARK: Editor states
 
+    /// 1.5 自動判斷畫作／勞作 card for UI review (`only: kind-switched,kind-ask`; not in the default shot list): the
+    /// craft photo after an automatic switch to 勞作, and the craft photo taken as a drawing with the question.
+    static var kindAdvice: KindAdvice? {
+        switch scenario {
+        case "kind-switched": KindAdvice(mode: .switched, from: .flat, to: .craft)
+        case "kind-ask": KindAdvice(mode: .suggested, from: .flat, to: .craft)
+        default: nil
+        }
+    }
+
     @MainActor
     static func configure(editor model: EditModel, tool: Binding<EditTool?>, compare: Binding<Bool>,
                           activeCorner: Binding<Int?>, showLabel: Binding<Bool>) {
@@ -127,9 +137,9 @@ enum DemoMode {
                      headline: String(localized: "已掛上冰箱！"), seconds: 600)
         case "pending":
             app.sessionArtworkIDs = seeded.session
-        case "edit-flat", "crop", "crop-loupe", "adjust", "label":
+        case "edit-flat", "crop", "crop-loupe", "adjust", "label", "kind-ask":
             path.wrappedValue.append(Route.edit(seeded.pendingFlat))
-        case "edit-craft", "brush-craft":
+        case "edit-craft", "brush-craft", "kind-switched":
             path.wrappedValue.append(Route.edit(seeded.pendingCraft))
         case "paywall":
             path.wrappedValue.append(Route.edit(seeded.pendingFlat))
@@ -154,7 +164,7 @@ enum DemoMode {
             path.wrappedValue.append(Route.museum)
         case "detail", "share-card":
             path.wrappedValue.append(Route.detail(seeded.featured))
-        case "settings":
+        case "settings", "school-calendar":
             showSettings.wrappedValue = true
         default:
             break
@@ -341,12 +351,19 @@ enum DemoMode {
             p.processingState = .done
             pendingFlatID = p.id
         }
-        if ["edit-craft", "brush-craft"].contains(scenario ?? "") {
+        if ["edit-craft", "brush-craft", "kind-switched"].contains(scenario ?? "") {
             let p = Artwork(kind: .craft, child: kid2, capturedAt: Date(), originalImageData: craftData)
             context.insert(p)
             p.isKept = false
             p.recipe = craftSource.recipe
             pendingCraftID = p.id
+        }
+        // 1.5 kind-ask: the craft photo, taken as a drawing (the editor renders it as one, under the question).
+        if scenario == "kind-ask" {
+            let p = Artwork(kind: .flat, child: kid2, capturedAt: Date(), originalImageData: craftData)
+            context.insert(p)
+            p.isKept = false
+            pendingFlatID = p.id
         }
         try? context.save()
         return Seeded(session: [ids[0], ids[2]], featured: ids[0], pendingFlat: pendingFlatID, pendingCraft: pendingCraftID)
