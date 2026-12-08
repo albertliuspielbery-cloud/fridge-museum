@@ -1,5 +1,7 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
+import ImageIO
 import SwiftData
 import Testing
 @testable import FridgeMuseum
@@ -307,6 +309,50 @@ struct TablePlaneTests {
         let jpeg = try #require(ImageEncoding.jpegData(image, quality: 0.9))
         #expect(DepthReader.read(from: jpeg) == nil)
         #expect(DepthReader.read(from: Data([1, 2, 3])) == nil)
+    }
+
+    /// Depth stored as distance (not disparity) is converted when read — the conversion is only tried for a type
+    /// AVFoundation lists for the map (anything else would raise an Objective-C exception). Returns early where this
+    /// platform can't build or embed a depth map.
+    @Test func depthStoredAsDistanceIsConverted() throws {
+        let w = 64, h = 48
+        var metres = [Float](repeating: 0.35, count: w * h)
+        for y in 16..<32 { for x in 24..<40 { metres[y * w + x] = 0.30 } }
+        let bytes = metres.withUnsafeBufferPointer { Data(buffer: $0) }
+        let description: [String: Any] = [
+            kCGImagePropertyWidth as String: w, kCGImagePropertyHeight as String: h,
+            kCGImagePropertyBytesPerRow as String: w * 4,
+            kCGImagePropertyPixelFormat as String: kCVPixelFormatType_DepthFloat32,
+        ]
+        let info: [AnyHashable: Any] = [
+            kCGImageAuxiliaryDataInfoData as String: bytes,
+            kCGImageAuxiliaryDataInfoDataDescription as String: description,
+            kCGImageAuxiliaryDataInfoMetadata as String: CGImageMetadataCreateMutable(),
+        ]
+        guard let depth = try? AVDepthData(fromDictionaryRepresentation: info) else { return }
+        var writtenType: NSString?
+        guard let aux = depth.dictionaryRepresentation(forAuxiliaryDataType: &writtenType),
+              let auxType = writtenType else { return }
+
+        let ctx = try #require(CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.setFillColor(CGColor(srgbRed: 0.9, green: 0.8, blue: 0.7, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+        let image = try #require(ctx.makeImage())
+        let out = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(out as CFMutableData, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationAddAuxiliaryDataInfo(destination, auxType as CFString, aux as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return }
+        let file = out as Data
+        guard let source = CGImageSourceCreateWithData(file as CFData, nil),
+              CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, auxType as CFString) != nil else { return }
+
+        let map = try #require(DepthReader.read(from: file))
+        #expect(map.width == w && map.height == h)
+        #expect(abs(map.disparity[0] - 1 / 0.35) < 0.05)                 // disparity = 1 / metres
+        #expect(abs(map.disparity[24 * w + 32] - 1 / 0.30) < 0.05)
     }
 }
 

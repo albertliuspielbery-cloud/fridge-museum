@@ -103,6 +103,9 @@ enum DepthReader {
         // The map is stored like the sensor's pixels; the photo's EXIF orientation turns both upright.
         if orientation != .up { d = d.applyingExifOrientation(orientation) }
         if d.depthDataType != kCVPixelFormatType_DisparityFloat32 {
+            // Converting to a type AVFoundation doesn't list for this map raises an Objective-C exception (an odd
+            // third-party depth photo): no depth then.
+            guard d.availableDepthDataTypes.contains(kCVPixelFormatType_DisparityFloat32) else { return nil }
             d = d.converting(toDepthDataType: kCVPixelFormatType_DisparityFloat32)
         }
         guard var map = floats(d.depthDataMap) else { return nil }
