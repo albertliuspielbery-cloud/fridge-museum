@@ -1,6 +1,6 @@
 # ProcessingKit API (for the UI team)
 
-Status: final, implemented on `feat/processing-sync` (CI green).
+Status: current for 1.5.0 (`fix/v1.5`): describes what is implemented; first written for `feat/processing-sync`.
 
 Brush strokes with turning: convert a touch at output-normalized `p` with `mapping.toStrokeSpace(p)` and the radius with
 `mapping.strokeRadius(fromOutputRadius:)` (replaces the old `outputToSource` / warped-image math, which is wrong once turned).
