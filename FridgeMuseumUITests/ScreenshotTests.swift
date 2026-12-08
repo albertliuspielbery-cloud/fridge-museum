@@ -58,12 +58,15 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         let (language, locale): (String, String) = lang.hasPrefix("zh") ? ("(zh-Hant)", "zh_TW")
             : lang.hasPrefix("ja") ? ("(ja)", "ja_JP") : ("(en)", "en_US")
+        // 學期制度 (1.5): Japanese shots show the Japanese terms (1学期…, 年度); zh / en stay on Taiwan's, as before.
+        let schoolCalendar = lang.hasPrefix("ja") ? "japan" : "taiwan"
         let variant = Self.variants[scenario]
         app.launchArguments = [
             "-FMDemo", variant?.scenario ?? scenario,
             "-FMAppearance", look,
             "-AppleLanguages", language,
             "-AppleLocale", locale,
+            "-schoolCalendar", schoolCalendar,
         ] + (variant?.arguments ?? [])
         // iPad landscape shots (1.4.0): SHOTS_ORIENTATION=landscape turns the simulator before launch.
         let landscape = ProcessInfo.processInfo.environment["SHOTS_ORIENTATION"] == "landscape"
