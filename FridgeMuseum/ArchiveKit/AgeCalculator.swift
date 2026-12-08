@@ -30,46 +30,60 @@ enum AgeCalculator {
     }
 }
 
-/// Taiwan school terms. 上學期 = August–January, 下學期 = February–July.
-/// The academic year (學年) is numbered in the ROC calendar by the year it starts in (AD − 1911).
+/// A school term under one 學期制度 (`SchoolCalendar`, 1.5.0; months, labels and grades in SchoolCalendar.swift).
+/// Every date falls in exactly one term, and terms sort chronologically.
+/// Taiwan (the only calendar before 1.5.0, still the default for existing museums): 上學期 = August–January,
+/// 下學期 = February–July; the academic year (學年) is numbered in the ROC calendar by the year it starts in (AD − 1911).
 struct SchoolTerm: Hashable, Comparable, Sendable {
+    /// Taiwan's two halves (`init(academicYear:half:)`, `half`).
     enum Half: Int, Sendable { case first = 0, second = 1 }
 
-    var academicYear: Int
-    var half: Half
+    var system: SchoolCalendar
+    /// AD year in which the school year starts (Taiwan 114學年 → 2025, Japan 2025年度 → 2025, Australia 2026 → 2026).
+    var startYear: Int
+    /// Term within the school year, from 0 (Taiwan: 0 上學期, 1 下學期).
+    var index: Int
 
-    init(academicYear: Int, half: Half) {
-        self.academicYear = academicYear
-        self.half = half
+    init(system: SchoolCalendar, startYear: Int, index: Int) {
+        self.system = system
+        self.startYear = startYear
+        self.index = index
     }
 
-    static func of(_ date: Date, calendar: Calendar = .current) -> SchoolTerm {
+    /// A Taiwan term by its ROC academic year: (114, .first) = 114學年 上學期 (August 2025 – January 2026).
+    init(academicYear: Int, half: Half) {
+        self.init(system: .taiwan, startYear: academicYear + 1911, index: half.rawValue)
+    }
+
+    /// The term `date` falls in. The school year starts in `system.startMonth`; months before it belong to the
+    /// school year that started the calendar year before.
+    static func of(_ date: Date, system: SchoolCalendar = .current, calendar: Calendar = .current) -> SchoolTerm {
         let y = calendar.component(.year, from: date)
         let m = calendar.component(.month, from: date)
-        switch m {
-        case 8...12: return SchoolTerm(academicYear: y - 1911, half: .first)
-        case 1: return SchoolTerm(academicYear: y - 1 - 1911, half: .first)
-        default: return SchoolTerm(academicYear: y - 1 - 1911, half: .second)
+        let start = system.startMonth
+        let monthsIn = (m - start + 12) % 12
+        var index = 0
+        for (i, first) in system.termStartMonths.enumerated() where (first - start + 12) % 12 <= monthsIn {
+            index = i
         }
+        return SchoolTerm(system: system, startYear: m >= start ? y : y - 1, index: index)
     }
 
-    /// AD year in which this academic year starts (August).
-    var startYearAD: Int { academicYear + 1911 }
-    var halfLabel: String { half == .first ? "上學期" : "下學期" }
-    /// "114學年 上學期"
-    var label: String { "\(academicYear)學年 \(halfLabel)" }
-    var sortKey: Int { academicYear * 2 + half.rawValue }
+    /// ROC academic year (Taiwan's 學年): school year 2025 → 114.
+    var academicYear: Int { startYear - 1911 }
+    /// Taiwan's halves: the first term is .first, any later one .second.
+    var half: Half { index == 0 ? .first : .second }
+    /// AD year in which this school year starts.
+    var startYearAD: Int { startYear }
+    /// zh-Hant label (the source text): "114學年 上學期".
+    var label: String { text(.zh) }
+    var sortKey: Int { startYear * 4 + index }
 
     static func < (a: SchoolTerm, b: SchoolTerm) -> Bool { a.sortKey < b.sortKey }
 
-    /// Grade in the Taiwan system for a child with this birthday during this academic year,
-    /// using the Sept-1 cutoff (age on Sept 1 of the start year). nil when younger than 2 or older than 15.
+    /// Grade (zh-Hant names) for a child with this birthday during this school year; nil when the calendar names no
+    /// grades or the child is outside the named years. Taiwan: age on Sept 1 of the start year, 幼幼班 (2) … 國三 (14).
     func gradeLabel(birthday: Date, calendar: Calendar = .current) -> String? {
-        guard let sep1 = calendar.date(from: DateComponents(year: startYearAD, month: 9, day: 1)),
-              let age = AgeCalculator.age(birthday: birthday, at: sep1, calendar: calendar) else { return nil }
-        let names = [2: "幼幼班", 3: "小班", 4: "中班", 5: "大班",
-                     6: "小一", 7: "小二", 8: "小三", 9: "小四", 10: "小五", 11: "小六",
-                     12: "國一", 13: "國二", 14: "國三"]
-        return names[age.years]
+        gradeText(birthday: birthday, calendar: calendar, language: .zh)
     }
 }

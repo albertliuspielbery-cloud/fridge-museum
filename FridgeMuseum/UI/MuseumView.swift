@@ -45,6 +45,8 @@ struct MuseumView: View {
     @State private var kindFilter: ArtworkKind?
     @State private var favoritesOnly = false
     @State private var termFilter: SchoolTerm?
+    /// 學期制度 (Settings): the wall regroups when it changes.
+    @AppStorage(SchoolCalendar.storageKey) private var schoolCalendarRaw = SchoolCalendar.taiwan.rawValue
     @State private var ageFilter: Int?
     @State private var tagFilter: String?
     @AppStorage("museumGrouping") private var groupingRaw = Grouping.term.rawValue
@@ -77,6 +79,8 @@ struct MuseumView: View {
     }
 
     private var grouping: Grouping { Grouping(rawValue: groupingRaw) ?? .term }
+    /// Same value as `SchoolCalendar.current`, read through @AppStorage so the wall follows a change.
+    private var schoolCalendar: SchoolCalendar { SchoolCalendar(rawValue: schoolCalendarRaw) ?? .taiwan }
     /// Demo screenshots pin their own mode, so a mode left over from another scene never leaks in.
     private var viewMode: MuseumViewMode { DemoMode.museumViewMode ?? MuseumViewMode(stored: viewModeRaw) }
     /// `isAlive` first: a batch delete must never make a view read a deleted model.
@@ -94,10 +98,11 @@ struct MuseumView: View {
     }
 
     private var filtered: [Artwork] {
+        let system = schoolCalendar
         var list = childScoped.filter { a in
             if let k = kindFilter, a.kind != k { return false }
             if favoritesOnly && !a.isFavorite { return false }
-            if let t = termFilter, a.schoolTerm != t { return false }
+            if let t = termFilter, a.term(in: system) != t { return false }
             if let y = ageFilter, a.ageAtCreation?.years != y { return false }
             if let t = tagFilter, !a.tags.contains(t), !(showAutoTags && a.autoTagNames.contains(t)) { return false }
             return true
@@ -177,6 +182,8 @@ struct MuseumView: View {
             if next != viewMode { setViewMode(next) }
         })
         .sensoryFeedback(.selection, trigger: viewModeRaw)
+        // A term picked under the old 學期制度 matches nothing under the new one.
+        .onChange(of: schoolCalendarRaw) { termFilter = nil }
         .background(Wallpaper())
         .navigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
         .navigationBarBackButtonHidden(selecting)
@@ -369,7 +376,8 @@ struct MuseumView: View {
     // MARK: Filters
 
     private var terms: [SchoolTerm] {
-        Array(Set(childScoped.map(\.schoolTerm))).sorted(by: >)
+        let system = schoolCalendar
+        return Array(Set(childScoped.map { $0.term(in: system) })).sorted(by: >)
     }
 
     private var ages: [Int] {
@@ -603,14 +611,16 @@ struct MuseumView: View {
         let year = Calendar.current.component(.year, from: a.capturedAt)
         switch grouping {
         case .term:
-            let term = a.schoolTerm
+            let term = a.term(in: schoolCalendar)
+            let language = TermLanguage.current
             var subtitle: String?
             if let b = singleChild?.birthday, let g = term.localizedGrade(birthday: b) {
-                subtitle = AppLanguage.isChinese ? "\(singleChild?.displayName ?? "")・\(g)" : "\(singleChild?.displayName ?? "") · \(g)"
-            } else if AppLanguage.isChinese {
-                subtitle = term.half == .first ? String(localized: "8 月 – 1 月") : String(localized: "2 月 – 7 月")
+                let name = singleChild?.displayName ?? ""
+                subtitle = language == .en ? "\(name) · \(g)" : "\(name)・\(g)"
+            } else if language == .en {
+                subtitle = term.localizedYear      // “2025–26 school year” (the title is “Fall 2025”)
             } else {
-                subtitle = term.localizedYear
+                subtitle = term.localizedMonths    // 「8 月 – 1 月」 (the title already has the year)
             }
             return ("term-\(term.sortKey)", term.localizedLabel, subtitle, term.sortKey)
         case .age:

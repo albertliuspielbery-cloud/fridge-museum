@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var showNewChild = false
     @State private var showTrash = false
     @AppStorage(AutoTags.settingKey) private var showAutoTags = true
+    @AppStorage(SchoolCalendar.storageKey) private var schoolCalendarRaw = SchoolCalendar.taiwan.rawValue
     @Query(filter: #Predicate<Artwork> { $0.isKept && !$0.isSample && $0.deletedAt != nil }) private var trashed: [Artwork]
     @State private var restoring = false
     @State private var redeemingCode = false
@@ -133,6 +134,21 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("小朋友")
+                }
+
+                // 學期制度 (1.5.0): how the museum splits the year into terms (this device only, UserDefaults).
+                Section {
+                    NavigationLink {
+                        SchoolCalendarPicker()
+                    } label: {
+                        LabeledContent {
+                            Text(verbatim: (SchoolCalendar(rawValue: schoolCalendarRaw) ?? .taiwan).title)
+                        } label: {
+                            Text("學期制度")
+                        }
+                    }
+                } footer: {
+                    Text("美術館依這個制度分學期、算年級。改了只會重新分組，作品不會被改動。")
                 }
 
                 Section {

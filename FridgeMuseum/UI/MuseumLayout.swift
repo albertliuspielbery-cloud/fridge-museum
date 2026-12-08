@@ -248,6 +248,8 @@ struct MuseumLargeTile: View {
     var pixelSize: Int = 0
 
     @State private var sharp: UIImage?
+    /// 學期制度 (Settings): read in `body`, so the placard's term line follows a change.
+    @AppStorage(SchoolCalendar.storageKey) private var schoolCalendar = SchoolCalendar.taiwan.rawValue
 
     private var snippet: String? {
         let note = artwork.note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -262,6 +264,7 @@ struct MuseumLargeTile: View {
     }
 
     var body: some View {
+        let _ = schoolCalendar
         VStack(alignment: .leading, spacing: 18) {
             HungPrint(id: artwork.id, tilt: 0.8, tape: TapeStyle.pick(artwork.id), padding: 10) {
                 Group {

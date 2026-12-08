@@ -46,7 +46,7 @@ struct SchoolTermTests {
         (day(2026, 8, 1), 115, SchoolTerm.Half.first),
     ])
     func termFromDate(date: Date, year: Int, half: SchoolTerm.Half) {
-        let t = SchoolTerm.of(date, calendar: utc)
+        let t = SchoolTerm.of(date, system: .taiwan, calendar: utc)
         #expect(t.academicYear == year)
         #expect(t.half == half)
     }

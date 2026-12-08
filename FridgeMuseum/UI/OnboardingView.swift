@@ -319,7 +319,8 @@ private struct OnboardingPicture: View {
 
                 HStack(spacing: 6) {
                     ChipLabel(title: name, systemImage: "person.fill", selected: true)
-                    ChipLabel(title: zh ? "上學期" : "Fall", selected: false)
+                    // The first term of this device's 學期制度 (Taiwan: 上學期 / Fall).
+                    ChipLabel(title: SchoolTerm(system: .current, startYear: 2025, index: 0).localizedName, selected: false)
                 }
                 Label {
                     Text(verbatim: String(localized: "冰箱美術館 – \(name)")).lineLimit(1)

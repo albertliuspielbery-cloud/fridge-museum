@@ -5,7 +5,8 @@ import json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRS = ["FridgeMuseum/App", "FridgeMuseum/UI", "FridgeMuseum/ArchiveKit", "FridgeMuseum/CaptureKit", "FridgeMuseum/StoreKit"]
-SKIP_FILES = {"AgeCalculator.swift", "PendingStoreStubs.swift"}
+# AgeCalculator / SchoolCalendar: term and grade names are built per language in code (1.5.0 學期制度), not catalog keys.
+SKIP_FILES = {"AgeCalculator.swift", "SchoolCalendar.swift", "PendingStoreStubs.swift"}
 CJK = re.compile(r"[　-鿿＀-￯]")
 LIT = re.compile(r'(?<![#\\])"((?:[^"\\\n]|\\.)*)"')
 

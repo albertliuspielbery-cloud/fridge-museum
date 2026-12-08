@@ -98,6 +98,9 @@ struct OnboardingPresenter: ViewModifier {
         if ArchiveStore.isTemporary && !DemoMode.isActive { return }
         let artworks = (try? modelContext.fetchCount(FetchDescriptor<Artwork>(predicate: #Predicate { !$0.isSample }))) ?? 0
         let children = (try? modelContext.fetchCount(FetchDescriptor<Child>())) ?? 0
+        // 學期制度 (1.5.0), saved once and before the tutorial shows its term chip: a museum that already has artworks
+        // keeps Taiwan's terms, a new one starts with the device region's calendar. Demo launches never save it.
+        if !DemoMode.isActive { SchoolCalendar.decideOnce(hasExistingArtworks: artworks > 0) }
         OnboardingCoordinator.shared.evaluateAtLaunch(hasExistingWork: artworks > 0 || children > 0)
     }
 

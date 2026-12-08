@@ -36,32 +36,23 @@ extension ChildAge {
     }
 }
 
+/// Term labels in the running language; the wording for every 學期制度 is in SchoolCalendar.swift.
 extension SchoolTerm {
-    /// zh 「114學年 上學期」; en “Fall 2025” / “Spring 2026” (US terms for the same Aug–Jan / Feb–Jul halves).
-    var localizedLabel: String {
-        if AppLanguage.isChinese { return label }
-        return half == .first ? "Fall \(startYearAD)" : "Spring \(startYearAD + 1)"
-    }
+    /// Taiwan: zh 「114學年 上學期」; en “Fall 2025” / “Spring 2026”; ja 「2025年度 前期」.
+    var localizedLabel: String { text(.current) }
 
-    /// zh 「上學期」; en “Fall”.
-    var localizedHalf: String {
-        if AppLanguage.isChinese { return halfLabel }
-        return half == .first ? "Fall" : "Spring"
-    }
+    /// Taiwan: zh 「上學期」; en “Fall”; ja 「前期」.
+    var localizedName: String { nameText(.current) }
 
-    /// zh 「114學年」; en “2025–26 school year”.
-    var localizedYear: String {
-        if AppLanguage.isChinese { return "\(academicYear)學年" }
-        return "\(startYearAD)–\(String(format: "%02d", (startYearAD + 1) % 100)) school year"
-    }
+    /// Taiwan: zh 「114學年」; en “2025–26 school year”; ja 「2025年度」.
+    var localizedYear: String { yearText(.current) }
 
+    /// Taiwan: zh 「8 月 – 1 月」; en “Aug – Jan”; ja 「8月〜1月」.
+    var localizedMonths: String { monthsText(.current) }
+
+    /// Taiwan: zh 「大班」; en “Kindergarten”; ja 「年長」.
     func localizedGrade(birthday: Date, calendar: Calendar = .current) -> String? {
-        guard let zh = gradeLabel(birthday: birthday, calendar: calendar) else { return nil }
-        if AppLanguage.isChinese { return zh }
-        let en = ["幼幼班": "Toddler Class", "小班": "Preschool (3s)", "中班": "Preschool (4s)", "大班": "Kindergarten",
-                  "小一": "1st Grade", "小二": "2nd Grade", "小三": "3rd Grade", "小四": "4th Grade", "小五": "5th Grade",
-                  "小六": "6th Grade", "國一": "7th Grade", "國二": "8th Grade", "國三": "9th Grade"]
-        return en[zh] ?? zh
+        gradeText(birthday: birthday, calendar: calendar, language: .current)
     }
 }
 
