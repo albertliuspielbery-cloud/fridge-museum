@@ -608,7 +608,7 @@ struct MuseumView: View {
     }
 
     private func groupKey(_ a: Artwork, singleChild: Child?) -> (String, String, String?, Int) {
-        let year = Calendar.current.component(.year, from: a.capturedAt)
+        let year = Calendar.current.schoolYearCalendar.component(.year, from: a.capturedAt)   // AD year even on 民國 / 和暦 devices
         switch grouping {
         case .term:
             let term = a.term(in: schoolCalendar)
