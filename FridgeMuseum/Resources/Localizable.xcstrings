@@ -8155,13 +8155,13 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はこのiPadの中だけで処理され、アップロードされません"
+                  "value" : "写真はiPadの中だけで処理され、アップロードされません"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はこのiPhoneの中だけで処理され、アップロードされません"
+                  "value" : "写真はiPhoneの中だけで処理され、アップロードされません"
                 }
               }
             }

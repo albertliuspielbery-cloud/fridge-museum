@@ -12,9 +12,10 @@ import os, subprocess, sys, tempfile, pathlib
 
 RAW, OUT, CHROME = sys.argv[1], sys.argv[2], sys.argv[3]
 IPAD, FORCE = "--ipad" in sys.argv, "--force" in sys.argv
-REPO = "C:/Users/Albert/fridge-museum"
-ART = f"file:///{REPO}/FridgeMuseum/Resources/Assets.xcassets/Art"
-FONTS = f"file:///{REPO}/FridgeMuseum/Resources/Fonts"
+REPO = os.environ.get("FM_REPO", "C:/Users/Albert/fridge-museum")  # FM_REPO: the repo folder when composing elsewhere (e.g. Linux)
+_BASE = REPO if REPO.startswith("/") else "/" + REPO
+ART = f"file://{_BASE}/FridgeMuseum/Resources/Assets.xcassets/Art"
+FONTS = f"file://{_BASE}/FridgeMuseum/Resources/Fonts"
 
 SHOTS = [  # (scenario, zh title, zh sub, en title, en sub)
     ("home-full", "把孩子的作品掛上冰箱", "選好拍給誰，拍完就收好", "Hang their art on the fridge", "Pick the artist, snap, and it's kept"),
@@ -35,7 +36,7 @@ JA = {
     "home-full": ("作品を冷蔵庫に飾ろう", "作者を選んで撮るだけで、そのまま整理"),
     "edit-flat": ("紙をまっすぐ白く", "薄い色のクレヨンや水彩も消えません"),
     "edit-craft": ("工作は自動で切り抜き", "机を消して、きれいな背景と影に"),
-    "museum": ("子どもごとの美術館", "アイコン付きで、学期・年齢・タグから探せます"),
+    "museum": ("子どもごとの美術館", "学期・年齢・タグからすぐ探せます"),
     "detail": ("作品にキャプションを", "当時の年齢や学期、子どものことばも"),
     "success": ("飾ったら、すぐ次へ", "たくさんあるときは連写で"),
     "home-color": ("冷蔵庫を好きな色に", "5色から、設定でワンタップ"),
@@ -102,7 +103,7 @@ def main():
                                    ssize=(66 if IPAD else 58) if cjk else (60 if IPAD else 50), **GEOM)
             hp = os.path.join(tmp, f"{lang}{i}.html")
             open(hp, "w", encoding="utf-8").write(html)
-            subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--allow-file-access-from-files",
+            subprocess.run([CHROME, "--headless=new", "--disable-gpu", *(["--no-sandbox"] if getattr(os, "geteuid", lambda: 1)() == 0 else []), "--allow-file-access-from-files",
                             "--hide-scrollbars", "--force-device-scale-factor=1", f"--window-size={GEOM['W']},{GEOM['H']}",
                             f"--screenshot={png}", pathlib.Path(hp).as_uri()],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
