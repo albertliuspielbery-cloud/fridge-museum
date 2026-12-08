@@ -6,16 +6,17 @@
 
 ---
 
-## 1. 目前狀態（2026-11-28 更新）
+## 1. 目前狀態（2026-12-08 更新）
 
 | 項目 | 狀態 |
 |---|---|
 | iOS App | **1.3.0** 已上架（家庭美術館、iCloud 同步、主畫面小工具、分享卡片、冰箱 5 色、兌換代碼）。**1.4.0** 已上架（11/11 送審，11/28 確認上架）：iPad 版、最近刪除、找重複作品、顏色自動標籤，全部免費；建置版本是 main `07bbe46` 那次上傳（標籤 `v1.4.0`），App 程式碼和 `a77a74e` 一樣。 |
+| 1.5.0（整合中） | `fix/v1.5`：日文介面、學期制度、自動判斷畫作／勞作＋深度去背三個分支已合併，文字、UX（含 iPad，GO）、程式三輪審查的修正也併入。還沒上傳 TestFlight、還沒實機測。沒有改資料模型，不用部署 CloudKit。 |
 | repo | main 以 `git log origin/main` 為準。新工作一律 `git fetch` 後從 `origin/main` 開 `fix/<名稱>` 分支；本機只留 main 一個分支，舊分支 11/27 已清掉（都已合併，GitHub 上還在）。11/3 有其他對話直接推過 main，合併前先看 origin/main 有沒有新的 commit。 |
 | 審查紀錄 | 1.1.0：10/29 連同內購送審，11/4 通過。1.2.x 只上 TestFlight。1.3.0：11/5 送審，11/6 前上架。1.4.0：11/11 送審，有兩個建置，送的是較新的那個（main `07bbe46` 上傳），11/28 前上架。到目前沒有被退件過。 |
 | 商店識別碼 | App Store App ID `6827847598`（版本頁 https://appstoreconnect.apple.com/apps/6827847598/distribution/ios/version/inflight ）；內購「完整版」Apple ID `6827913603`。 |
 | CloudKit | 正式環境已部署到 1.4.0 的資料結構（`deletedAt`、`autoTags`）。 |
-| 上架資料 | `appstore/listing.json`、`appstore/metadata.md` 是 1.4.0 的內容；截圖有 iPhone 6.9 吋 9 張和 iPad 13 吋 7 張。 |
+| 上架資料 | `appstore/listing.json`、`appstore/metadata.md` 已改成 1.5.0 的內容（中英日）；截圖還是 1.4.0 的 iPhone 6.9 吋 9 張和 iPad 13 吋 7 張，日文截圖還沒拍。 |
 
 下面這列是 10/28 的舊紀錄，留著當歷史：
 
@@ -78,7 +79,7 @@
 - Bundle ID `tw.starlight.fridgemuseum`，iOS 18+，Swift 6，Xcode 26（App Store 規定 iOS 26 SDK）。XcodeGen：`project.yml`。
 - 結構：`FridgeMuseum/App`（AppModel、RootView、DemoMode 只在 Debug）、`UI/`、`ArchiveKit/`（SwiftData：Child、Artwork；1.2.0 起完整版可開 iCloud 同步，見「1.2.0 iCloud 同步」）、`CaptureKit/`、`ProcessingKit/`（API 見 `ProcessingKit/API.md`）、`StoreKit/`（API 見 `StoreKit/API.md`）、`Resources/`（素材、字型 Huninn + Chiron GoRound TC 子集，OFL）。
 - 字串：`Localizable.xcstrings`、`InfoPlist.xcstrings`、`StoreKit/Paywall.xcstrings`、小工具的 `Localizable.xcstrings`（zh-Hant + en + ja；ja 是 1.5 加的）。工具：`tools/make_strings.py`、`tools/l10n_scan.py`、`tools/sprite_to_assets.py`、`tools/subset_fonts.py`。
-- 日文（1.5）：不在字串目錄裡的文字（示範資料、學期、年級、建議標籤、語言名稱）用 `AppLanguage.pick(zh:en:ja:)` 或 `isJapanese`；標點、「」引號、不空格這類排版用 `AppLanguage.isCJK`（中日都算）。內附的 Huninn／Chiron 是繁中子集、沒有假名，所以日文介面改用系統的 Hiragino Maru Gothic（粗體 Hiragino Sans W6），在 `FMFont`。
+- 日文（1.5）：不在字串目錄裡的文字（示範資料、學期、年級、建議標籤、語言名稱）用 `AppLanguage.pick(zh:en:ja:)` 或 `isJapanese`；標點、「」引號、不空格這類排版用 `AppLanguage.isCJK`（中日都算）。內附的 Huninn／Chiron 是繁中子集、沒有假名，所以日文介面改用系統的 Hiragino Maru Gothic（粗體 Hiragino Sans W6），在 `FMFont`。Hiragino 的行高比較擠，日文換行的文字多 4 pt 行距（`FMFont.wrappedLineSpacing`，在 App 最外層設一次；中英文是 0，和以前一樣）。
 - 勞作去背用 Apple `VNGenerateForegroundInstanceMaskRequest`（每個 instance = 一個可點選部件），失敗退回顏色法，再退回原照片。
 
 ### GitHub Actions（都在 main，手動 Run workflow）
@@ -127,7 +128,7 @@
 - 連拍：相機快門上方「連拍」開關。每張直接成為待收作品（給目前「拍給」的孩子），不開編輯器；照樣找紙角，匯出等連拍結束才一張一張跑（AppModel `beginBurst/endBurst`，沿用 deferral；`runDeferred` 現在一次只跑一張、編輯器一開就暫停）。「完成」回廚房，便利貼「繼續」從最舊的一張開始，收進／存到手機／不要這張後自動開下一張（逐張時上一張的完整算圖排到佇列，等沒有編輯器開著才跑；改過的作品標成 processingState = pending，App 被關掉時下次開啟會重算）。開 App 時沒處理完的作品也走同一個佇列。「全部存到照片」在編輯器開著時暫停，單張存到手機排在批次目前那張後面（`ExportGate`，先來先做，一次只做一張 4096 匯出）。
 - 備份提醒：首頁沒有便利貼時，若有 ≥10 件沒存到照片、或最舊的一件超過 14 天，顯示「還有 N 張只在 App 裡」；「之後再說」隱藏 14 天（UserDefaults `backupSnoozedUntil`）；這次開 App 才收的作品不算（第一次使用不會跳）。設定頁「備份到照片」顯示已存 X／Y 件。用既有的 `Artwork.lastSavedToPhotosAt`，沒改資料模型。
 
-### 1.5.0 學期制度（`fix/term-system`，還沒合併）
+### 1.5.0 學期制度（`fix/term-system`，已併入 `fix/v1.5`）
 - 設定 › 學期制度：6 種，每個月份都固定屬於一個（學年、學期），不會有漏掉的月份。
 
   | 制度 | 學年 | 學期 |
@@ -140,12 +141,13 @@
   | 澳洲、紐西蘭、新加坡等 | 1–12 月 | 第 1–4 學期，每 3 個月一個 |
 
 - 存在 UserDefaults `schoolCalendar`（每台裝置各自設定），**沒有改資料模型、不用部署 CloudKit**。改了只會重新分組，作品不會被改動。
-- 預設：第一次開 1.5 時決定一次就存起來。已經有作品（不算範例）的人一律維持「台灣」，美術館不會自己重新分組；新使用者依裝置地區（TW → 台灣，HK/MO → 香港、澳門，JP/IN/PH → 日本，US/CA → 美國，GB → 英國，AU/NZ/SG/MY/ZA → 澳洲等，其他 → 美國）。決定的地方是 `App/Onboarding.swift` 的 `evaluate()`（資料庫打不開時不決定）。截圖模式不存；要拍別的制度，啟動參數加 `-schoolCalendar japan`。
+- 預設：第一次開 1.5 時決定一次就存起來。已經有作品（不算範例）的人一律維持「台灣」，美術館不會自己重新分組；新使用者依裝置地區（TW → 台灣，HK/MO → 香港、澳門，JP/IN/PH → 日本，US/CA → 美國，GB → 英國，AU/NZ/SG/MY/ZA → 澳洲等，其他 → 美國）。決定的地方是 `App/Onboarding.swift` 的 `evaluate()`（資料庫打不開時不決定）。截圖模式不存；截圖測試拍日文時自動帶 `-schoolCalendar japan`，中英文帶 `taiwan`（`FridgeMuseumUITests/ScreenshotTests.swift`）。
+- 學期、學年、年級一律用西曆算（`Calendar.schoolYearCalendar`，時區照手機）：iPhone 的曆法設成民國、和暦或佛曆時也一樣，不會出現「-1797學年」。西曆的手機結果和以前完全相同。
+- 改了制度，美術館、大圖模式、作品頁說明牌馬上跟著變（都讀同一個 `@AppStorage`）；分享卡片每次打開時才產生，本來就是新的。
 - 程式：`ArchiveKit/SchoolCalendar.swift`（制度、月份、預設、各語言的學期名稱和年級）、`ArchiveKit/AgeCalculator.swift`（`SchoolTerm`）、`UI/SchoolCalendarPicker.swift`（設定頁）。學期、學年、年級的文字在程式裡依語言組（中文的民國學年和英文的西元年不同，放不進同一個字串）；設定頁的文字在 `Localizable.xcstrings`（中英日）。測試：`FridgeMuseumTests/SchoolCalendarTests.swift`，台灣制度逐日對照 1.4 的結果。
 - 年級跟著制度：台灣、美國用 9/1 的年齡，日本用 4/1（年少、年中、年長、小1…），英國用 8/31（Nursery、Reception、Year 1…），香港、澳門用 12/31（K1–K3、小一…中三；英文、日文是 P1…S3，依教育局小一入學的出生年規定），澳洲等不顯示年級。
 - 英文介面一律用「Term」（By Term、All Terms…），不用「Semester」；美國制度的學期名稱照舊是 Fall／Spring。
-- **要和日文版分支一起合併**：這個分支的字串檔已經有日文，單獨上架的話，日文 iPhone 會跑出只有幾句日文、其餘是中文的畫面。
-- `Localizable.xcstrings` 裡的「8 月 – 1 月」「2 月 – 7 月」已經刪掉（改成程式產生，中文結果一樣）。日文分支如果幫這兩句加了日文，合併時刪掉就好。
+- 已和日文版一起合併（單獨上架的話，日文 iPhone 會只有幾句日文）。`Localizable.xcstrings` 裡的「8 月 – 1 月」「2 月 – 7 月」已經刪掉，改成程式產生，中文結果一樣。
 
 ### 1.4.0 iPad、最近刪除、找重複作品、自動標籤（2026-11-11 送審，已上架）
 - 四項都免費。設計、擁有者的決定和兩次 UI/UX 複核記錄在 `PLAN-1.4.md`。
@@ -161,7 +163,7 @@
   - 自動標籤：在實機上分類準不準。
   - 主體標籤（人物、動物…）還沒做，等實機測過再決定。
 
-### 1.5 自動判斷畫作／勞作＋深度去背（`fix/depth-kind`，未合併，還沒實機測）
+### 1.5 自動判斷畫作／勞作＋深度去背（`fix/depth-kind`，已併入 `fix/v1.5`，還沒實機測）
 - 擁有者已同意 1.5 做這項。深度只放在原圖檔案裡（HEIC 的輔助影像），**沒有改資料模型，不用部署 CloudKit**。`ingest` 原樣存相機給的位元組（查過：匯入、iCloud、家庭美術館的複製都不重新編碼），所以每次重算都讀到同一張深度圖。
 - 相機（`CaptureKit/CameraController.swift` 的 `configureDepthIfNeeded`、`CaptureKit/DepthCapture.swift`）：照片輸出支援深度、目前格式有深度格式，而且**目前的變焦**在裝置允許深度的範圍內，才開深度。不為了深度改變焦（取景和自動切近拍鏡頭都照舊）。單鏡頭手機（SE、16e）和大部分 iPad 不開，照舊拍。
   - 注意：三鏡頭／雙廣角 iPhone 上，App 相機一直是 0.5 倍超廣角的視角（`videoZoomFactor` 1.0）。蘋果的深度多半只在 1 倍主鏡頭給，所以**現在的相機很可能拿不到深度**。實機看測試工具那一行才知道。
@@ -171,17 +173,21 @@
 - 編輯器（`UI/KindAdviceBanner.swift`、`UI/EditView.swift`）：
   - 自動切換時，提示列換成「看起來是立體勞作，已切換成「勞作」」＋「改回畫作」，免費版多一行「勞作免費試用剩 N 次」。不確定時是「這張像是立體勞作嗎？」＋「改成勞作」「保持畫作」。
   - 只在這次開 App 拍或匯入的作品、第一次打開編輯器、還沒收進時判斷一次（`AppModel.claimKindCheck`）。使用者自己按過切換就不再動。連拍後在便利貼按「全部收進」不判斷，所以不會在沒看到的情況下用掉勞作試用。
+  - 免費版：卡片是關於勞作時（自動切換或問句）都顯示勞作剩餘次數。自動切成勞作的卡片出現後，「收進這次」「存到手機」要等 1 秒才能按，避免逐張看便利貼時，給上一張的連點用掉勞作試用。
+  - 卡片還沒出現就離開編輯器：自動切換不算數，改回原本的類型，下次打開這張再判斷一次（`AppModel.rearmKindCheck`）。
+  - 按「保持畫作／保持勞作」算回答過，之後比較慢的那次判斷不會再問。
 - 額度：「收進這次」改成用畫面上的類型計算（以前在編輯器切了類型馬上按收進，會算成舊的類型）。
-- 深度去背（`ProcessingKit/DepthCutout.swift`）：只用在 1.5 建立的作品（`ProcessingRecipe.version` 2）；舊作品重算結果完全不變。高出桌面、又碰到 Vision 去背範圍的部分補進來（白勞作放白桌子），只加不減；Vision 和顏色法都失敗時，改用高度去背。
+- 深度去背（`ProcessingKit/DepthCutout.swift`）：只用在 1.5 建立的作品（`ProcessingRecipe.version` 2，1.5 一律明寫）；舊作品重算結果完全不變。recipe 沒寫 `version`、或作品的 recipe 是空的／讀不到時，一律當 1.4（版本 1，不用深度）。高出桌面、又碰到 Vision 去背範圍的部分補進來（白勞作放白桌子），只加不減；Vision 和顏色法都失敗時，改用高度去背。
 - 匯入：照片 App 的人像照片如果帶深度就用；沒有就只看照片本身的線索（只問不切）。
 - 檔案大小：開深度的照片多一張深度圖（約 768×576，HEIC 裡壓縮存放），估計每張多 0.1–0.5 MB（約 5–20%）。iCloud 同步的原圖也跟著變大；成品圖、縮圖不變。測試工具會顯示原圖大小，實機量過再更新這裡。
 - **測試工具**（只有 TestFlight 和 Debug 版）：設定 → 關於 → 連點「版本」7 下 → 出現「測試工具」區。
   - 「顯示畫作／勞作判斷的分數」：編輯器提示列上方的黑底小字，相機上方一行深度狀態（ON 或為什麼沒開）。
   - 「相機改用 1 倍主鏡頭（測深度用）」：關掉相機再打開才生效，用來看主鏡頭有沒有深度。
-  - App Store 版連點沒有反應；從 TestFlight 換成 App Store 版時，開 App 會自動清掉。
+  - App Store 版連點沒有反應；從 TestFlight 換成 App Store 版時，開 App 會自動清掉（只在 StoreKit 確定是 App Store 版時才清；沒網路、查不到就保留）。
 - 單元測試：`FridgeMuseumTests/DepthKindTests.swift`（合成深度圖：平面、傾斜、凸起、雜訊加破洞、貼紙和棉花、黏土、捲紙、書上的畫、手、地板、去背補洞、相機開深度的規則）。
 - **只能實機驗證**：哪些手機真的拿得到深度；開深度後的快門延遲、發熱、近拍鏡頭切換；真實深度的雜訊和門檻；照片變多大；人像照片匯入。
-- iPad：編輯器提示列的位置多了一張卡片（和「這張好像收過了」同一個位置），合併前要請 UI/UX 專家代理看過。
+- iPad：編輯器提示列的位置多了一張卡片（和「這張好像收過了」同一個位置），UI/UX 專家代理審過（GO）。卡片上的按鈕點擊範圍 44 pt。
+- 截圖：「iOS Screenshots」的 `only` 填 `kind-switched`（自動切成勞作）、`kind-ask`（問句）、`school-calendar`（學期制度設定頁）才拍，預設清單沒有。
 
 ### 1.3.0 主畫面小工具（已合併 main）
 - 小／中／大三種尺寸。薄荷冰箱門底色、白相紙上的作品、水果磁鐵（依作品 id 固定 lemon/tomato/berry），下面是小朋友名字和日期（系統依語言顯示 zh-Hant／en 日期）。每 3 小時（00、03、06…點，當地時間）換一件；同一個時段一定是同一件（`WidgetSchedule`：第 n 個時段顯示第 n mod 件數件，一整天依序輪過去）。點作品打開 App 到那件作品頁（`fridgemuseum://artwork/<uuid>`）。美術館沒有作品（或 App 還沒寫過資料）：冰冰＋「拍第一張作品吧」。
@@ -298,7 +304,7 @@
   - 暫時的做法：請他寄出連結後，在 LINE 自己補一句說明。
 - [ ] 家庭邀請的分享畫面上，圖示是 Apple 預設的文件圖，因為沒給 `CKShare` 縮圖。可以換成 App 圖示。
 - [ ] PLAN-1.4 ① 寫的「家人還在 1.3 時，提示他更新到最新版」沒有做。
-- [ ] 1.5.0 學期制度：
-  - 上架文字（`appstore/listing.json`、`metadata.md`）還寫「上學期 8–1 月、下學期 2–7 月」，1.5 上架資料要一起改。
-- [ ] 1.5 自動判斷畫作／勞作（`fix/depth-kind`）：實機測試（見第 4 節「1.5」），再請 Albert 決定相機要不要改成 1 倍主鏡頭（不改的話，三鏡頭手機多半沒有深度，只會「問」）。
+- [x] 1.5.0 學期制度：上架文字（`appstore/listing.json`、`metadata.md`）已改成 1.5 的說法（12/8）。
+- [ ] 1.5.0（`fix/v1.5`）：推上去跑 CI（三個分支合併後第一次編譯）→ 獨立審查 GO → 截圖給 Albert 看 → TestFlight。日文截圖還沒拍；日本要不要加進銷售地區由 Albert 決定（見 `appstore/metadata.md`）。
+- [ ] 1.5 自動判斷畫作／勞作：實機測試（見第 4 節「1.5」），再請 Albert 決定相機要不要改成 1 倍主鏡頭（不改的話，三鏡頭手機多半沒有深度，只會「問」）。iPad 介面的 UI/UX 審查已 GO。
 - 未決：無。
