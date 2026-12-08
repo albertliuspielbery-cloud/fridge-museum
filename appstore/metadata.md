@@ -84,7 +84,7 @@ zh-Hant
 ・也可以從「照片」挑選已經拍好的作品
 ・拍到收過的作品，會提醒「這張好像收過了」；兩張都想留也可以
 ・拍好的作品會自動轉正；暗暗的餐桌、白色桌面也比較找得到紙邊，需要時可以開手電筒
-・拍完會判斷是平面畫作還是立體勞作，不確定時先問你。在拍得到深度資訊的 iPhone 上，有把握時才會自動切換，畫面上一定看得到，按一下就能改回
+・拍完會判斷是平面畫作還是立體勞作，不確定時先問你。遇到帶有深度資訊的照片（例如人像模式拍的），有把握時才會自動切換，畫面上一定看得到，按一下就能改回
 
 【畫作：紙拉正，底色變白】
 ・自動找出紙張四角，把斜拍的紙拉正
@@ -96,7 +96,7 @@ zh-Hant
 
 【勞作：從桌面上去背】
 ・用裝置端 AI 把作品從桌面上分出來（在手機上完成，不上傳），換上純白、暖白、淺灰或柔光漸層背景，還能加上自然陰影
-・在拍得到深度資訊的 iPhone 上，去背也會參考深度，白色勞作放在白色桌面上比較分得開
+・照片帶有深度資訊時，去背也會參考深度，和桌面顏色很像的部分比較不會被去掉
 ・旁邊有其他東西？點一下選要留下的部分
 ・被誤刪的地方，用「補回作品」筆刷塗回來
 
@@ -147,7 +147,7 @@ zh-Hant
 
 有問題或建議，歡迎來信：starlight.kids.app@gmail.com
 ```
-字元數：2024
+字元數：2019
 
 en-US
 ```
@@ -158,7 +158,7 @@ ONE PHOTO, OR A WHOLE STACK
 • Clearing out a drawer? Turn on Burst, snap one after another, then sort them later or tap "Hang Them All Up"
 • Or choose photos you've already taken
 • Photos are turned upright, paper edges are easier to find on dim or white tables, and there's a flashlight
-• It checks if each photo is a drawing or a craft and asks when unsure. On iPhones that capture depth, it can switch by itself when sure, always with one-tap undo
+• It checks if each photo is a drawing or a craft and asks when unsure. For photos that carry depth (like Portrait mode), it can switch by itself when sure, always with one-tap undo
 
 DRAWINGS: STRAIGHT AND WHITE
 • Finds the paper's corners and straightens a photo taken at an angle
@@ -169,7 +169,7 @@ DRAWINGS: STRAIGHT AND WHITE
 
 CRAFTS: LIFTED OFF THE TABLE
 • On-device AI lifts the craft onto a clean background, with an optional soft shadow
-• With depth (on supported iPhones), even a white craft on a white table comes out better
+• Photos that carry depth help the cutout keep parts the same color as the table
 • Something else in the shot? Tap the parts to keep
 • Cut away by mistake? Paint it back with the Restore Artwork brush
 
@@ -215,7 +215,7 @@ My Fridge Museum is an organizing tool for parents.
 
 Questions or ideas? Write to starlight.kids.app@gmail.com
 ```
-字元數：3978
+字元數：3988
 
 ja
 ```
@@ -227,7 +227,7 @@ ja
 ・撮影済みの写真から選ぶこともできます
 ・前に飾った作品を撮ると「この作品はもう飾ってあるようです」とお知らせ。両方残すこともできます
 ・撮った作品は自動で向きを補正。薄暗い食卓や白い机でも紙の端を見つけやすく、必要ならフラッシュライトも使えます
-・平面の絵か立体の工作かを自動で判定し、迷ったときはおたずねします。奥行きの情報がとれるiPhoneでは、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
+・平面の絵か立体の工作かを自動で判定し、迷ったときはおたずねします。奥行きの情報がある写真（ポートレートモードで撮った写真など）では、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
 
 【絵：紙をまっすぐ、白く】
 ・紙の四隅を自動で見つけて、斜めから撮った紙もまっすぐに
@@ -239,7 +239,7 @@ ja
 
 【工作：机から切り抜き】
 ・デバイス上のAIで作品を机から切り抜きます（処理はデバイスの中だけで、アップロードしません）。背景は白・暖かい白・薄いグレー・グラデーションから選べて、自然な影もつけられます
-・奥行きの情報がとれるiPhoneでは切り抜きにもそれを使うので、白い机に置いた白い工作も分けやすくなります
+・奥行きの情報がある写真では切り抜きにもそれを使うので、机と同じような色の部分も消えにくくなります
 ・ほかの物が写っていても、タップで残す部分を選べます
 ・間違って消えた部分は「作品を戻す」ブラシでなぞれば元どおり
 
@@ -290,7 +290,7 @@ ja
 
 ご質問やご要望は、こちらまでお寄せください：starlight.kids.app@gmail.com
 ```
-字元數：2601
+字元數：2610
 
 ## 5. 關鍵字 Keywords（上限 100 字元，逗號分隔、逗號後不空格）
 
@@ -320,8 +320,7 @@ zh-Hant
 ```
 ・日文介面：iPhone、iPad 的語言設成日文時，App 會顯示日文
 ・學期制度：到「設定 › 學期制度」選台灣、香港／澳門、日本、美國／加拿大、英國或澳洲等，美術館會照這個學制分學期、顯示年級。已經有作品的美術館維持原本的分法（上學期 8–1 月、下學期 2–7 月），想換再到設定裡選
-・自動判斷畫作或勞作：拍完會看看是平面畫作還是立體勞作，不確定時先問你。在拍得到深度資訊的 iPhone 上，有把握時才會自動切換，畫面上一定看得到，按一下就能改回
-・勞作去背更準：在拍得到深度資訊的 iPhone 上，白色勞作放在白色桌面也比較分得開
+・自動判斷畫作或勞作：拍完會看看是平面畫作還是立體勞作，不確定時先問你。遇到帶有深度資訊的照片（例如人像模式拍的），有把握時才會自動切換，畫面上一定看得到，按一下就能改回
 ・以上新功能免費版也能用
 ```
 
@@ -329,8 +328,7 @@ en-US
 ```
 • Japanese: the app appears in Japanese when your iPhone or iPad is set to Japanese
 • School calendars: in Settings › School Terms, pick Taiwan, Hong Kong & Macau, Japan, US & Canada, UK, or Australia and more. The museum groups art into that calendar's terms and shows grades. Museums with artworks keep their current terms until you pick one
-• Drawing or craft: after each photo, the app checks whether it's a flat drawing or a 3D craft and asks when unsure. On iPhones that capture depth, it switches by itself only when confident, always shows you, and one tap undoes it
-• Cleaner craft cutouts on iPhones that capture depth, even a white craft on a white table
+• Drawing or craft: after each photo, the app checks whether it's a flat drawing or a 3D craft and asks when unsure. For photos that carry depth information (for example, Portrait mode photos), it switches by itself only when confident, always shows you, and one tap undoes it
 • The museum now says "Term" instead of "Semester"
 • All of these are free
 ```
@@ -339,8 +337,7 @@ ja
 ```
 ・日本語に対応しました
 ・学期の区切り：「設定 › 学期の区切り」で、日本（1〜3学期）・台湾・香港・アメリカ・イギリス・オーストラリアなどから選べます。美術館は選んだ区切りで学期ごとに分かれ、学年も表示されます
-・絵か工作かを自動で判定：撮影後に平面の絵か立体の工作かを確認し、迷ったときはおたずねします。奥行きの情報がとれるiPhoneでは、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
-・工作の切り抜きを改善：奥行きの情報がとれるiPhoneでは、白い机に置いた白い工作も分けやすくなりました
+・絵か工作かを自動で判定：撮影後に平面の絵か立体の工作かを確認し、迷ったときはおたずねします。奥行きの情報がある写真（ポートレートモードで撮った写真など）では、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
 ・これらの新機能は無料版でも使えます
 ```
 
@@ -444,12 +441,13 @@ Testing without children's art:
 
 New in 1.5.0 (all free):
 - Japanese: set the device language, or Settings app > My Fridge Museum > Language, to Japanese.
-- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs pick one by device region; libraries that already had artworks keep the Taiwan terms. Stored on the device only.
-- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs depth (some iPhone models, or Portrait photos with depth); otherwise, e.g. on most iPads, it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
-- Craft cutout: with depth, parts standing above the table are added to the Vision cutout (e.g. a white craft on a white table). Older artworks are not re-processed.
+- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs pick one by device region; libraries that already had artworks keep the Taiwan terms.
+- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. a Portrait mode photo from Photos; the app's camera usually records none). Otherwise it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
+- Craft cutout: with depth, raised parts are added to the Vision cutout; older artworks are not re-processed.
 - To try: photograph a small box or toy on a table, then a flat drawing.
+- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows test tools for our TestFlight testers; they never appear in the App Store build.
 
-Since 1.4.0: iPad layouts, Recently Deleted (Settings), Find Duplicates (museum > "顯示方式 / View"), Auto Tags.
+Since 1.4.0: iPad, Recently Deleted, Find Duplicates, Auto Tags.
 
 In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, already approved):
 - Free use allows 3 drawings per day and 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
@@ -462,7 +460,7 @@ Full Version features:
 - Home Screen widget (small, medium, large): shows museum artworks; tapping opens one.
 
 Permissions:
-- Camera: to photograph artwork (with depth on supported iPhones); without it, importing from Photos still works.
+- Camera: to photograph artwork; without it, importing from Photos still works.
 - Photos: add-only access is enough to save; full access is optional and only creates one album per child.
 - Microphone and speech recognition: only for an optional voice note, transcribed on the device.
 
@@ -470,7 +468,7 @@ Privacy: all image processing (including the Vision craft cutout and the depth-b
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：3951
+字元數：3965
 
 ## 12. 網址與版權
 
