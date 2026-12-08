@@ -21,10 +21,13 @@ struct ArtworkDetailView: View {
     /// The page's size: 700 pt and wider (iPad) puts the print on the left and the label column on the right.
     @State private var pageSize: CGSize = .zero
     @AppStorage(AutoTags.settingKey) private var showAutoTags = true
+    /// 學期制度 (Settings): read in `body`, so the placard's term line follows a change right away.
+    @AppStorage(SchoolCalendar.storageKey) private var schoolCalendar = SchoolCalendar.taiwan.rawValue
 
     private var isWide: Bool { pageSize.width >= 700 }
 
     var body: some View {
+        let _ = schoolCalendar
         Group {
             if isWide { wideLayout } else { narrowLayout }
         }
