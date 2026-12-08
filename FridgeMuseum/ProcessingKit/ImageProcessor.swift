@@ -62,6 +62,12 @@ struct PaperDetection: Sendable, Hashable {
     /// 1.2.2: when `isGuess`, the best weak outline (a low-confidence Vision rectangle, …) for the crop tool's
     /// starting corners; never used for the render.
     var suggestion: Quad? = nil
+    /// 1.5 (自動判斷, no depth): Vision's document outline when it was 1.2.1-grade (confidence ≥ 0.5, plausible) —
+    /// also when the decision went to the detector because its edge was faint (white paper on a white table). Refined
+    /// corners. Never used for the render.
+    var document: Quad? = nil
+    /// 1.5 (diagnostics): the brightness detector's own score (0…1) when it found an outline.
+    var detectorScore: Double? = nil
 }
 
 enum ProcessingError: Error {
@@ -281,29 +287,32 @@ actor ImageProcessor {
         }
         result.scores.paper = detection.isGuess ? "guess" : detection.method.rawValue
         result.scores.paperArea = detection.isGuess ? 0 : detection.quad.area
+        result.scores.paperScore = detection.detectorScore
         if kindCache.count >= 24 { kindCache.removeAll() }
         kindCache[key] = result
         return result
     }
 
     /// Vision's foreground mask, measured (`ForegroundCues`) — only where it can change the answer: a flat capture
-    /// with no sheet found, or a craft capture with a sheet found. Reuses the craft render's mask when there is one,
-    /// else runs Vision on a 640 px copy.
+    /// with no sheet found or with an outline from the brightness detector only (a table under an object?), or a craft
+    /// capture with a sheet found. Reuses the craft render's mask when there is one, else runs Vision on a 640 px copy.
     private func foregroundCues(id: UUID, data: Data, current: ArtworkKind, detection: PaperDetection) -> ForegroundCues? {
-        let wanted = current == .flat ? detection.isGuess : !detection.isGuess
+        let wanted = current == .flat ? (detection.isGuess || detection.method == .detector) : !detection.isGuess
         guard wanted else { return nil }
         let quad: Quad? = detection.isGuess ? nil : detection.quad
+        let document = detection.document
         let prefix = id.uuidString
         if let key = maskCache.keys.filter({ $0.hasPrefix(prefix) }).sorted().first, let base = maskCache[key], base.fromVision {
             let count = Set(base.labels.filter { $0 != 0 }).count
             return ForegroundCues.measure(alpha: base.raw, width: base.width, height: base.height,
-                                          instances: max(1, count), quad: quad)
+                                          instances: max(1, count), quad: quad, document: document)
         }
         guard let src = try? source(id: id, data: data, maxEdge: 640),
               let cg = context.createCGImage(src, from: src.extent) else { return nil }
         let W = Int(src.extent.width), H = Int(src.extent.height)
         guard let v = VisionPaths.foregroundInstances(cgImage: cg, width: W, height: H) else { return nil }
-        return ForegroundCues.measure(alpha: v.alpha, width: W, height: H, instances: v.instanceCount, quad: quad)
+        return ForegroundCues.measure(alpha: v.alpha, width: W, height: H, instances: v.instanceCount, quad: quad,
+                                      document: document)
     }
 
     /// Raised regions for the depth-assisted cut-out, once per artwork.
@@ -342,10 +351,13 @@ actor ImageProcessor {
                                              fit: det.fit, edgeSides: e.sides))
         }
         let aspect = Double(small.width) / Double(max(1, small.height))
-        let result = PaperDecision.decide(document: document, detector: det, candidates: candidates, imageAspect: aspect,
+        var result = PaperDecision.decide(document: document, detector: det, candidates: candidates, imageAspect: aspect,
                                           innerIsOnATray: { outer, inner in
                                               PaperDetector.ringLooksLikeTray(outer: outer, inner: inner, in: small)
                                           })
+        // For the 1.5 kind check only (the outline and the render are unchanged).
+        if let d = document, d.confidence >= 0.5, d.original.isPlausible { result.document = d.refined }
+        if let q = det.candidate, q.isConvex { result.detectorScore = det.score }
         detections[key] = result
         return result
     }

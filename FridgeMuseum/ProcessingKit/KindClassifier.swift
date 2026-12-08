@@ -55,9 +55,11 @@ struct KindScores: Sendable, Equatable {
     /// Paper outline only: relief left after a smooth (quadratic) sheet surface is taken out.
     var sheetP98: Double?
     var sheetRaised: Double?
-    /// "vision" / "detector" / "guess" and the outline's share of the photo.
+    /// "vision" / "detector" / "guess" and the outline's share of the photo (its AREA, not a confidence).
     var paper = ""
     var paperArea = 0.0
+    /// The brightness detector's own score (0…1), when it produced an outline.
+    var paperScore: Double?
     var foreground: ForegroundCues?
 
     /// The diagnostics card's lines (plain ASCII-ish, no localization: owner's test tool).
@@ -77,10 +79,16 @@ struct KindScores: Sendable, Equatable {
         } else {
             out.append("depth none")
         }
-        if !paper.isEmpty { out.append("paper \(paper) \(pct(paperArea))") }
+        if !paper.isEmpty {
+            var line = "paper \(paper) area \(pct(paperArea))"
+            if let paperScore { line += String(format: " det %.2f", paperScore) }
+            out.append(line)
+        }
         if let f = foreground {
             var line = "fg area \(pct(f.area)) fill \(String(format: "%.2f", f.fill)) sides \(f.touchedSides) n \(f.instances)"
             if let iou = f.iouWithQuad { line += String(format: " iou %.2f", iou) }
+            if let mid = f.centralShare { line += String(format: " mid %.2f", mid) }
+            if let doc = f.iouWithDocument { line += String(format: " doc %.2f", doc) }
             out.append(line)
         }
         return out
@@ -141,9 +149,18 @@ struct ForegroundCues: Sendable, Equatable {
     var instances: Int
     /// Overlap with the paper outline (intersection / union), when there is one.
     var iouWithQuad: Double?
+    /// Share of the mask inside the middle of the paper outline (the outline shrunk to `centralScale` about its
+    /// centre), when there is one: a drawing on its sheet ≈ 1; an object near the outline's border or beyond it, less.
+    var centralShare: Double? = nil
+    /// Overlap with Vision's document outline (`PaperDetection.document`), when there is one.
+    var iouWithDocument: Double? = nil
+
+    /// The paper outline's "middle" for `centralShare`.
+    static let centralScale = 0.75
 
     /// From a soft mask (0…255, row 0 = top) of any size; measured on a ≤ 200 px grid. nil when the mask is empty.
-    static func measure(alpha: [UInt8], width W: Int, height H: Int, instances: Int, quad: Quad?) -> ForegroundCues? {
+    static func measure(alpha: [UInt8], width W: Int, height H: Int, instances: Int, quad: Quad?,
+                        document: Quad? = nil) -> ForegroundCues? {
         guard W > 0, H > 0, alpha.count == W * H else { return nil }
         let k = max(1, max(W, H) / 200)
         let w = (W + k - 1) / k, h = (H + k - 1) / k
@@ -165,23 +182,38 @@ struct ForegroundCues: Sendable, Equatable {
         for y in 0..<h { side[3] += Int(on[y * w]); side[1] += Int(on[y * w + w - 1]) }
         var touched = 0
         for i in 0..<4 where Double(side[i]) > Double(i % 2 == 1 ? h : w) * 0.08 { touched += 1 }
-        var iou: Double?
-        if let quad {
+        /// Intersection / union of the mask with an outline.
+        func overlap(_ q: Quad) -> Double {
             var inter = 0, union = 0
             for y in 0..<h {
                 let fy = (Double(y) + 0.5) / Double(h)
                 for x in 0..<w {
-                    let inQuad = quad.containsNormalized(x: (Double(x) + 0.5) / Double(w), y: fy)
+                    let inQuad = q.containsNormalized(x: (Double(x) + 0.5) / Double(w), y: fy)
                     let m = on[y * w + x] != 0
                     if inQuad && m { inter += 1 }
                     if inQuad || m { union += 1 }
                 }
             }
-            iou = union > 0 ? Double(inter) / Double(union) : 0
+            return union > 0 ? Double(inter) / Double(union) : 0
+        }
+        var iou: Double?
+        var central: Double?
+        if let quad {
+            iou = overlap(quad)
+            let middle = quad.scaledAboutCenter(centralScale)
+            var inside = 0
+            for y in 0..<h {
+                let fy = (Double(y) + 0.5) / Double(h)
+                for x in 0..<w where on[y * w + x] != 0 {
+                    if middle.containsNormalized(x: (Double(x) + 0.5) / Double(w), y: fy) { inside += 1 }
+                }
+            }
+            central = Double(inside) / Double(count)
         }
         let box = Double((x1 - x0 + 1) * (y1 - y0 + 1))
         return ForegroundCues(area: Double(count) / Double(w * h), fill: Double(count) / max(1, box),
-                              touchedSides: touched, instances: instances, iouWithQuad: iou)
+                              touchedSides: touched, instances: instances, iouWithQuad: iou,
+                              centralShare: central, iouWithDocument: document.map(overlap))
     }
 }
 
@@ -409,8 +441,9 @@ enum KindClassifier {
     }
 
     /// No depth (or depth had no opinion): the photo's own cues. Capped below `KindSuggestion.switchConfidence`, so
-    /// it only ever asks. Flat capture: no sheet found, and Vision sees a compact, clearly non-rectangular object.
-    /// Craft capture: Vision's document outline found a sheet, and the foreground is that sheet.
+    /// it only ever asks. Flat capture: no sheet found, and Vision sees a compact, clearly non-rectangular object; or
+    /// the "sheet" is an outline only the brightness detector saw and the foreground is an object on it, not it
+    /// (`looksLikeObjectOnTable`). Craft capture: Vision's document outline found a sheet, and the foreground is that sheet.
     static func imageCues(current: ArtworkKind, paper: PaperDetection?, foreground: ForegroundCues?,
                           scores: KindScores = KindScores()) -> KindSuggestion {
         var s = scores
@@ -418,12 +451,17 @@ enum KindClassifier {
         if let paper {
             s.paper = paper.isGuess ? "guess" : paper.method.rawValue
             s.paperArea = paper.isGuess ? 0 : paper.quad.area
+            if s.paperScore == nil { s.paperScore = paper.detectorScore }
         }
         switch current {
         case .flat:
-            guard let paper, paper.isGuess, let f = foreground else { return .unsure("noCue", basis: .imageCues, scores: s) }
-            if f.area >= 0.03, f.area <= 0.6, f.touchedSides <= 1, f.fill < 0.62, f.instances <= 3 {
-                return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectNoSheet", scores: s)
+            guard let paper, let f = foreground else { return .unsure("noCue", basis: .imageCues, scores: s) }
+            if paper.isGuess {
+                if f.area >= 0.03, f.area <= 0.6, f.touchedSides <= 1, f.fill < 0.62, f.instances <= 3 {
+                    return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectNoSheet", scores: s)
+                }
+            } else if looksLikeObjectOnTable(paper: paper, foreground: f) {
+                return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectOnTable", scores: s)
             }
         case .craft:
             guard let paper, !paper.isGuess, paper.method == .vision, paper.quad.area >= 0.2 else {
@@ -434,6 +472,43 @@ enum KindClassifier {
             }
         }
         return .unsure("noCue", basis: .imageCues, scores: s)
+    }
+
+    /// `looksLikeObjectOnTable`: Vision's foreground is at least this share of the photo (a small box seen at 0.5×)…
+    static let tableObjectMinArea = 0.01
+    /// …and at most this (a minority of the frame, not a sheet filling it).
+    static let tableObjectMaxArea = 0.35
+    /// It overlaps the outline less than this (the outline is not the object's own top)…
+    static let tableObjectMaxIoU = 0.3
+    /// …and the outline is at least this many times bigger.
+    static let tableObjectAreaRatio = 3.0
+    /// A foreground this much inside the outline's middle sits on it like a drawing on its sheet: no question.
+    static let tableObjectMaxCentral = 0.9
+    /// A 1.2.1-grade Vision document outline matching the foreground this well means it IS a sheet (white on white).
+    static let sheetDocumentIoU = 0.5
+
+    /// No depth, flat capture: the "paper" is probably the table under a 3-D object (a box on a white marble table:
+    /// the brightness detector took the bright tabletop for the sheet, and the box sits in one corner of it). Only
+    /// when every sign agrees, so drawings aren't asked about:
+    /// - the outline came from the brightness detector alone — Vision's document outline, which finds real sheets
+    ///   (busy colouring books and sticker books included), did not give it;
+    /// - Vision's foreground is one compact thing (≤ 3 instances, ≤ 1 photo side) covering 1–35 % of the photo;
+    /// - it is not the outline (IoU < 0.3) and the outline is ≥ 3× its size;
+    /// - it is not in the outline's middle (a drawn figure on its sheet is): < 90 % of it inside the outline shrunk to
+    ///   75 % about its centre — it reaches the outline's border band or beyond;
+    /// - no 1.2.1-grade Vision document outline matches it (that is a sheet whose edge was too faint: white on white).
+    /// A box in the very middle of a bright table is therefore not asked about either (conservative).
+    static func looksLikeObjectOnTable(paper: PaperDetection, foreground f: ForegroundCues) -> Bool {
+        guard !paper.isGuess, paper.method == .detector else { return false }
+        guard f.instances <= 3, f.touchedSides <= 1, f.area >= tableObjectMinArea, f.area <= tableObjectMaxArea else {
+            return false
+        }
+        guard let iou = f.iouWithQuad, iou < tableObjectMaxIoU, paper.quad.area >= tableObjectAreaRatio * f.area else {
+            return false
+        }
+        guard let central = f.centralShare, central < tableObjectMaxCentral else { return false }
+        if let doc = f.iouWithDocument, doc >= sheetDocumentIoU { return false }
+        return true
     }
 
     /// Share of a component's readings within max(1.2 %, 3 × noise) of its own best plane (a flat-topped block ≈ 1).
@@ -533,6 +608,14 @@ struct SheetSurface: Sendable, Equatable {
 }
 
 extension Quad {
+    /// This outline scaled by `f` about the mean of its corners (f < 1 shrinks it).
+    func scaledAboutCenter(_ f: Double) -> Quad {
+        let cx = (topLeft.x + topRight.x + bottomRight.x + bottomLeft.x) / 4
+        let cy = (topLeft.y + topRight.y + bottomRight.y + bottomLeft.y) / 4
+        func s(_ p: NormPoint) -> NormPoint { NormPoint(x: cx + (p.x - cx) * f, y: cy + (p.y - cy) * f) }
+        return Quad(topLeft: s(topLeft), topRight: s(topRight), bottomRight: s(bottomRight), bottomLeft: s(bottomLeft))
+    }
+
     /// Point (normalized, top-left origin) inside this convex outline (edges included).
     func containsNormalized(x: Double, y: Double) -> Bool {
         let p = points

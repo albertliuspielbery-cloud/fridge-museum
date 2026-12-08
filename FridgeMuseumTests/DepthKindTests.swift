@@ -224,6 +224,109 @@ struct KindSuggestionTests {
         #expect(KindClassifier.imageCues(current: .craft, paper: detectorOnly, foreground: sheet).kind == nil)
     }
 
+    /// 1.5.0 TestFlight: a marker box on a white marble table, no depth. The brightness detector took the bright
+    /// tabletop (47.5 % of the photo) for the sheet and the box sat in one corner of it: now a question, never a switch.
+    @Test func boxOnABrightTableAsksWithoutDepth() {
+        var table = PaperDetection(quad: SyntheticDepth.quad(0.05, 0.3, 0.75, 0.98), isGuess: false, method: .detector)
+        table.detectorScore = 0.55
+        let box = ForegroundCues(area: 0.05, fill: 0.85, touchedSides: 0, instances: 1, iouWithQuad: 0.1,
+                                 centralShare: 0.3)
+        let s = KindClassifier.imageCues(current: .flat, paper: table, foreground: box)
+        #expect(s.kind == .craft && s.reason == "objectOnTable" && s.basis == .imageCues)
+        #expect(s.confidence < KindSuggestion.switchConfidence)
+        #expect(s.action(current: .flat) == .suggest(.craft))
+        #expect(s.scores.paperScore == 0.55 && s.scores.paper == "detector")
+        // seen at 0.5× it is a quarter of the size: still asked
+        var small = box
+        small.area = 0.013
+        small.iouWithQuad = 0.03
+        #expect(KindClassifier.imageCues(current: .flat, paper: table, foreground: small).reason == "objectOnTable")
+        // already a craft: nothing to ask
+        #expect(KindClassifier.imageCues(current: .craft, paper: table, foreground: box).kind == nil)
+    }
+
+    /// Drawings are not asked about: Vision's own sheet outline (the sticker colouring book), a detector outline that is
+    /// the sheet, a drawn figure in the middle of its sheet, white paper on a white table that Vision's document
+    /// outline saw, and anything that runs off the photo, comes in many pieces or is sheet-sized.
+    @Test func drawingsAreNotAskedAboutWithoutDepth() {
+        let book = PaperDetection(quad: SyntheticDepth.quad(0.3, 0.3, 0.72, 0.72), isGuess: false, method: .vision)
+        let stickers = ForegroundCues(area: 0.06, fill: 0.5, touchedSides: 0, instances: 3, iouWithQuad: 0.2,
+                                      centralShare: 0.5)
+        #expect(KindClassifier.imageCues(current: .flat, paper: book, foreground: stickers).kind == nil)
+
+        let detectorSheet = PaperDetection(quad: SyntheticDepth.sheet, isGuess: false, method: .detector)
+        let wholeSheet = ForegroundCues(area: 0.35, fill: 0.95, touchedSides: 0, instances: 1, iouWithQuad: 0.92,
+                                        centralShare: 0.56)
+        #expect(KindClassifier.imageCues(current: .flat, paper: detectorSheet, foreground: wholeSheet).kind == nil)
+        let drawnFigure = ForegroundCues(area: 0.08, fill: 0.45, touchedSides: 0, instances: 1, iouWithQuad: 0.22,
+                                         centralShare: 1)
+        #expect(KindClassifier.imageCues(current: .flat, paper: detectorSheet, foreground: drawnFigure).kind == nil)
+        #expect(KindClassifier.imageCues(current: .flat, paper: detectorSheet, foreground: nil).kind == nil)
+
+        var whiteOnWhite = PaperDetection(quad: SyntheticDepth.quad(0.05, 0.3, 0.75, 0.98), isGuess: false, method: .detector)
+        whiteOnWhite.document = SyntheticDepth.quad(0.1, 0.55, 0.4, 0.95)
+        let paperSheet = ForegroundCues(area: 0.12, fill: 0.9, touchedSides: 0, instances: 1, iouWithQuad: 0.25,
+                                        centralShare: 0.75, iouWithDocument: 0.9)
+        #expect(KindClassifier.imageCues(current: .flat, paper: whiteOnWhite, foreground: paperSheet).kind == nil)
+
+        let table = PaperDetection(quad: SyntheticDepth.quad(0.05, 0.3, 0.75, 0.98), isGuess: false, method: .detector)
+        let box = ForegroundCues(area: 0.05, fill: 0.85, touchedSides: 0, instances: 1, iouWithQuad: 0.1,
+                                 centralShare: 0.3)
+        var hand = box
+        hand.touchedSides = 2
+        var pieces = box
+        pieces.instances = 5
+        var sheetSized = box
+        sheetSized.area = 0.4
+        var inTheMiddle = box
+        inTheMiddle.centralShare = 0.95
+        var tiny = box
+        tiny.area = 0.005
+        var noOutlineMeasure = box
+        noOutlineMeasure.centralShare = nil
+        for f in [hand, pieces, sheetSized, inTheMiddle, tiny, noOutlineMeasure] {
+            #expect(KindClassifier.imageCues(current: .flat, paper: table, foreground: f).kind == nil)
+        }
+    }
+
+    /// The same two cases measured from synthetic masks, as the processor does: a box near the corner of a big bright
+    /// outline is asked about; a figure drawn in the middle of its sheet, and a white sheet Vision's document saw, are not.
+    @Test func measuredMasksTellABoxOnTheTableFromADrawing() throws {
+        let W = 400, H = 300
+        func mask(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> [UInt8] {
+            var a = [UInt8](repeating: 0, count: W * H)
+            for y in 0..<H {
+                let fy = (Double(y) + 0.5) / Double(H)
+                for x in 0..<W {
+                    let fx = (Double(x) + 0.5) / Double(W)
+                    if fx >= x0 && fx < x1 && fy >= y0 && fy < y1 { a[y * W + x] = 255 }
+                }
+            }
+            return a
+        }
+        let tableQuad = SyntheticDepth.quad(0.05, 0.3, 0.75, 0.98)
+        let table = PaperDetection(quad: tableQuad, isGuess: false, method: .detector)
+        let box = try #require(ForegroundCues.measure(alpha: mask(0.52, 0.72, 0.72, 0.95), width: W, height: H,
+                                                      instances: 1, quad: tableQuad))
+        #expect(abs(box.area - 0.046) < 0.005 && box.touchedSides == 0)
+        #expect((box.iouWithQuad ?? 1) < 0.15 && (box.centralShare ?? 1) < 0.7 && box.iouWithDocument == nil)
+        #expect(KindClassifier.imageCues(current: .flat, paper: table, foreground: box).reason == "objectOnTable")
+
+        let sheet = PaperDetection(quad: SyntheticDepth.sheet, isGuess: false, method: .detector)
+        let figure = try #require(ForegroundCues.measure(alpha: mask(0.4, 0.38, 0.6, 0.62), width: W, height: H,
+                                                         instances: 1, quad: SyntheticDepth.sheet))
+        #expect((figure.centralShare ?? 0) > 0.99)
+        #expect(KindClassifier.imageCues(current: .flat, paper: sheet, foreground: figure).kind == nil)
+
+        let documentQuad = SyntheticDepth.quad(0.1, 0.55, 0.4, 0.95)
+        var whiteOnWhite = table
+        whiteOnWhite.document = documentQuad
+        let paper = try #require(ForegroundCues.measure(alpha: mask(0.1, 0.55, 0.4, 0.95), width: W, height: H,
+                                                        instances: 1, quad: tableQuad, document: documentQuad))
+        #expect((paper.iouWithDocument ?? 0) > 0.9 && (paper.centralShare ?? 1) < 0.9)
+        #expect(KindClassifier.imageCues(current: .flat, paper: whiteOnWhite, foreground: paper).kind == nil)
+    }
+
     @Test func foregroundCuesMeasureShape() throws {
         let W = 400, H = 300
         var rect = [UInt8](repeating: 0, count: W * H)
