@@ -227,7 +227,7 @@ sees a compact non-rectangular object → ask craft; craft capture, Vision found
 sheet (IoU ≥ 0.8) → ask flat.
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
-before). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
+before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
 < 0.15 % dropped) that touch the Vision mask (or come within 3 % of the long edge) are added to it (union only; refused
 when it would add more than 3× the mask or cover > 70 %); Vision's instance labels grow into the added pixels so a
 completed part stays one part. No Vision mask and the colour method failed: a believable relief mask is used instead.

@@ -83,6 +83,9 @@ struct ProcessingRecipe: Codable, Sendable, Hashable {
     /// 1 = up to 1.4. 2 = 1.5: depth (when the original carries a depth map) helps the craft cut-out
     /// (`usesDepthAssist`). Older recipes keep rendering exactly as before.
     static let currentVersion = 2
+    /// What a stored recipe without a `version` key (or a missing / unreadable one, `legacy(for:)`) counts as: up to
+    /// 1.4, so depth never joins in. Every recipe written since 1.0 carries its version; 1.5 writes 2.
+    static let legacyVersion = 1
 
     var version: Int = ProcessingRecipe.currentVersion
     var kind: ArtworkKind = .flat
@@ -124,6 +127,14 @@ struct ProcessingRecipe: Codable, Sendable, Hashable {
 
     static func `default`(for kind: ArtworkKind) -> ProcessingRecipe { ProcessingRecipe(kind: kind) }
 
+    /// The defaults as a 1.4 recipe (`legacyVersion`): the stand-in when an artwork's stored recipe is missing or
+    /// unreadable, so an old artwork never starts using depth (Artwork.recipe).
+    static func legacy(for kind: ArtworkKind) -> ProcessingRecipe {
+        var r = ProcessingRecipe(kind: kind)
+        r.version = legacyVersion
+        return r
+    }
+
     enum CodingKeys: String, CodingKey {
         case version, kind, corners, strength, protect, vivid, removeSpecks, sensitivity, background, shadow, strokes, caption
         case quarterTurns, straightenDegrees, removedPartSeeds, partsEdited, autoTurns
@@ -132,7 +143,7 @@ struct ProcessingRecipe: Codable, Sendable, Hashable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ProcessingRecipe()
-        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? d.version
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.legacyVersion
         kind = try c.decodeIfPresent(ArtworkKind.self, forKey: .kind) ?? d.kind
         corners = try c.decodeIfPresent(Quad.self, forKey: .corners)
         strength = try c.decodeIfPresent(Double.self, forKey: .strength) ?? d.strength

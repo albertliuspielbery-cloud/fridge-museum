@@ -35,11 +35,12 @@ struct RecipeCodableTests {
         #expect(r.background == .white)
         #expect(r.corners == nil)
         #expect(r.strokes.isEmpty)
-        #expect(r.version == ProcessingRecipe.currentVersion)
+        // No version stored: a 1.4 recipe (no depth).
+        #expect(r.version == ProcessingRecipe.legacyVersion)
     }
 
     @Test func emptyObjectIsDefaultFlat() throws {
-        #expect(try ProcessingRecipe.decode(Data("{}".utf8)) == ProcessingRecipe.default(for: .flat))
+        #expect(try ProcessingRecipe.decode(Data("{}".utf8)) == ProcessingRecipe.legacy(for: .flat))
     }
 
     @Test func unknownBackgroundFallsBackToWhite() throws {

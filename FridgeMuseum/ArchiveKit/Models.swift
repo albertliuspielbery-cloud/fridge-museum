@@ -136,7 +136,9 @@ final class Artwork {
     var recipe: ProcessingRecipe {
         get {
             if let d = recipeData, let r = try? ProcessingRecipe.decode(d) { return r }
-            return .default(for: kind)
+            // Nothing readable stored: the 1.4 defaults (no depth). Every artwork made by 1.5 stores its version 2
+            // recipe when it is created (init), so this is only ever an old or damaged one.
+            return .legacy(for: kind)
         }
         set { recipeData = try? newValue.encoded() }
     }

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftData
 import Testing
 @testable import FridgeMuseum
 
@@ -409,6 +410,26 @@ struct DepthRecipeTests {
         #expect(!old.usesDepthAssist)
         // an edit (or an older app re-saving it) keeps its generation
         #expect(try !ProcessingRecipe.decode(old.encoded()).usesDepthAssist)
+        // no version key at all: a 1.4 recipe
+        #expect(try !ProcessingRecipe.decode(Data(#"{"kind":"craft"}"#.utf8)).usesDepthAssist)
+        // 1.5 writes its generation explicitly
+        let fresh = String(decoding: try ProcessingRecipe(kind: .craft).encoded(), as: UTF8.self)
+        #expect(fresh.contains(#""version":2"#))
+    }
+
+    /// An artwork whose stored recipe is missing or unreadable falls back to the 1.4 defaults (no depth); an artwork
+    /// made now stores a version 2 recipe from the start.
+    @MainActor @Test func artworkRecipeFallbackIsLegacy() throws {
+        let container = ArchiveStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let a = Artwork(kind: .craft, child: nil, capturedAt: day(2026, 3, 10), originalImageData: Data([0, 1, 2]))
+        context.insert(a)
+        try context.save()
+        #expect(a.recipe.usesDepthAssist && a.recipe.version == ProcessingRecipe.currentVersion)
+        a.recipeData = nil
+        #expect(!a.recipe.usesDepthAssist && a.recipe.kind == .craft)
+        a.recipeData = Data([1, 2, 3])
+        #expect(!a.recipe.usesDepthAssist && a.recipe.kind == .craft)
     }
 }
 
