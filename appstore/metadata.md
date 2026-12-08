@@ -1,6 +1,6 @@
 # App Store 上架資料 — 冰箱美術館 / My Fridge Museum
 
-2026-11-11　星光工作室 Starlight Studio　版本 1.4.0（1.1.0 是第一個公開版本，2026-10-29 送審；1.4.0 起支援 iPad）
+2026-12-08　星光工作室 Starlight Studio　版本 1.5.0（1.1.0 是第一個公開版本，2026-10-29 送審；1.4.0 起支援 iPad；1.5.0 起有日文）
 
 每個欄位的內容放在程式碼區塊裡，可以直接整段複製貼到 App Store Connect。區塊後面的數字是字元數（Apple 算的是字元，換行也算一個），已經對照 Apple 的上限。
 
@@ -54,21 +54,21 @@ ja
 
 zh-Hant
 ```
-現在 iPad 也能用了：大大的冰箱門，橫拿是雙門冰箱。刪錯了有「最近刪除」可以救回來，重複收的作品會幫你找出來，還會依顏色自動加上標籤。
+拍完會幫你看是平面畫作還是立體勞作，不確定就先問你。學期也能照不同地區的學制分：台灣、香港、日本、美國、英國、澳洲等都能選。這些新功能免費版也能用。
 ```
-字元數：69
+字元數：74
 
 en-US
 ```
-Now on iPad, with a big fridge door and French doors in landscape. Recently Deleted keeps art for 30 days, Find Duplicates spots look-alikes, and colors get tagged.
+New: it checks whether each photo is a drawing or a craft, and asks when unsure. Pick your school calendar too: Taiwan, Hong Kong, Japan, US, UK, Australia, and more.
 ```
-字元數：164
+字元數：166
 
 ja
 ```
-日本語に対応しました。iPhoneやiPadで子どもの絵や工作を撮るだけで、紙はまっすぐ白く、工作は背景をきれいに切り抜き。子どもごとの美術館に整理して、ずっと残せます。
+日本語に対応しました。子どもの絵や工作を撮るだけで、紙はまっすぐ白く、工作は背景をきれいに切り抜き。子どもごとの美術館に、日本の1〜3学期の区切りで整理して残せます。
 ```
-字元數：85
+字元數：83
 
 ## 4. 描述 Description（上限 4000）
 
@@ -84,6 +84,7 @@ zh-Hant
 ・也可以從「照片」挑選已經拍好的作品
 ・拍到收過的作品，會提醒「這張好像收過了」；兩張都想留也可以
 ・拍好的作品會自動轉正；暗暗的餐桌、白色桌面也比較找得到紙邊，需要時可以開手電筒
+・拍完會判斷是平面畫作還是立體勞作，不確定時先問你。在拍得到深度資訊的 iPhone 上，有把握時才會自動切換，畫面上一定看得到，按一下就能改回
 
 【畫作：紙拉正，底色變白】
 ・自動找出紙張四角，把斜拍的紙拉正
@@ -95,12 +96,13 @@ zh-Hant
 
 【勞作：從桌面上去背】
 ・用裝置端 AI 把作品從桌面上分出來（在手機上完成，不上傳），換上純白、暖白、淺灰或柔光漸層背景，還能加上自然陰影
+・在拍得到深度資訊的 iPhone 上，去背也會參考深度，白色勞作放在白色桌面上比較分得開
 ・旁邊有其他東西？點一下選要留下的部分
 ・被誤刪的地方，用「補回作品」筆刷塗回來
 
 【每個孩子都有自己的美術館】
 ・可以新增好幾個孩子，填名字（或暱稱）和生日，頭像可以用照片或他自己的一件作品
-・畫作、勞作分開看，也能依學期（上學期 8–1 月、下學期 2–7 月）、年齡或年份分組
+・畫作、勞作分開看，也能依學期、年齡或年份分組。學期制度可以在設定裡選（台灣、香港、日本、美國、英國、澳洲等 6 種），年級也會跟著顯示
 ・每件作品都有一張說明牌：作品名稱、日期、當時幾歲、用什麼做的、標籤和備註
 ・錄下孩子介紹作品的聲音，支援的機型會直接在手機上轉成文字
 ・喜歡的加到最愛，用學期、年齡、標籤篩選，很快就找到
@@ -145,7 +147,7 @@ zh-Hant
 
 有問題或建議，歡迎來信：starlight.kids.app@gmail.com
 ```
-字元數：1867
+字元數：2024
 
 en-US
 ```
@@ -156,6 +158,7 @@ ONE PHOTO, OR A WHOLE STACK
 • Clearing out a drawer? Turn on Burst, snap one after another, then sort them later or tap "Hang Them All Up"
 • Or choose photos you've already taken
 • Photos are turned upright, paper edges are easier to find on dim or white tables, and there's a flashlight
+• It checks if each photo is a drawing or a craft and asks when unsure. On iPhones that capture depth, it can switch by itself when sure, always with one-tap undo
 
 DRAWINGS: STRAIGHT AND WHITE
 • Finds the paper's corners and straightens a photo taken at an angle
@@ -166,27 +169,27 @@ DRAWINGS: STRAIGHT AND WHITE
 
 CRAFTS: LIFTED OFF THE TABLE
 • On-device AI lifts the craft onto a clean background, with an optional soft shadow
+• With depth (on supported iPhones), even a white craft on a white table comes out better
 • Something else in the shot? Tap the parts to keep
 • Cut away by mistake? Paint it back with the Restore Artwork brush
 
 A MUSEUM FOR EACH CHILD
 • Add several children, each with a name, birthday, and an avatar from a photo or one of their artworks
-• See drawings and crafts separately, grouped by semester, age, or year
+• See drawings and crafts separately, grouped by term, age, or year. Pick your school calendar in Settings (Taiwan, Japan, the US, the UK, Australia, and more); grades follow it
 • Every artwork gets a museum label: title, date, age, medium, tags, and a note
 • Record your child talking about their work, transcribed on the device (supported models)
-• Select several artworks to set the artist, add tags, change the date, favorite, save, or delete them at once
+• Select several to set the artist, add tags, change the date, favorite, save, or delete them at once
 • Main colors are tagged automatically (like #Red) for filtering. Turn it off in Settings
-• Find Duplicates shows look-alike pieces side by side. Keep one, and it gets the other's tags plus any missing title, note, or voice note
-• Artworks deleted from the museum wait in Recently Deleted for 30 days, so you can restore them
+• Find Duplicates shows look-alikes side by side so you can keep one
+• Deleted artworks wait in Recently Deleted for 30 days
 
 IPAD
-• A big fridge door, and French doors in landscape: this session's art on the left, your child's museum on the right
-• Artwork pages, the editor, and the museum are laid out for the big screen
+• A big fridge door, French doors in landscape, and every screen laid out for the big display
 
 SAVE TO PHOTOS
 • Save at high resolution, up to 4096 pixels on the long side for drawings
 • With full Photos access, each child gets their own album
-• Add the name, age, and date below the image, or send it to family with the share sheet
+• Add the name, age, and date below the image, or share it with family
 • Make a share card: the artwork on a photo print on the fridge door, in portrait or square
 • Without iCloud Sync, artworks live only on this device; a gentle reminder helps you back them up to Photos
 
@@ -212,7 +215,7 @@ My Fridge Museum is an organizing tool for parents.
 
 Questions or ideas? Write to starlight.kids.app@gmail.com
 ```
-字元數：3826
+字元數：3978
 
 ja
 ```
@@ -224,6 +227,7 @@ ja
 ・撮影済みの写真から選ぶこともできます
 ・前に飾った作品を撮ると「この作品はもう飾ってあるようです」とお知らせ。両方残すこともできます
 ・撮った作品は自動で向きを補正。薄暗い食卓や白い机でも紙の端を見つけやすく、必要ならフラッシュライトも使えます
+・平面の絵か立体の工作かを自動で判定し、迷ったときはおたずねします。奥行きの情報がとれるiPhoneでは、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
 
 【絵：紙をまっすぐ、白く】
 ・紙の四隅を自動で見つけて、斜めから撮った紙もまっすぐに
@@ -234,13 +238,14 @@ ja
 ・四隅のずれはドラッグで調整。回転や傾き補正もでき、左右にドラッグすると補正前と比べられます
 
 【工作：机から切り抜き】
-・デバイス上のAIで作品を机から切り抜きます（処理は端末の中だけで、アップロードしません）。背景は白・暖かい白・薄いグレー・グラデーションから選べて、自然な影もつけられます
+・デバイス上のAIで作品を机から切り抜きます（処理はデバイスの中だけで、アップロードしません）。背景は白・暖かい白・薄いグレー・グラデーションから選べて、自然な影もつけられます
+・奥行きの情報がとれるiPhoneでは切り抜きにもそれを使うので、白い机に置いた白い工作も分けやすくなります
 ・ほかの物が写っていても、タップで残す部分を選べます
 ・間違って消えた部分は「作品を戻す」ブラシでなぞれば元どおり
 
 【子どもごとの美術館】
 ・子どもは何人でも登録できます。名前（ニックネームでも）と誕生日を入れて、アイコンは写真やその子の作品から
-・絵と工作を分けて見られ、学期・年齢・年ごとにまとめて表示
+・絵と工作を分けて見られ、学期・年齢・年ごとにまとめて表示。学期の区切りは日本（1〜3学期）・台湾・アメリカ・イギリス・オーストラリアなど6種類から設定で選べて、学年も表示されます
 ・作品ごとにキャプション：タイトル、日付、当時の年齢、使った画材、タグ、メモ
 ・子どもが作品について話す声を録音。対応機種ではデバイス上で文字にできます
 ・お気に入りに追加したり、学期・年齢・タグで絞り込んだりして、すぐに見つかります
@@ -285,7 +290,7 @@ ja
 
 ご質問やご要望は、こちらまでお寄せください：starlight.kids.app@gmail.com
 ```
-字元數：2396
+字元數：2601
 
 ## 5. 關鍵字 Keywords（上限 100 字元，逗號分隔、逗號後不空格）
 
@@ -309,32 +314,33 @@ ja
 ```
 字元數：98（UTF-8 246 bytes）
 
-## 6. 此版本新增內容 What's New（1.4.0）
+## 6. 此版本新增內容 What's New（1.5.0）
 
 zh-Hant
 ```
-・iPad 版來了：大大的冰箱門，橫拿是雙門冰箱，左邊是這次拍的、右邊是孩子的美術館；作品頁、編輯、美術館都為大螢幕重新排過
-・最近刪除：美術館裡刪掉的作品先放 30 天，隨時可以復原（設定和美術館最下面都找得到）
-・找重複作品：把很像的兩件並排給你看，選好留哪一件；標籤會合併，沒填的標題、備註、錄音也會從另一件補上
-・自動標籤：依作品的主要顏色自動加上標籤（例如 #紅色），篩選時也找得到；設定裡可以關掉
+・日文介面：iPhone、iPad 的語言設成日文時，App 會顯示日文
+・學期制度：到「設定 › 學期制度」選台灣、香港／澳門、日本、美國／加拿大、英國或澳洲等，美術館會照這個學制分學期、顯示年級。已經有作品的美術館維持原本的分法（上學期 8–1 月、下學期 2–7 月），想換再到設定裡選
+・自動判斷畫作或勞作：拍完會看看是平面畫作還是立體勞作，不確定時先問你。在拍得到深度資訊的 iPhone 上，有把握時才會自動切換，畫面上一定看得到，按一下就能改回
+・勞作去背更準：在拍得到深度資訊的 iPhone 上，白色勞作放在白色桌面也比較分得開
 ・以上新功能免費版也能用
 ```
 
 en-US
 ```
-• Now on iPad: a big fridge door, and French doors in landscape with this session's art on the left and your child's museum on the right. Artwork pages, the editor, and the museum are laid out for the big screen
-• Recently Deleted: artworks deleted from the museum are kept for 30 days, so you can restore them (in Settings and at the bottom of the museum)
-• Find Duplicates: look-alike pieces side by side. Pick the one to keep, and it gets the other's tags plus any missing title, note, or voice note
-• Auto Tags: each artwork's main colors are tagged automatically (like #Red), so you can filter by them. Turn it off in Settings
+• Japanese: the app appears in Japanese when your iPhone or iPad is set to Japanese
+• School calendars: in Settings › School Terms, pick Taiwan, Hong Kong & Macau, Japan, US & Canada, UK, or Australia and more. The museum groups art into that calendar's terms and shows grades. Museums with artworks keep their current terms until you pick one
+• Drawing or craft: after each photo, the app checks whether it's a flat drawing or a 3D craft and asks when unsure. On iPhones that capture depth, it switches by itself only when confident, always shows you, and one tap undoes it
+• Cleaner craft cutouts on iPhones that capture depth, even a white craft on a white table
+• The museum now says "Term" instead of "Semester"
 • All of these are free
 ```
 
 ja
 ```
-・iPad版が登場：大きな冷蔵庫のドア。横向きなら観音開きで、左に今回の作品、右に子どもの美術館。作品ページ、編集、美術館も大きな画面に合わせたレイアウトに
-・最近削除した項目：美術館から削除した作品を30日間保管し、いつでも復元できます（設定と美術館のいちばん下から開けます）
-・重複した作品を探す：よく似た2点を並べて表示。残す方を選ぶと、タグはまとめられ、空いているタイトル・メモ・録音も引き継がれます
-・自動タグ：作品のおもな色からタグを自動でつけます（例：#赤）。絞り込みにも使えます。設定でオフにできます
+・日本語に対応しました
+・学期の区切り：「設定 › 学期の区切り」で、日本（1〜3学期）・台湾・香港・アメリカ・イギリス・オーストラリアなどから選べます。美術館は選んだ区切りで学期ごとに分かれ、学年も表示されます
+・絵か工作かを自動で判定：撮影後に平面の絵か立体の工作かを確認し、迷ったときはおたずねします。奥行きの情報がとれるiPhoneでは、確かなときだけ自動で切り替えて画面でお知らせ。ワンタップで戻せます
+・工作の切り抜きを改善：奥行きの情報がとれるiPhoneでは、白い机に置いた白い工作も分けやすくなりました
 ・これらの新機能は無料版でも使えます
 ```
 
@@ -347,8 +353,8 @@ ja
 | 1 | home-full 冰箱首頁 | 把孩子的作品掛上冰箱（10） | 選好拍給誰，拍完就收好 | Hang their art on the fridge (28) | Pick the artist, snap, and it's kept |
 | 2 | edit-flat 畫作前後對照 | 紙拉正，底色變白（8） | 淡黃蠟筆、水彩、鉛筆不會被洗掉 | Straight, white, and clean (26) | Pale crayon and watercolor stay bright |
 | 3 | edit-craft 勞作去背 | 勞作自動去背（6） | 去掉桌面，換上乾淨背景和陰影 | Crafts lifted off the table (27) | A clean background and soft shadow |
-| 4 | museum 每個孩子的美術館 | 每個孩子的美術館（8） | 每個孩子都有頭像，依學期、年齡、標籤找作品 | A museum for each child (23) | Each with an avatar; filter by semester, age, or tag |
-| 5 | detail 作品說明牌 | 每件作品的說明牌（8） | 當時幾歲、哪個學期，錄下孩子說的話 | A label for every piece (23) | Age, semester, and their own words |
+| 4 | museum 每個孩子的美術館 | 每個孩子的美術館（8） | 每個孩子都有頭像，依學期、年齡、標籤找作品 | A museum for each child (23) | Each with an avatar; filter by term, age, or tag |
+| 5 | detail 作品說明牌 | 每件作品的說明牌（8） | 當時幾歲、哪個學期，錄下孩子說的話 | A label for every piece (23) | Age, term, and their own words |
 | 6 | success 已掛上冰箱 | 收進這次，馬上拍下一張（11） | 一整疊要拍，就開連拍 | Hang it up, snap the next (25) | A whole stack? Turn on Burst |
 | 7 | home-color 蜜桃粉冰箱（1.3.0） | 冰箱換上喜歡的顏色（9） | 5 種顏色，在設定裡點一下就換 | Pick your fridge color (22) | Five colors, one tap in Settings |
 | 8 | duplicates 找重複作品（1.4.0） | 重複的作品幫你找出來（10） | 選一件留下，另一件 30 天內還能復原 | Spot the look-alikes (20) | Keep one; the other can come back for 30 days |
@@ -422,6 +428,7 @@ iPad（13 吋，直向）：
 - 1.2.0（`feat/icloud`）：完整版可開「iCloud 同步」，用 CloudKit **私人資料庫**（`cloudKitDatabase: .private("iCloud.tw.starlight.fridgemuseum")`）。資料存在使用者自己的 iCloud，開發者讀不到（CloudKit Console 也看不到使用者私人資料庫的內容），不符合 Apple 對「收集」的定義（傳出裝置**且開發者或合作夥伴可存取**）→ 隱私答案維持「不收集資料」。見下方「1.2.0 要改的上架資料」。
 - `Resources/PrivacyInfo.xcprivacy`：`NSPrivacyTracking` false、`NSPrivacyCollectedDataTypes` 空的，只宣告 UserDefaults（CA92.1）。
 - 語音轉文字設 `requiresOnDeviceRecognition = true`（`CaptureKit/VoiceNoteRecorder.swift`），不支援離線辨識的手機只保留錄音、不轉文字。
+- 1.5.0：深度資料只放在原圖檔案裡（HEIC 的輔助影像），判斷畫作／勞作和去背都在裝置上做；學期制度存在這台裝置的 UserDefaults，預設值只在裝置上看地區決定。都沒有傳出裝置，答案不變。
 - 對外的只有：`ShareLink`（使用者自己按分享）、設定裡的隱私權政策／支援頁 `Link`、打開系統「設定」的 `openURL`。購買由 StoreKit／Apple 處理，不算開發者收集。
 
 ## 11. App 審查備註（App Review Notes，英文）
@@ -429,18 +436,20 @@ iPad（13 吋，直向）：
 ```
 Thank you for reviewing My Fridge Museum.
 
-What it does: parents photograph their children's drawings and crafts. The app straightens the paper, whitens the background, cuts crafts out from the table, and organizes each piece by child, semester, and age. It is a tool for parents, not an app for children. It runs on iPhone and iPad (iPad is new in 1.4.0) and follows the device language.
+What it does: parents photograph their children's drawings and crafts. The app straightens and whitens drawings, cuts crafts out from the table, and organizes them by child, term, and age. It is a tool for parents, not an app for children. It runs on iPhone and iPad and follows the device language (Traditional Chinese, English, and, new in 1.5.0, Japanese).
 
 Testing without children's art:
-- A fresh install shows two sample tiles, "看範例畫作 / 看範例勞作" ("See Sample"), which open a bundled drawing or craft in the editor. Samples never count toward the free quota and are not part of the museum.
+- A fresh install shows two sample tiles, "看範例畫作 / 看範例勞作" ("See Sample"), which open a bundled drawing or craft in the editor. Samples never count toward the free quota.
 - To add items, use the camera (any drawing on paper works) or the "相簿 / Photos" button on the home screen.
 
-New in 1.4.0 (all free):
-- iPad: the home screen is a large fridge door (French doors in landscape); the artwork page, editor, camera, and museum adapt to both orientations and Split View. If the camera is unavailable in Split View, the app says so.
-- Recently Deleted: deleting a museum artwork moves it there (Settings > "最近刪除 / Recently Deleted", or the link at the bottom of the museum). Items can be restored for 30 days, then are removed automatically.
-- Find Duplicates: in the museum, the grid ("顯示方式 / View") button at the top right > "找重複作品 / Find Duplicates". On-device image fingerprints find look-alike pairs; the user picks one to keep and the other goes to Recently Deleted, or taps "不是重複，兩件都留 / Not duplicates, keep both".
-- Auto Tags: color tags (e.g. #紅色 / #Red) computed on the device, usable in the museum's tag filter. Settings > "自動標籤 / Auto Tags" turns them off.
-- To try: import the same picture twice from Photos and hang both up; Find Duplicates pairs them. Delete one from its artwork page (… menu) to see it in Recently Deleted.
+New in 1.5.0 (all free):
+- Japanese: set the device language, or Settings app > My Fridge Museum > Language, to Japanese.
+- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs pick one by device region; libraries that already had artworks keep the Taiwan terms. Stored on the device only.
+- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs depth (some iPhone models, or Portrait photos with depth); otherwise, e.g. on most iPads, it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
+- Craft cutout: with depth, parts standing above the table are added to the Vision cutout (e.g. a white craft on a white table). Older artworks are not re-processed.
+- To try: photograph a small box or toy on a table, then a flat drawing.
+
+Since 1.4.0: iPad layouts, Recently Deleted (Settings), Find Duplicates (museum > "顯示方式 / View"), Auto Tags.
 
 In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, already approved):
 - Free use allows 3 drawings per day and 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
@@ -449,19 +458,19 @@ In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, 
 
 Full Version features:
 - iCloud Sync (Settings > "iCloud 同步 / iCloud Sync"): the user's own private CloudKit database; starts the next time the app is opened.
-- Family Museum (Settings > "家庭美術館 / Family Museum" > "建立家庭美術館 / Create a Family Museum", after purchase with iCloud signed in): a CloudKit zone share; family members are invited through Apple's sharing screen (UICloudSharingController). Only invited people can join. Members get the Full Version features while in it. Joining needs a second device with another Apple Account: open the invitation, tap "加入 / Join", relaunch.
+- Family Museum (Settings > "家庭美術館 / Family Museum" > "建立家庭美術館 / Create a Family Museum", after purchase with iCloud signed in): a CloudKit zone share. Only people invited through Apple's sharing screen can join, and they get the Full Version features while in it. Joining needs a second device with another Apple Account: open the invitation, tap "加入 / Join", relaunch.
 - Home Screen widget (small, medium, large): shows museum artworks; tapping opens one.
 
 Permissions:
-- Camera: to photograph artwork; without it, importing from Photos still works.
+- Camera: to photograph artwork (with depth on supported iPhones); without it, importing from Photos still works.
 - Photos: add-only access is enough to save; full access is optional and only creates one album per child.
 - Microphone and speech recognition: only for an optional voice note, transcribed on the device.
 
-Privacy: all image processing (including the craft cutout with Apple's Vision framework) runs on the device. There is no account, analytics, ads, or server of our own. iCloud Sync and the Family Museum use the user's own iCloud, which the developer cannot access. No generative AI is used on the children's work.
+Privacy: all image processing (including the Vision craft cutout and the depth-based check) runs on the device; depth stays inside the original photo. There is no account, analytics, ads, or server of our own. iCloud Sync and the Family Museum use the user's own iCloud, which the developer cannot access. No generative AI is used on the children's work.
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：3677
+字元數：3951
 
 ## 12. 網址與版權
 
