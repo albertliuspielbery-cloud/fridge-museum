@@ -25,16 +25,22 @@ enum Diagnostics {
     }
 
     /// A Debug build, or an install from TestFlight (or Xcode): StoreKit's app transaction is not in production.
+    /// Unknown (offline, StoreKit busy) counts as no: the 7 taps can simply be tried again.
     @MainActor
     static func isAllowed() async -> Bool {
         if isDebugBuild { return true }
-        guard let result = try? await AppTransaction.shared else { return false }
-        let environment: AppStore.Environment
-        switch result {
-        case .verified(let transaction): environment = transaction.environment
-        case .unverified(let transaction, _): environment = transaction.environment
-        }
+        guard let environment = await storeEnvironment() else { return false }
         return environment == .sandbox || environment == .xcode
+    }
+
+    /// Where this install came from per StoreKit's app transaction; nil when StoreKit can't tell right now.
+    @MainActor
+    private static func storeEnvironment() async -> AppStore.Environment? {
+        guard let result = try? await AppTransaction.shared else { return nil }
+        switch result {
+        case .verified(let transaction): return transaction.environment
+        case .unverified(let transaction, _): return transaction.environment
+        }
     }
 
     /// Turns the tools on (the scores card starts on, the camera test off).
@@ -51,10 +57,13 @@ enum Diagnostics {
         for key in [enabledKey, kindScoresKey, mainLensKey] { defaults.removeObject(forKey: key) }
     }
 
-    /// At launch: only asks StoreKit when the tools are on, so App Store users who never saw them pay nothing.
+    /// At launch: only asks StoreKit when the tools are on, so App Store users who never saw them pay nothing. Turns
+    /// them off only when the install is known to be the App Store one; offline or unknown leaves them as they are
+    /// (a TestFlight tester who opens the app without a connection keeps them).
     @MainActor
     static func revokeIfNotAllowed() async {
-        guard isEnabled, !DemoMode.isActive else { return }
-        if !(await isAllowed()) { disable() }
+        guard isEnabled, !DemoMode.isActive, !isDebugBuild else { return }
+        guard let environment = await storeEnvironment(), environment == .production else { return }
+        disable()
     }
 }
