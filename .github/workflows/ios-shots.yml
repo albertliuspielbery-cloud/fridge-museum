@@ -1,4 +1,4 @@
-# 截圖：在雲端模擬器把主要畫面（中／英 × 淺色／深色）各拍一張，推到 ci-shots 分支（單一 commit，強制覆蓋）。
+# 截圖：在雲端模擬器把主要畫面（中／英 × 淺色／深色；日文要在 langs 填 ja）各拍一張，推到 ci-shots 分支（單一 commit，強制覆蓋）。
 # 看圖：git fetch origin ci-shots && git checkout origin/ci-shots -- .   （或直接在 GitHub 上瀏覽 ci-shots 分支）
 name: iOS Screenshots
 on:
@@ -11,7 +11,7 @@ on:
         description: '只拍這些畫面（逗號分隔，空白 = 全部）'
         default: ''
       langs:
-        description: '語言（zh,en）'
+        description: '語言（zh,en,ja；預設不拍 ja）'
         default: 'zh,en'
       looks:
         description: '外觀（light,dark）'

@@ -453,6 +453,10 @@ extension TagSuggestions {
     /// Suggested tags in the UI language (stored as typed; tags are free text).
     static var localizedCommon: [String] {
         if AppLanguage.isChinese { return common }
+        if AppLanguage.isJapanese {
+            return ["家族", "動物", "行事", "母の日", "父の日", "誕生日", "学校", "自画像",
+                    "風景", "恐竜", "乗りもの", "クリスマス", "お正月", "花"]
+        }
         return ["Family", "Animals", "Holidays", "Mother’s Day", "Father’s Day", "Birthday", "School", "Self-Portrait",
                 "Landscape", "Dinosaurs", "Vehicles", "Christmas", "Lunar New Year", "Flowers"]
     }

@@ -77,7 +77,8 @@
 
 - Bundle ID `tw.starlight.fridgemuseum`，iOS 18+，Swift 6，Xcode 26（App Store 規定 iOS 26 SDK）。XcodeGen：`project.yml`。
 - 結構：`FridgeMuseum/App`（AppModel、RootView、DemoMode 只在 Debug）、`UI/`、`ArchiveKit/`（SwiftData：Child、Artwork；1.2.0 起完整版可開 iCloud 同步，見「1.2.0 iCloud 同步」）、`CaptureKit/`、`ProcessingKit/`（API 見 `ProcessingKit/API.md`）、`StoreKit/`（API 見 `StoreKit/API.md`）、`Resources/`（素材、字型 Huninn + Chiron GoRound TC 子集，OFL）。
-- 字串：`Localizable.xcstrings`、`InfoPlist.xcstrings`、`StoreKit/Paywall.xcstrings`（zh-Hant + en）。工具：`tools/make_strings.py`、`tools/l10n_scan.py`、`tools/sprite_to_assets.py`、`tools/subset_fonts.py`。
+- 字串：`Localizable.xcstrings`、`InfoPlist.xcstrings`、`StoreKit/Paywall.xcstrings`、小工具的 `Localizable.xcstrings`（zh-Hant + en + ja；ja 是 1.5 加的）。工具：`tools/make_strings.py`、`tools/l10n_scan.py`、`tools/sprite_to_assets.py`、`tools/subset_fonts.py`。
+- 日文（1.5）：不在字串目錄裡的文字（示範資料、學期、年級、建議標籤、語言名稱）用 `AppLanguage.pick(zh:en:ja:)` 或 `isJapanese`；標點、「」引號、不空格這類排版用 `AppLanguage.isCJK`（中日都算）。內附的 Huninn／Chiron 是繁中子集、沒有假名，所以日文介面改用系統的 Hiragino Maru Gothic（粗體 Hiragino Sans W6），在 `FMFont`。
 - 勞作去背用 Apple `VNGenerateForegroundInstanceMaskRequest`（每個 instance = 一個可點選部件），失敗退回顏色法，再退回原照片。
 
 ### GitHub Actions（都在 main，手動 Run workflow）
@@ -88,7 +89,7 @@
 | App 內購買項目 | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-iap.yml | Albert |
 | App Store 上架資料（文字、類別、年齡分級、審查備註、截圖；不送審；可勾「只預覽」） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-metadata.yml | Albert |
 | 準備 App 識別碼 | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/bundle-id.yml | 已完成 |
-| iOS Screenshots（模擬器拍 18 畫面 × 中英 × 淺深，推到 `ci-shots` 分支） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-shots.yml | Claude 可跑 |
+| iOS Screenshots（模擬器拍 18 畫面 × 中英（`langs` 填 ja 才拍日文）× 淺深，推到 `ci-shots` 分支） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-shots.yml | Claude 可跑 |
 
 - Secrets（Albert 設的）：
   - `ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`：App Store Connect API 金鑰（Admin 權限）。上傳、上架資料、內購、準備識別碼都用這組。

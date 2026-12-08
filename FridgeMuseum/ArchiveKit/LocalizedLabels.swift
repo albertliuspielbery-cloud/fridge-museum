@@ -1,17 +1,26 @@
 import Foundation
 
-/// The UI language the app is actually running in (zh-Hant is the development language; en is the other one).
+/// The UI language the app is actually running in: zh-Hant (the development language), en, or ja (1.5).
 enum AppLanguage {
-    static var isChinese: Bool {
-        (Bundle.main.preferredLocalizations.first ?? "zh-Hant").hasPrefix("zh")
+    private static var code: String { Bundle.main.preferredLocalizations.first ?? "zh-Hant" }
+
+    static var isChinese: Bool { code.hasPrefix("zh") }
+    static var isJapanese: Bool { code.hasPrefix("ja") }
+    /// zh-Hant or ja: full-width punctuation, 「」 quotes, no spaces between words, ・ as a separator.
+    static var isCJK: Bool { isChinese || isJapanese }
+
+    /// Text that isn't in a String Catalog (sample data, names of languages) in the running UI language.
+    static func pick<T>(zh: T, en: T, ja: T) -> T {
+        if isChinese { return zh }
+        return isJapanese ? ja : en
     }
 
-    /// Short dates on placards: zh 2026/03/14, en Mar 14, 2026.
+    /// Short dates on placards: zh / ja 2026/03/14, en Mar 14, 2026.
     static func placardDate(_ date: Date) -> String {
-        if isChinese {
+        if isCJK {
             let f = DateFormatter()
             f.calendar = Calendar(identifier: .gregorian)
-            f.locale = Locale(identifier: "zh_Hant_TW")
+            f.locale = Locale(identifier: isJapanese ? "ja_JP" : "zh_Hant_TW")
             f.dateFormat = "yyyy/MM/dd"
             return f.string(from: date)
         }

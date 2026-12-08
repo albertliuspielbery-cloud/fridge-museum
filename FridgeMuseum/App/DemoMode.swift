@@ -240,9 +240,10 @@ enum DemoMode {
 
     @MainActor
     private static func seed(app: AppModel, context: ModelContext) async -> Seeded {
-        let zh = AppLanguage.isChinese
-        let kid1 = Child(name: zh ? "小明" : "Mia", birthday: day(2020, 5, 3), avatarColorHex: Palette.avatarHexes[0])
-        let kid2 = Child(name: zh ? "小美" : "Leo", birthday: day(2022, 9, 12), avatarColorHex: Palette.avatarHexes[4])
+        let kid1 = Child(name: AppLanguage.pick(zh: "小明", en: "Mia", ja: "はると"), birthday: day(2020, 5, 3),
+                         avatarColorHex: Palette.avatarHexes[0])
+        let kid2 = Child(name: AppLanguage.pick(zh: "小美", en: "Leo", ja: "ひまり"), birthday: day(2022, 9, 12),
+                         avatarColorHex: Palette.avatarHexes[4])
         context.insert(kid1)
         context.insert(kid2)
         // New photos go to 小明 (the 拍給 chip shows a name, not 未分類).
@@ -257,29 +258,40 @@ enum DemoMode {
         await app.autoProcess(flatSource, context: context)
         await app.autoProcess(craftSource, context: context)
 
-        struct Spec {
+        /// Sample text in zh / en / ja (AppLanguage.pick).
+        struct Text3 {
             var zh: String
             var en: String
+            var ja: String
+            var value: String { AppLanguage.pick(zh: zh, en: en, ja: ja) }
+        }
+        struct Spec {
+            var title: Text3
             var kind: ArtworkKind
             var child: Child
             var date: Date
-            var tags: (zh: [String], en: [String])
+            var tags: [Text3]
             var favorite = false
-            var medium: (zh: String, en: String) = ("", "")
+            var medium = Text3(zh: "", en: "", ja: "")
         }
+        let tagFamily = Text3(zh: "家人", en: "Family", ja: "家族")
+        let tagBirthday = Text3(zh: "生日", en: "Birthday", ja: "誕生日")
         let specs: [Spec] = [
-            Spec(zh: "氣球派對", en: "Balloon Party", kind: .flat, child: kid1, date: day(2026, 3, 14),
-                 tags: (["家人", "生日"], ["Family", "Birthday"]), favorite: true, medium: ("彩色筆、紙", "Markers")),
-            Spec(zh: "國旗勞作", en: "Flag Craft", kind: .craft, child: kid1, date: day(2025, 10, 8),
-                 tags: (["學校", "節日"], ["School", "Holidays"]), medium: ("不織布、珠子", "Felt & beads")),
-            Spec(zh: "我的家", en: "My House", kind: .flat, child: kid2, date: day(2026, 2, 20),
-                 tags: (["家人"], ["Family"]), medium: ("蠟筆、紙", "Crayons")),
-            Spec(zh: "動物園", en: "At the Zoo", kind: .flat, child: kid1, date: day(2025, 9, 2),
-                 tags: (["動物"], ["Animals"])),
-            Spec(zh: "生日禮物", en: "Birthday Gift", kind: .craft, child: kid2, date: day(2025, 12, 24),
-                 tags: (["生日"], ["Birthday"]), favorite: true),
-            Spec(zh: "恐龍世界", en: "Dino World", kind: .flat, child: kid1, date: day(2025, 4, 18),
-                 tags: (["恐龍"], ["Dinosaurs"])),
+            Spec(title: Text3(zh: "氣球派對", en: "Balloon Party", ja: "ふうせんパーティー"), kind: .flat, child: kid1,
+                 date: day(2026, 3, 14), tags: [tagFamily, tagBirthday], favorite: true,
+                 medium: Text3(zh: "彩色筆、紙", en: "Markers", ja: "サインペン、画用紙")),
+            Spec(title: Text3(zh: "國旗勞作", en: "Flag Craft", ja: "旗の工作"), kind: .craft, child: kid1,
+                 date: day(2025, 10, 8),
+                 tags: [Text3(zh: "學校", en: "School", ja: "学校"), Text3(zh: "節日", en: "Holidays", ja: "行事")],
+                 medium: Text3(zh: "不織布、珠子", en: "Felt & beads", ja: "フェルト、ビーズ")),
+            Spec(title: Text3(zh: "我的家", en: "My House", ja: "わたしのおうち"), kind: .flat, child: kid2,
+                 date: day(2026, 2, 20), tags: [tagFamily], medium: Text3(zh: "蠟筆、紙", en: "Crayons", ja: "クレヨン、画用紙")),
+            Spec(title: Text3(zh: "動物園", en: "At the Zoo", ja: "どうぶつえん"), kind: .flat, child: kid1,
+                 date: day(2025, 9, 2), tags: [Text3(zh: "動物", en: "Animals", ja: "動物")]),
+            Spec(title: Text3(zh: "生日禮物", en: "Birthday Gift", ja: "誕生日プレゼント"), kind: .craft, child: kid2,
+                 date: day(2025, 12, 24), tags: [tagBirthday], favorite: true),
+            Spec(title: Text3(zh: "恐龍世界", en: "Dino World", ja: "きょうりゅうの世界"), kind: .flat, child: kid1,
+                 date: day(2025, 4, 18), tags: [Text3(zh: "恐龍", en: "Dinosaurs", ja: "恐竜")]),
         ]
         var ids: [UUID] = []
         for (i, s) in specs.enumerated() {
@@ -302,16 +314,18 @@ enum DemoMode {
             }
             a.child = s.child
             a.capturedAt = s.date
-            a.title = zh ? s.zh : s.en
-            a.tags = zh ? s.tags.zh : s.tags.en
+            a.title = s.title.value
+            a.tags = s.tags.map(\.value)
             a.isFavorite = s.favorite
-            a.medium = zh ? s.medium.zh : s.medium.en
+            a.medium = s.medium.value
             a.isKept = true
             a.keptAt = Date().addingTimeInterval(Double(-i) * 3600)
             ids.append(a.id)
         }
         // 孩子說 on the featured placard.
-        flatSource.note = zh ? "這是我生日那天，大家一起玩氣球！" : "It was my birthday and we all played with balloons!"
+        flatSource.note = AppLanguage.pick(zh: "這是我生日那天，大家一起玩氣球！",
+                                           en: "It was my birthday and we all played with balloons!",
+                                           ja: "わたしのたんじょうびに、みんなでふうせんであそんだよ！")
 
         // Fresh captures still in the editor (上一張還沒收進) — only for the scenarios that show one.
         var pendingFlatID = ids[0], pendingCraftID = ids[1]

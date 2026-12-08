@@ -309,8 +309,7 @@ private struct OnboardingPicture: View {
 
     /// A placard and the ways the museum sorts: child, semester, age; the per-child album.
     private var keep: some View {
-        let zh = AppLanguage.isChinese
-        let name = zh ? "小明" : "Mia"
+        let name = AppLanguage.pick(zh: "小明", en: "Mia", ja: "はると")
         return HStack(alignment: .center, spacing: 14) {
             taped(OnboardingArt.straightened, width: 84)
             VStack(alignment: .leading, spacing: 10) {

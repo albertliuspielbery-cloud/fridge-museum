@@ -42,6 +42,7 @@ struct ShareCardContent: Sendable, Equatable {
     var quoteLabel: String
     /// 冰箱美術館 / My Fridge Museum.
     var brand: String
+    /// CJK typesetting (zh-Hant and ja): 「…」 quotes and the CJK quote line limit.
     var isChinese: Bool
 
     init(id: UUID, isCraft: Bool, title: String, artist: String, term: String, medium: String? = nil, quote: String? = nil,
@@ -66,7 +67,7 @@ struct ShareCardContent: Sendable, Equatable {
         s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
     }
 
-    /// 「…」 in Chinese, “…” in English.
+    /// 「…」 in Chinese and Japanese, “…” in English.
     func quoted(_ q: String) -> String { isChinese ? "「\(q)」" : "“\(q)”" }
 }
 
@@ -75,6 +76,7 @@ extension ShareCardContent {
     init(artwork a: Artwork) {
         let zh = AppLanguage.isChinese
         let note = a.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? a.voiceTranscript : a.note
+        // en “In Mia’s words”, ja 「はるとのことば」 (same key); zh keeps 孩子說.
         let label: String
         if !zh, let name = a.child?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
             label = String(localized: "In \(name)’s words")
@@ -82,7 +84,8 @@ extension ShareCardContent {
             label = String(localized: "孩子說")
         }
         self.init(id: a.id, isCraft: a.kind == .craft, title: a.placardTitle, artist: a.placardArtist, term: a.placardTerm,
-                  medium: a.medium, quote: note, quoteLabel: label, brand: String(localized: "冰箱美術館"), isChinese: zh)
+                  medium: a.medium, quote: note, quoteLabel: label, brand: String(localized: "冰箱美術館"),
+                  isChinese: AppLanguage.isCJK)
     }
 }
 

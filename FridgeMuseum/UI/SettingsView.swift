@@ -191,7 +191,7 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent {
-                        Text(verbatim: AppLanguage.isChinese ? "繁體中文" : "English")
+                        Text(verbatim: AppLanguage.pick(zh: "繁體中文", en: "English", ja: "日本語"))
                     } label: {
                         Text("語言")
                     }
@@ -203,7 +203,7 @@ struct SettingsView: View {
                 } header: {
                     Text("語言")
                 } footer: {
-                    Text("App 支援繁體中文和英文，預設跟隨 iPhone 的語言。")
+                    Text("App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。")
                 }
 
                 Section {
