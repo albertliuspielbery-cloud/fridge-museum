@@ -8,13 +8,16 @@ enum Diagnostics {
     static let enabledKey = "diagnostics.enabled"
     /// Editor: the flat-vs-craft scores card; camera: the depth line.
     static let kindScoresKey = "diagnostics.kindScores"
-    /// Camera: put a multi-lens iPhone on its 1× main lens (where depth is available). Applies when the camera opens.
-    static let mainLensKey = "diagnostics.cameraMainLens"
+    /// Camera: a phone that opens on its 1× main lens (dual-wide / triple with depth at 1×) opens at 0.5× instead, as
+    /// 1.5.0 did, to compare. Applies when the camera opens.
+    static let ultraWideKey = "diagnostics.cameraUltraWide"
+    /// 1.5.0's 「相機改用 1 倍主鏡頭」 test (1× is the default now); only cleared.
+    static let legacyMainLensKey = "diagnostics.cameraMainLens"
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
     static var showsKindScores: Bool { isEnabled && UserDefaults.standard.bool(forKey: kindScoresKey) }
     /// Read by CameraController on its session queue (UserDefaults is thread-safe).
-    static var cameraUsesMainLens: Bool { isEnabled && UserDefaults.standard.bool(forKey: mainLensKey) }
+    static var cameraStartsUltraWide: Bool { isEnabled && UserDefaults.standard.bool(forKey: ultraWideKey) }
 
     static var isDebugBuild: Bool {
         #if DEBUG
@@ -49,12 +52,13 @@ enum Diagnostics {
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: enabledKey)
         if defaults.object(forKey: kindScoresKey) == nil { defaults.set(true, forKey: kindScoresKey) }
+        defaults.removeObject(forKey: legacyMainLensKey)
     }
 
     @MainActor
     static func disable() {
         let defaults = UserDefaults.standard
-        for key in [enabledKey, kindScoresKey, mainLensKey] { defaults.removeObject(forKey: key) }
+        for key in [enabledKey, kindScoresKey, ultraWideKey, legacyMainLensKey] { defaults.removeObject(forKey: key) }
     }
 
     /// At launch: only asks StoreKit when the tools are on, so App Store users who never saw them pay nothing. Turns

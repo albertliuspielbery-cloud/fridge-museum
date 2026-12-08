@@ -445,18 +445,60 @@ struct DepthCapturePolicyTests {
         #expect(DepthCapturePolicy.zoomAllowsDepth(3, ranges: [2.0...5.0], isVirtual: true))
     }
 
-    @Test func mainLensTestZoom() {
-        #expect(DepthCapturePolicy.mainLensZoom(switchOver: [2, 6], ranges: [2.0...2.0]) == 2)
-        #expect(DepthCapturePolicy.mainLensZoom(switchOver: [2, 6], ranges: [4.0...4.0]) == nil)
-        #expect(DepthCapturePolicy.mainLensZoom(switchOver: [], ranges: [2.0...2.0]) == nil)
+    /// 1.5: phones with a dual-wide / triple camera open on the 1× main lens (the first switch-over zoom), where depth
+    /// comes; 0.5× is zoom 1.0. Nothing else gets a choice.
+    @Test func lensZoomsOnlyOnUltraWideBasedCameras() {
+        let triple = DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [2, 6], minZoom: 1, maxZoom: 15)
+        #expect(triple == LensZooms(ultraWide: 1, main: 2))
+        #expect(triple?.zoom(for: .main) == 2 && triple?.zoom(for: .ultraWide) == 1)
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [2], minZoom: 1, maxZoom: 10)?.main == 2)
+        // wide + telephoto (its 1.0 is already the main lens), a single lens, odd factors, a restricted range
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: false, switchOver: [2], minZoom: 1, maxZoom: 10) == nil)
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [], minZoom: 1, maxZoom: 10) == nil)
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [1], minZoom: 1, maxZoom: 10) == nil)
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [2, 6], minZoom: 2, maxZoom: 2) == nil)
+        #expect(DepthCapturePolicy.lensZooms(ultraWideBase: true, switchOver: [3], minZoom: 1, maxZoom: 2) == nil)
     }
 
-    /// Turning the 1× test off puts the camera back on its own view (the device keeps its zoom between sessions).
-    @Test func zoomGoesBackAfterTheTest() {
+    @Test func lensChoiceOnlyForPhonesWithDepthAtOneX() {
+        let zooms = LensZooms(ultraWide: 1, main: 2)
+        let phone = DepthCapturePolicy.lensChoice(isPhone: true, zooms: zooms, outputSupported: true, hasDepthFormats: true,
+                                                  zoomRanges: [2.0...2.0])
+        #expect(phone == zooms)
+        // iPads keep their view (no choice, as in 1.4)
+        #expect(DepthCapturePolicy.lensChoice(isPhone: false, zooms: zooms, outputSupported: true, hasDepthFormats: true,
+                                              zoomRanges: [2.0...2.0]) == nil)
+        // no depth at 1× (another range, no depth at all, no depth formats): the old 0.5× view, no choice
+        #expect(DepthCapturePolicy.lensChoice(isPhone: true, zooms: zooms, outputSupported: true, hasDepthFormats: true,
+                                              zoomRanges: [4.0...4.0]) == nil)
+        #expect(DepthCapturePolicy.lensChoice(isPhone: true, zooms: zooms, outputSupported: false, hasDepthFormats: true,
+                                              zoomRanges: [2.0...2.0]) == nil)
+        #expect(DepthCapturePolicy.lensChoice(isPhone: true, zooms: zooms, outputSupported: true, hasDepthFormats: false,
+                                              zoomRanges: [2.0...2.0]) == nil)
+        #expect(DepthCapturePolicy.lensChoice(isPhone: true, zooms: nil, outputSupported: true, hasDepthFormats: true,
+                                              zoomRanges: [2.0...2.0]) == nil)
+        // a continuous range that includes 1× counts too
+        #expect(DepthCapturePolicy.lensChoice(isPhone: true, zooms: zooms, outputSupported: true, hasDepthFormats: true,
+                                              zoomRanges: [2.0...5.0]) == zooms)
+    }
+
+    /// The camera opens at 1× (depth on); the TestFlight 0.5× test opens it at 0.5× (depth off, as 1.5.0 did).
+    @Test func startLensAndDepthPerFraming() {
+        #expect(DepthCapturePolicy.startLens(testsUltraWide: false) == .main)
+        #expect(DepthCapturePolicy.startLens(testsUltraWide: true) == .ultraWide)
+        let zooms = LensZooms(ultraWide: 1, main: 2)
+        #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
+                                          zoomRanges: [2.0...2.0], zoom: zooms.zoom(for: .main)) == .enabled)
+        #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
+                                          zoomRanges: [2.0...2.0], zoom: zooms.zoom(for: .ultraWide)) == .zoomOutsideDepthRange)
+    }
+
+    /// Without a choice (iPad, single lens) a zoom an earlier session left on the shared device goes back to 1.0.
+    @Test func zoomGoesBackWithoutAChoice() {
         #expect(DepthCapturePolicy.zoomToRestore(current: 2) == DepthCapturePolicy.defaultZoom)
         #expect(DepthCapturePolicy.zoomToRestore(current: 1) == nil)
         #expect(DepthCapturePolicy.zoomToRestore(current: 1.0004) == nil)
-        // back at the default, depth is decided as without the test (a triple camera's depth range is at 2×)
+        // back at the default, depth is decided as in 1.4 (a dual-wide iPad Pro's depth range is at 2×)
         #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
                                           zoomRanges: [2.0...2.0], zoom: DepthCapturePolicy.defaultZoom)
                 == .zoomOutsideDepthRange)
@@ -467,7 +509,20 @@ struct DepthCapturePolicyTests {
         s.device = "AVCaptureDeviceTypeBuiltInTripleCamera"
         s.zoomRanges = [2.0...2.0]
         s.reason = .zoomOutsideDepthRange
-        #expect(s.summary.contains("TripleCamera") && s.summary.contains("zoomOutsideDepthRange"))
+        s.lens = .ultraWide
+        s.ultraWideTest = true
+        #expect(s.summary().contains("TripleCamera") && s.summary().contains("zoomOutsideDepthRange"))
+        #expect(s.summary().contains("0.5× test") && !s.summary().contains("last photo"))
+        s.reason = .enabled
+        s.enabled = true
+        s.zoom = 2
+        s.lens = .main
+        s.ultraWideTest = false
+        s.switching = "auto"
+        s.lastPhotoDepth = false
+        let line = s.summary(activeLens: "AVCaptureDeviceTypeBuiltInUltraWideCamera")
+        #expect(line.contains("depth ON") && line.contains("= 1×") && line.contains("switch auto"))
+        #expect(line.contains("now UltraWideCamera") && line.contains("last photo NO depth"))
     }
 }
 

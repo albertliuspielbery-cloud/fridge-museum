@@ -103,10 +103,10 @@ struct CameraScreen: View {
         VStack(spacing: 6) {
             topButtons
             if diagnosticsOn, showsKindScores, !DemoMode.isActive, let status = camera.depthStatus {
-                Text(verbatim: status.summary)
+                Text(verbatim: status.summary(activeLens: camera.activeLens))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .lineLimit(4)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.6)))
@@ -179,7 +179,12 @@ struct CameraScreen: View {
             } else {
                 hintBubble(text)
             }
-            burstToggle
+            HStack(spacing: 10) {
+                if camera.lens != nil {
+                    lensToggle
+                }
+                burstToggle
+            }
         }
         .padding(.bottom, 14)
         .opacity(camera.state == .running ? 1 : 0)
@@ -237,6 +242,49 @@ struct CameraScreen: View {
         .accessibilityAddTraits(burst ? .isSelected : [])
     }
 
+    /// 1.5: 0.5× / 1× beside 連拍, like the system Camera's lens buttons — only on phones with a dual-wide / triple
+    /// camera that give depth at 1× (`camera.lens` non-nil). 1× is where the camera opens: its photos carry depth, which
+    /// tells crafts from drawings; 0.5× fits a big sheet from closer up (no depth there). A tap while a photo is being
+    /// taken is ignored (CameraModel.setLens).
+    private var lensToggle: some View {
+        HStack(spacing: 2) {
+            lensButton(.ultraWide)
+            lensButton(.main)
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.black.opacity(0.5)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5))
+        .environment(\.colorScheme, .light)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("鏡頭"))
+    }
+
+    private func lensButton(_ lens: CameraLens) -> some View {
+        let selected = camera.lens == lens
+        let title: String
+        switch lens {
+        case .ultraWide: title = selected ? ".5×" : ".5"
+        case .main: title = selected ? "1×" : "1"
+        }
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { camera.setLens(lens) }
+        } label: {
+            Text(verbatim: title)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(selected ? Palette.cardInk : Color.white)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(selected ? Palette.yellow : Color.clear))
+                .frame(width: 40, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(lens == .main ? Text("1 倍") : Text("0.5 倍廣角"))
+        .accessibilityHint(lens == .main ? Text("平常用這個，比較能分辨畫作和勞作") : Text("大張的畫拍不進去時用"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     @ViewBuilder
     private var statusOverlay: some View {
         switch camera.state {
@@ -283,7 +331,7 @@ struct CameraScreen: View {
 
     private var shutter: some View {
         ShutterButton(action: shoot)
-            .disabled(camera.state != .running || camera.isCapturing || cooldown || camera.isInterrupted)
+            .disabled(camera.state != .running || camera.isCapturing || cooldown || camera.isInterrupted || camera.isSwitchingLens)
             .environment(\.colorScheme, .light)
             .keyboardShortcut(.space, modifiers: [])  // iPad keyboard
     }

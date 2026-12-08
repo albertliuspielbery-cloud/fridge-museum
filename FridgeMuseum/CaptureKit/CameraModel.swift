@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -27,6 +28,13 @@ final class CameraModel {
     var isInterrupted = false
     /// 1.5: depth with each photo — on, or why not (for the diagnostics line; nil until the camera runs).
     var depthStatus: CameraDepthStatus?
+    /// 1.5: 0.5× / 1× on a phone with a dual-wide / triple camera and depth at 1× (1× is where it opens); nil when the
+    /// camera offers no choice (iPad, single lens) — then nothing is shown.
+    var lens: CameraLens?
+    /// A lens switch is being applied (the shutter waits; switching reconfigures depth).
+    var isSwitchingLens = false
+    /// Diagnostics only: the constituent camera iOS is using right now ("WideAngleCamera", "UltraWideCamera" = macro).
+    var activeLens: String?
 
     let controller = CameraController()
 
@@ -34,6 +42,8 @@ final class CameraModel {
     /// Keeps the preview level while an iPad turns (the app is portrait-only on iPhone, so it never changed before).
     @ObservationIgnored private var rotationObservation: NSKeyValueObservation?
     @ObservationIgnored private var interruptionObservers: [NSObjectProtocol] = []
+    /// Diagnostics only: follows the virtual device's active constituent (macro switching).
+    @ObservationIgnored private var lensObservation: NSKeyValueObservation?
     /// Gravity-based capture angle; also right when the phone is held (almost) flat over a table.
     @ObservationIgnored private let gravity = GravityOrientationTracker()
     @ObservationIgnored private weak var previewLayer: AVCaptureVideoPreviewLayer?
@@ -61,12 +71,15 @@ final class CameraModel {
             Task { @MainActor in self.updateLight(status) }
         }
         do {
-            try await controller.start()
+            try await controller.start(isPhone: UIDevice.current.userInterfaceIdiom == .phone)
             state = .running
             hasTorch = controller.hasTorch
-            depthStatus = controller.depthStatus()
+            let status = controller.depthStatus()
+            depthStatus = status
+            lens = status.lens
             setUpRotation()
             observeInterruptions()
+            observeActiveLens()
         } catch {
             state = .unavailable
         }
@@ -75,6 +88,8 @@ final class CameraModel {
     func stop() {
         for observer in interruptionObservers { NotificationCenter.default.removeObserver(observer) }
         interruptionObservers = []
+        lensObservation?.invalidate()
+        lensObservation = nil
         isInterrupted = false
         _ = torch.leave(now: Self.now)
         torchOn = false
@@ -127,7 +142,7 @@ final class CameraModel {
 
     /// Takes a photo; returns encoded HEIC/JPEG data with orientation metadata (EXIF set from the capture angle).
     func capture() async -> Data? {
-        guard state == .running, !isCapturing else { return nil }
+        guard state == .running, !isCapturing, !isSwitchingLens else { return nil }
         isCapturing = true
         shutterCount += 1
         defer { isCapturing = false }
@@ -135,7 +150,23 @@ final class CameraModel {
         // (1.1.0), otherwise portrait. A near-flat reading never decides (see CaptureOrientation).
         let angle = captureRotationAngle(gravityAngle: gravity.currentAngle,
                                          coordinatorAngle: rotationCoordinator?.videoRotationAngleForHorizonLevelCapture)
-        return try? await controller.capturePhoto(rotationAngle: angle)
+        let data = try? await controller.capturePhoto(rotationAngle: angle)
+        depthStatus = controller.depthStatus()   // diagnostics: whether this photo carried depth
+        return data
+    }
+
+    /// 0.5× / 1× (only when `lens` is non-nil). Answers the tap at once; the controller turns depth off before 0.5×
+    /// and back on at 1×. Not while a photo is being taken.
+    func setLens(_ want: CameraLens) {
+        guard state == .running, let current = lens, current != want, !isCapturing, !isSwitchingLens else { return }
+        lens = want
+        isSwitchingLens = true
+        Task {
+            let status = await controller.setLens(want)
+            depthStatus = status
+            lens = status.lens
+            isSwitchingLens = false
+        }
     }
 
     private func updateQuad(_ quad: LiveQuad?) {
@@ -153,6 +184,20 @@ final class CameraModel {
             Task { @MainActor in
                 guard let connection = target.layer?.connection, connection.isVideoRotationAngleSupported(angle) else { return }
                 connection.videoRotationAngle = angle
+            }
+        }
+    }
+
+    /// Diagnostics only (the depth line is on): which physical camera the virtual device uses right now, so a test can
+    /// see the automatic switch to the ultra-wide for close-ups and whether depth survives it.
+    private func observeActiveLens() {
+        guard lensObservation == nil, Diagnostics.showsKindScores, let device = controller.device, device.isVirtualDevice
+        else { return }
+        let target = WeakCameraModel(model: self)
+        lensObservation = device.observe(\.activePrimaryConstituent, options: [.initial, .new]) { d, _ in
+            let name = d.activePrimaryConstituent?.deviceType.rawValue ?? "-"
+            Task { @MainActor in
+                if let model = target.model { model.activeLens = name }
             }
         }
     }
@@ -175,4 +220,9 @@ final class CameraModel {
 /// The preview layer for the rotation observer (KVO calls back on any thread; the layer is only touched on main).
 private struct WeakPreviewLayer: @unchecked Sendable {
     weak var layer: AVCaptureVideoPreviewLayer?
+}
+
+/// The model for the diagnostics lens observer (no retain cycle through the observation; only touched on main).
+private struct WeakCameraModel: @unchecked Sendable {
+    weak var model: CameraModel?
 }

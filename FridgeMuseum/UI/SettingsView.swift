@@ -24,7 +24,7 @@ struct SettingsView: View {
     /// 1.5 測試工具 (TestFlight / Debug only): 7 taps on 版本 turn them on.
     @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
-    @AppStorage(Diagnostics.mainLensKey) private var cameraMainLens = false
+    @AppStorage(Diagnostics.ultraWideKey) private var cameraUltraWide = false
     @State private var versionTaps: [Date] = []
     /// Screenshot scene `school-calendar` (`only:` it; not in the default list): opens 學期制度 once the sheet is up.
     @State private var demoSchoolCalendar = false
@@ -279,8 +279,8 @@ struct SettingsView: View {
             Toggle(isOn: $showsKindScores) {
                 Text("顯示畫作／勞作判斷的分數")
             }
-            Toggle(isOn: $cameraMainLens) {
-                Text("相機改用 1 倍主鏡頭（測深度用）")
+            Toggle(isOn: $cameraUltraWide) {
+                Text("相機改用 0.5 倍（測試用）")
             }
             Button(role: .destructive) {
                 Diagnostics.disable()

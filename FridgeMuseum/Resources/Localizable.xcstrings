@@ -5328,19 +5328,19 @@
         }
       }
     },
-    "相機改用 1 倍主鏡頭（測深度用）" : {
+    "相機改用 0.5 倍（測試用）" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera Uses the 1× Main Lens (Depth Test)"
+            "value" : "Camera Uses 0.5× (Test)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カメラを1倍のメインレンズにする（深度テスト用）"
+            "value" : "カメラを0.5倍にする（テスト用）"
           }
         }
       }
@@ -10085,6 +10085,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "連写"
+          }
+        }
+      }
+    },
+    "鏡頭" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lens"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レンズ"
+          }
+        }
+      }
+    },
+    "1 倍" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1×"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1倍"
+          }
+        }
+      }
+    },
+    "0.5 倍廣角" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.5× Ultra Wide"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.5倍 超広角"
+          }
+        }
+      }
+    },
+    "平常用這個，比較能分辨畫作和勞作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this most of the time. It tells drawings from crafts better."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふだんはこちら。絵と工作を見分けやすくなります"
+          }
+        }
+      }
+    },
+    "大張的畫拍不進去時用" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a big sheet that doesn't fit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大きな絵が入りきらないときに"
           }
         }
       }

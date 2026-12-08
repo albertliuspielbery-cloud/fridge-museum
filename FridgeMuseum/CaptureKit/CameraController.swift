@@ -46,6 +46,9 @@ final class CameraController: NSObject, @unchecked Sendable {
     // sessionQueue only
     private var isConfigured = false
     private var depthConfigured = false
+    /// 0.5× / 1× when the camera offers the choice (phones with a dual-wide / triple camera and depth at 1×).
+    private var lensZooms: LensZooms?
+    private var lens: CameraLens = .ultraWide
     // videoQueue only
     private var lastDetection: CFAbsoluteTime = 0
     private var smoothed: [CGPoint]?
@@ -79,12 +82,13 @@ final class CameraController: NSObject, @unchecked Sendable {
         lock.withLock { depthStatusValue }
     }
 
-    func start() async throws {
+    /// `isPhone`: an iPhone (the 1× default and the 0.5× / 1× choice are for phones only; iPads keep their view).
+    func start(isPhone: Bool) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             sessionQueue.async {
                 do {
                     try self.configureIfNeeded()
-                    self.configureDepthIfNeeded()
+                    self.configureDepthIfNeeded(isPhone: isPhone)
                     if !self.session.isRunning { self.session.startRunning() }
                     cont.resume()
                 } catch {
@@ -98,11 +102,29 @@ final class CameraController: NSObject, @unchecked Sendable {
         sessionQueue.async {
             self.applyTorch(false)
             if self.session.isRunning { self.session.stopRunning() }
+            // The device (shared, it keeps its zoom) must be free to zoom in the next camera session: with depth on, a
+            // virtual device only allows its depth zoom factors.
+            if self.photoOutput.isDepthDataDeliveryEnabled {
+                self.session.beginConfiguration()
+                self.photoOutput.isDepthDataDeliveryEnabled = false
+                self.session.commitConfiguration()
+            }
         }
         videoQueue.async {
             self.lowLight.reset()
             self.lastLight = nil
             self.previousRectangle = nil
+        }
+    }
+
+    /// 1.5: 0.5× / 1× (only when `depthStatus().lens` is non-nil). Depth follows: on at 1× where the device delivers
+    /// it, off at 0.5×. Returns the depth status afterwards (its `lens` is what the camera really shows).
+    func setLens(_ want: CameraLens) async -> CameraDepthStatus {
+        await withCheckedContinuation { (cont: CheckedContinuation<CameraDepthStatus, Never>) in
+            sessionQueue.async {
+                self.switchLens(to: want)
+                cont.resume(returning: self.depthStatus())
+            }
         }
     }
 
@@ -154,7 +176,8 @@ final class CameraController: NSObject, @unchecked Sendable {
                 }
                 settings.photoQualityPrioritization = .balanced
                 // 1.5: the depth map goes inside the photo file (HEIC auxiliary image), so the original we store carries
-                // it and the editor reads it back with ImageIO. Only when the output was configured for depth.
+                // it and the editor reads it back with ImageIO. Only when the output is on for depth (1×; 0.5× turns it
+                // off). Close up, iOS may move to the ultra-wide (macro): whether that photo still has depth is iOS's call.
                 if self.photoOutput.isDepthDataDeliveryEnabled {
                     settings.isDepthDataDeliveryEnabled = true
                     settings.embedsDepthDataInPhoto = true
@@ -206,14 +229,15 @@ final class CameraController: NSObject, @unchecked Sendable {
 
     /// 1.5: depth (disparity) with each photo, embedded in the file, so the editor can tell a craft from a drawing and
     /// cut crafts out more completely. Its own configuration pass, after the preset has picked the active format and
-    /// before the session runs (turning it on later would glitch the preview). Only where it changes nothing else:
-    /// the photo output supports it, the active format has depth formats, and the CURRENT zoom factor is one at which
-    /// this device delivers depth — virtual multi-lens devices allow depth only at some zoom factors, and we never
-    /// change the zoom for it (what the camera shows, and the automatic close-up lens switching, stay as before).
-    /// Single-lens phones (SE, 16e) and devices that say no simply take photos without depth, exactly as before.
-    /// Diagnostics only: 「相機用 1 倍主鏡頭」 first moves a multi-lens device to its main lens, to test depth there; with
-    /// the switch off, a zoom left over from such a test is put back to the default (1.0) first.
-    private func configureDepthIfNeeded() {
+    /// before the session runs (turning depth on in a running session briefly stalls the preview).
+    ///
+    /// Phones with a dual-wide / triple camera that deliver depth at 1× open on the 1× main lens (zoom = the first
+    /// switch-over factor) and offer 0.5× / 1× (`DepthCapturePolicy.lensChoice`). The virtual device stays, so iOS
+    /// keeps switching to the ultra-wide by itself for close-ups (macro); whether such a photo still has depth is iOS's
+    /// call, and the editor's check copes either way. iPads, single-lens phones (SE, 16e) and anything without depth at
+    /// 1× keep the camera's own view (zoom 1.0) and take photos exactly as before, with depth only where that view
+    /// already allows it. TestFlight's 「相機改用 0.5 倍（測試用）」 makes a phone with the choice open at 0.5×.
+    private func configureDepthIfNeeded(isPhone: Bool) {
         guard isConfigured, !depthConfigured, let device else { return }
         depthConfigured = true
         var status = CameraDepthStatus()
@@ -223,33 +247,100 @@ final class CameraController: NSObject, @unchecked Sendable {
         status.hasDepthFormats = !format.supportedDepthDataFormats.isEmpty
         let ranges = format.supportedVideoZoomRangesForDepthDataDelivery.map { Double($0.lowerBound)...Double($0.upperBound) }
         status.zoomRanges = ranges
-        if Diagnostics.cameraUsesMainLens, device.isVirtualDevice,
-           let main = DepthCapturePolicy.mainLensZoom(switchOver: device.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue),
-                                                      ranges: ranges),
-           main >= Double(device.minAvailableVideoZoomFactor), main <= Double(device.maxAvailableVideoZoomFactor),
-           (try? device.lockForConfiguration()) != nil {
-            device.videoZoomFactor = CGFloat(main)
-            device.unlockForConfiguration()
-            status.mainLensTest = true
-        } else if let restore = DepthCapturePolicy.zoomToRestore(current: Double(device.videoZoomFactor)),
-                  restore >= Double(device.minAvailableVideoZoomFactor), restore <= Double(device.maxAvailableVideoZoomFactor),
-                  (try? device.lockForConfiguration()) != nil {
-            // The test is off (again), but the shared device still has the zoom an earlier test in this launch gave it:
-            // back to the camera's own view before deciding depth, so turning the switch off really ends the test.
-            device.videoZoomFactor = CGFloat(restore)
-            device.unlockForConfiguration()
+        let ultraWideBase = device.deviceType == .builtInTripleCamera || device.deviceType == .builtInDualWideCamera
+        let zooms = DepthCapturePolicy.lensZooms(ultraWideBase: ultraWideBase,
+                                                 switchOver: device.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue),
+                                                 minZoom: Double(device.minAvailableVideoZoomFactor),
+                                                 maxZoom: Double(device.maxAvailableVideoZoomFactor))
+        lensZooms = DepthCapturePolicy.lensChoice(isPhone: isPhone, zooms: zooms, outputSupported: status.outputSupported,
+                                                  hasDepthFormats: status.hasDepthFormats, zoomRanges: ranges)
+        if let choice = lensZooms {
+            let start = DepthCapturePolicy.startLens(testsUltraWide: Diagnostics.cameraStartsUltraWide)
+            if setZoom(choice.zoom(for: start), on: device) {
+                lens = start
+            } else {
+                // The device refused the zoom: whatever it shows now (0.5× unless an earlier session left it at 1×).
+                lens = abs(Double(device.videoZoomFactor) - choice.main) < 0.001 ? .main : .ultraWide
+            }
+            status.ultraWideTest = lens == .ultraWide && Diagnostics.cameraStartsUltraWide
+        } else if let restore = DepthCapturePolicy.zoomToRestore(current: Double(device.videoZoomFactor)) {
+            // No choice here, but the shared device may still have a zoom an earlier camera session gave it: back to the
+            // camera's own view, as in 1.4.
+            setZoom(restore, on: device)
         }
-        status.zoom = Double(device.videoZoomFactor)
-        status.reason = DepthCapturePolicy.decide(outputSupported: status.outputSupported, hasDepthFormats: status.hasDepthFormats,
-                                                  isVirtual: device.isVirtualDevice, zoomRanges: ranges, zoom: status.zoom)
-        if status.reason == .enabled {
+        lock.withLock { depthStatusValue = status }
+        updateDepth()
+    }
+
+    /// sessionQueue only. 0.5× ⇄ 1×. Depth goes off BEFORE leaving 1×: with depth on, a virtual device only allows its
+    /// depth zoom factors (Apple: setting another raises an exception when the ranges are fixed points like 2…2).
+    private func switchLens(to want: CameraLens) {
+        guard isConfigured, session.isRunning, let device, let zooms = lensZooms, want != lens else { return }
+        if want == .ultraWide, photoOutput.isDepthDataDeliveryEnabled {
             session.beginConfiguration()
-            photoOutput.isDepthDataDeliveryEnabled = true
+            photoOutput.isDepthDataDeliveryEnabled = false
             session.commitConfiguration()
-            status.enabled = photoOutput.isDepthDataDeliveryEnabled
         }
+        if setZoom(zooms.zoom(for: want), on: device) {
+            lens = want
+            // The outline smoothing would blend frames of the two views for a moment: start it afresh.
+            videoQueue.async {
+                self.smoothed = nil
+                self.misses = 0
+                self.previousRectangle = nil
+            }
+        }
+        lock.withLock { depthStatusValue.ultraWideTest = false }
+        updateDepth()
+    }
+
+    /// sessionQueue only. Sets the zoom when the device allows it right now (its available range shrinks while depth
+    /// is on); false when it doesn't — nothing is changed then, so no exception.
+    @discardableResult
+    private func setZoom(_ factor: Double, on device: AVCaptureDevice) -> Bool {
+        let lo = device.minAvailableVideoZoomFactor, hi = device.maxAvailableVideoZoomFactor
+        let z = CGFloat(factor)
+        guard z >= 1, z >= lo - 0.001, z <= hi + 0.001 else { return false }
+        if abs(device.videoZoomFactor - z) < 0.001 { return true }
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            return false
+        }
+        device.videoZoomFactor = min(max(z, lo), hi)
+        device.unlockForConfiguration()
+        return true
+    }
+
+    /// sessionQueue only. Depth at the current zoom: on where the device delivers it, off elsewhere; records the status.
+    private func updateDepth() {
+        guard let device else { return }
+        var status = lock.withLock { depthStatusValue }
+        status.zoom = Double(device.videoZoomFactor)
+        status.lens = lensZooms == nil ? nil : lens
+        status.reason = DepthCapturePolicy.decide(outputSupported: status.outputSupported, hasDepthFormats: status.hasDepthFormats,
+                                                  isVirtual: device.isVirtualDevice, zoomRanges: status.zoomRanges,
+                                                  zoom: status.zoom)
+        let want = status.reason == .enabled && photoOutput.isDepthDataDeliverySupported
+        if photoOutput.isDepthDataDeliveryEnabled != want {
+            session.beginConfiguration()
+            photoOutput.isDepthDataDeliveryEnabled = want
+            session.commitConfiguration()
+        }
+        status.enabled = photoOutput.isDepthDataDeliveryEnabled
+        status.switching = Self.switchingName(device.activePrimaryConstituentDeviceSwitchingBehavior)
         let decided = status
         lock.withLock { depthStatusValue = decided }
+    }
+
+    private static func switchingName(_ b: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior) -> String {
+        switch b {
+        case .unsupported: return "unsupported"
+        case .auto: return "auto"
+        case .restricted: return "restricted"
+        case .locked: return "locked"
+        @unknown default: return "\(b.rawValue)"
+        }
     }
 }
 
@@ -389,7 +480,11 @@ enum LumaSampler {
 extension CameraController: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
-        let cont = lock.withLock { pendingPhotos.removeValue(forKey: id) }
+        let hadDepth = photo.depthData != nil
+        let cont: CheckedContinuation<Data, Error>? = lock.withLock {
+            depthStatusValue.lastPhotoDepth = hadDepth   // diagnostics: did this one really carry depth (macro, 0.5×)?
+            return pendingPhotos.removeValue(forKey: id)
+        }
         if let error {
             cont?.resume(throwing: error)
         } else if let data = photo.fileDataRepresentation() {
