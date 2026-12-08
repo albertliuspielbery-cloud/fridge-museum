@@ -162,28 +162,9 @@ struct EditView: View {
         actionBar
     }
 
-    var body: some View {
-        let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
-        Group {
-            if isSideBySide {
-                // iPad landscape: the artwork on the left, hint / tools / actions in a 340 pt column.
-                HStack(alignment: .top, spacing: 12) {
-                    stageView
-                    VStack(spacing: 10) {
-                        Spacer(minLength: 0)
-                        controls
-                    }
-                    .frame(width: 340)
-                    .padding(.trailing, 8)
-                }
-            } else {
-                VStack(spacing: 10) {
-                    stageView
-                    controls
-                        .frame(maxWidth: 560)  // iPad portrait: tools stay together instead of spreading edge to edge
-                }
-            }
-        }
+    /// The layout with its page chrome (title, kind switch, toolbar).
+    private var chrome: some View {
+        layout
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .ignoresSafeArea(.keyboard)  // the 說明牌 sheet's keyboard must not flip the layout underneath
         .padding(.top, 4)
@@ -199,21 +180,13 @@ struct EditView: View {
                 trailingButton
             }
         }
+    }
+
+    var body: some View {
+        let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
+        chrome
         .animation(.spring(duration: 0.3), value: tool)
-        .onChange(of: kindSelection) { _, newKind in
-            if autoKindChange == newKind {
-                autoKindChange = nil
-            } else {
-                // The parent's own choice (the switch, 改回, 改成…): it stands, and the banner has done its job.
-                kindTouched = true
-                if kindAdvice != nil { withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = nil } }
-            }
-            if newKind == .craft, tool == .crop { tool = nil }
-            compare = false
-            resetZoom()
-            pickingParts = false
-            Task { await model.setKind(newKind) }
-        }
+        .onChange(of: kindSelection) { _, newKind in kindSelectionChanged(newKind) }
         .confirmationDialog(Text("不要這張作品？"), isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(role: .destructive) {
                 retakeAfterDiscard = false
@@ -227,24 +200,7 @@ struct EditView: View {
         } message: {
             Text("這張會從 App 裡刪掉，不會存到手機。")
         }
-        .onChange(of: tool) { _, newTool in
-            resetZoom()
-            suggestedCorners = nil
-            if newTool == .crop, !DemoMode.isActive {
-                Task {
-                    let s = await model.suggestedCropCorners()
-                    if tool == .crop { suggestedCorners = s }
-                }
-            }
-            if newTool == .brush {
-                if !brushZoomHintShown, !DemoMode.isActive {
-                    brushZoomHintShown = true
-                    showsZoomHint = true
-                }
-            } else {
-                showsZoomHint = false
-            }
-        }
+        .onChange(of: tool) { _, newTool in toolChanged(newTool) }
         .onChange(of: compare) { _, _ in resetZoom() }
         .onChange(of: artwork.id) { _, _ in resetZoom() }
         .onChange(of: brushSize) { _, _ in flashSizePreview() }
@@ -252,35 +208,7 @@ struct EditView: View {
         // were recorded on the old picture, so drop it rather than paint in the wrong place.
         .onChange(of: model.recipe.quarterTurns) { _, _ in liveStroke = [] }
         .onAppear { app.beginEditing(artwork.id) }
-        .task {
-            if DemoMode.isActive {
-                model.render()
-                DemoMode.configure(editor: model, tool: $tool, compare: $compare, activeCorner: $activeCorner, showLabel: $showLabel)
-                if let advice = DemoMode.kindAdvice {
-                    kindAdviceSeen = true   // a still picture: no announcement, no hold
-                    kindAdvice = advice
-                }
-                return
-            }
-            // 1.5 自動判斷畫作／勞作, once per capture / import of this launch, before anything is kept. With a depth map
-            // it is quick and lands before the first preview (which then already shows the right kind).
-            let checksKind = app.claimKindCheck(artwork.id) && !artwork.isKept && !artwork.isSample
-            if checksKind, let s = await model.depthKindSuggestion(), !Task.isCancelled {
-                applyKindSuggestion(s, beforePreview: true)
-            }
-            // First preview first (awaited, so the check's warp doesn't get onto the processor ahead of it); then the
-            // one-time upright check, re-rendering only if it turned the artwork.
-            await model.renderAndWait()
-            if await model.autoOrient(), !Task.isCancelled { model.render() }
-            // No answer from depth: the photo's own cues — only ever a question. (TestFlight scores card: always.)
-            if Task.isCancelled { return }
-            if checksKind, kindAdvice == nil, !kindTouched {
-                let suggestion = await model.fullKindSuggestion()
-                if !Task.isCancelled { applyKindSuggestion(suggestion, beforePreview: false) }
-            } else if diagnosticsOn, showsKindScores, kindDiagnostics == nil {
-                kindDiagnostics = await model.fullKindSuggestion()
-            }
-        }
+        .task { await startEditing() }
         .sheet(isPresented: $showLabel) {
             LabelSheet(artwork: artwork, model: model)
         }
@@ -300,45 +228,135 @@ struct EditView: View {
         .onChange(of: model.output != nil) { _, ready in
             if ready { checkDuplicate() }
         }
-        .onDisappear {
-            // Capture everything now: environment values must not be read after the view is gone.
-            let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
-            // Stepping through pending captures: this one's full-size render waits in the queue (it runs after the
-            // walk) instead of alongside the next editor's previews. Read before continuePendingWalk ends the walk.
-            let rendersLater = advancesPendingWalk && app.isWalkingPending
-            // Before endEditing: the next capture is claimed first, so held exports don't start in between.
-            if advancesPendingWalk {
-                app.continuePendingWalk(after: artwork.id, context: context)
-            } else {
-                app.endPendingWalk()
-            }
-            app.endEditing(artwork.id, context: context)
-            if discardOnDisappear {
-                app.delete(artwork, context: context)
-                if retakeAfterDiscard { app.cameraRequest += 1 }
-                Task { await model.evictCaches() }
-                return
-            }
-            // An automatic switch whose card never showed (the editor closed first) doesn't stick: the capture keeps
-            // the kind it was taken as — what 全部收進 counts — and the check runs again when it next opens here.
-            if let advice = kindAdvice, advice.mode == .switched, !kindAdviceSeen, !kindTouched, !artwork.isKept,
-               model.recipe.kind == advice.to {
-                model.recipe.kind = advice.from
-                app.rearmKindCheck(artwork.id)
-            }
-            Task {
-                if rendersLater {
-                    let edited = model.isDirty
-                    await Self.commit(model: model, artwork: artwork, app: app, context: context, render: false)
-                    app.renderLater(artwork, context: context, stale: edited)
-                } else {
-                    await Self.commit(model: model, artwork: artwork, app: app, context: context)
-                }
-                await model.evictCaches()
-            }
-        }
+        .onDisappear { finishEditing() }
         .overlay(alignment: .topLeading) {
             if demoReady { ReadyMarker() }
+        }
+    }
+
+    /// The page layout: side by side on a wide iPad, stacked otherwise (split out of `body` to keep type-checking fast).
+    private var layout: some View {
+            Group {
+                if isSideBySide {
+                    // iPad landscape: the artwork on the left, hint / tools / actions in a 340 pt column.
+                    HStack(alignment: .top, spacing: 12) {
+                        stageView
+                        VStack(spacing: 10) {
+                            Spacer(minLength: 0)
+                            controls
+                        }
+                        .frame(width: 340)
+                        .padding(.trailing, 8)
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        stageView
+                        controls
+                            .frame(maxWidth: 560)  // iPad portrait: tools stay together instead of spreading edge to edge
+                    }
+                }
+            }
+    }
+
+    private func kindSelectionChanged(_ newKind: ArtworkKind) {
+        if autoKindChange == newKind {
+            autoKindChange = nil
+        } else {
+            // The parent's own choice (the switch, 改回, 改成…): it stands, and the banner has done its job.
+            kindTouched = true
+            if kindAdvice != nil { withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = nil } }
+        }
+        if newKind == .craft, tool == .crop { tool = nil }
+        compare = false
+        resetZoom()
+        pickingParts = false
+        Task { await model.setKind(newKind) }
+    }
+
+    private func toolChanged(_ newTool: EditTool?) {
+        resetZoom()
+        suggestedCorners = nil
+        if newTool == .crop, !DemoMode.isActive {
+            Task {
+                let s = await model.suggestedCropCorners()
+                if tool == .crop { suggestedCorners = s }
+            }
+        }
+        if newTool == .brush {
+            if !brushZoomHintShown, !DemoMode.isActive {
+                brushZoomHintShown = true
+                showsZoomHint = true
+            }
+        } else {
+            showsZoomHint = false
+        }
+    }
+
+    private func startEditing() async {
+        if DemoMode.isActive {
+            model.render()
+            DemoMode.configure(editor: model, tool: $tool, compare: $compare, activeCorner: $activeCorner, showLabel: $showLabel)
+            if let advice = DemoMode.kindAdvice {
+                kindAdviceSeen = true   // a still picture: no announcement, no hold
+                kindAdvice = advice
+            }
+            return
+        }
+        // 1.5 自動判斷畫作／勞作, once per capture / import of this launch, before anything is kept. With a depth map
+        // it is quick and lands before the first preview (which then already shows the right kind).
+        let checksKind = app.claimKindCheck(artwork.id) && !artwork.isKept && !artwork.isSample
+        if checksKind, let s = await model.depthKindSuggestion(), !Task.isCancelled {
+            applyKindSuggestion(s, beforePreview: true)
+        }
+        // First preview first (awaited, so the check's warp doesn't get onto the processor ahead of it); then the
+        // one-time upright check, re-rendering only if it turned the artwork.
+        await model.renderAndWait()
+        if await model.autoOrient(), !Task.isCancelled { model.render() }
+        // No answer from depth: the photo's own cues — only ever a question. (TestFlight scores card: always.)
+        if Task.isCancelled { return }
+        if checksKind, kindAdvice == nil, !kindTouched {
+            let suggestion = await model.fullKindSuggestion()
+            if !Task.isCancelled { applyKindSuggestion(suggestion, beforePreview: false) }
+        } else if diagnosticsOn, showsKindScores, kindDiagnostics == nil {
+            kindDiagnostics = await model.fullKindSuggestion()
+        }
+    }
+
+    private func finishEditing() {
+        // Capture everything now: environment values must not be read after the view is gone.
+        let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
+        // Stepping through pending captures: this one's full-size render waits in the queue (it runs after the
+        // walk) instead of alongside the next editor's previews. Read before continuePendingWalk ends the walk.
+        let rendersLater = advancesPendingWalk && app.isWalkingPending
+        // Before endEditing: the next capture is claimed first, so held exports don't start in between.
+        if advancesPendingWalk {
+            app.continuePendingWalk(after: artwork.id, context: context)
+        } else {
+            app.endPendingWalk()
+        }
+        app.endEditing(artwork.id, context: context)
+        if discardOnDisappear {
+            app.delete(artwork, context: context)
+            if retakeAfterDiscard { app.cameraRequest += 1 }
+            Task { await model.evictCaches() }
+            return
+        }
+        // An automatic switch whose card never showed (the editor closed first) doesn't stick: the capture keeps
+        // the kind it was taken as — what 全部收進 counts — and the check runs again when it next opens here.
+        if let advice = kindAdvice, advice.mode == .switched, !kindAdviceSeen, !kindTouched, !artwork.isKept,
+           model.recipe.kind == advice.to {
+            model.recipe.kind = advice.from
+            app.rearmKindCheck(artwork.id)
+        }
+        Task {
+            if rendersLater {
+                let edited = model.isDirty
+                await Self.commit(model: model, artwork: artwork, app: app, context: context, render: false)
+                app.renderLater(artwork, context: context, stale: edited)
+            } else {
+                await Self.commit(model: model, artwork: artwork, app: app, context: context)
+            }
+            await model.evictCaches()
         }
     }
 
