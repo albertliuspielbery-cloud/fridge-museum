@@ -144,28 +144,6 @@
         }
       }
     },
-    "2 月 – 7 月" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feb – Jul"
-          }
-        }
-      }
-    },
-    "8 月 – 1 月" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aug – Jan"
-          }
-        }
-      }
-    },
     "AI 去掉桌面，換上乾淨背景和陰影" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -953,7 +931,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Artworks go into the museum by child, semester, and age. When you save to Photos, each child can have their own album."
+            "value" : "Artworks go into the museum by child, term, and age. When you save to Photos, each child can have their own album."
           }
         },
         "zh-Hant" : {
@@ -1289,7 +1267,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By Semester"
+            "value" : "By Term"
           }
         }
       }
@@ -1597,7 +1575,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All Semesters"
+            "value" : "All Terms"
           }
         }
       }
@@ -2567,7 +2545,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Semester"
+            "value" : "Term"
           }
         }
       }
@@ -3278,13 +3256,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Changed the date of 1 artwork. Semester and age updated too."
+                  "value" : "Changed the date of 1 artwork. Term and age updated too."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Changed the date of %lld artworks. Semester and age updated too."
+                  "value" : "Changed the date of %lld artworks. Term and age updated too."
                 }
               }
             }
@@ -6721,7 +6699,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Selected: %1$lld. Their semester and age will follow the new date (%2$@)."
+            "value" : "Selected: %1$lld. Their term and age will follow the new date (%2$@)."
           }
         }
       }
@@ -7346,6 +7324,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "澳洲、紐西蘭、新加坡等"
+          }
+        }
+      }
+    },
+    "香港、澳門" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hong Kong & Macau"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "香港・マカオ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "香港、澳門"
           }
         }
       }

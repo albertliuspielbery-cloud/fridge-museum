@@ -6,6 +6,7 @@ import Foundation
 ///
 ///     preset         school year         terms
 ///     taiwan         Aug–Jul (ROC 學年)   上學期 Aug–Jan · 下學期 Feb–Jul (the only calendar before 1.5.0)
+///     hongKong       Sep–Aug (2025/26)   上學期 Sep–Jan · 下學期 Feb–Aug (Hong Kong and Macau)
 ///     japan          Apr–Mar (年度)       1学期 Apr–Aug · 2学期 Sep–Dec · 3学期 Jan–Mar (also India, the Philippines)
 ///     usCanada       Aug–Jul             Fall Aug–Dec · Spring Jan–Jul
 ///     uk             Sep–Aug             Autumn Sep–Dec · Spring Jan–Mar · Summer Apr–Aug
@@ -14,7 +15,7 @@ import Foundation
 /// Summer holidays belong to the term before them (Japan's August, the UK's August), so no month is left out.
 /// The raw values are the stored contract (UserDefaults `schoolCalendar`): don't rename them.
 enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
-    case taiwan, japan, usCanada, uk, calendarYear
+    case taiwan, hongKong, japan, usCanada, uk, calendarYear
 
     var id: String { rawValue }
 
@@ -27,6 +28,7 @@ enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
     var termStartMonths: [Int] {
         switch self {
         case .taiwan: return [8, 2]
+        case .hongKong: return [9, 2]
         case .japan: return [4, 9, 1]
         case .usCanada: return [8, 1]
         case .uk: return [9, 1, 4]
@@ -50,6 +52,7 @@ enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .taiwan: return String(localized: "台灣")
+        case .hongKong: return String(localized: "香港、澳門")
         case .japan: return String(localized: "日本、印度、菲律賓")
         case .usCanada: return String(localized: "美國、加拿大")
         case .uk: return String(localized: "英國")
@@ -59,10 +62,12 @@ enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
 
     /// The day whose age decides a child's grade for a school year that starts in `startYear`: Taiwan and the US
     /// September 1 (滿 6 歲 by Sept 1 → 小一 / 1st Grade), Japan April 1 (born by April 1 → 小1), England August 31
-    /// (5 on Aug 31 → Year 1). nil = no grade names: Australia, New Zealand, Singapore… differ by state and school.
+    /// (5 on Aug 31 → Year 1), Hong Kong and Macau December 31 (born by Dec 31, 2019 → P1 in 2025/26).
+    /// nil = no grade names: Australia, New Zealand, Singapore… differ by state and school.
     var gradeCutoff: (month: Int, day: Int)? {
         switch self {
         case .taiwan, .usCanada: return (month: 9, day: 1)
+        case .hongKong: return (month: 12, day: 31)
         case .japan: return (month: 4, day: 1)
         case .uk: return (month: 8, day: 31)
         case .calendarYear: return nil
@@ -78,14 +83,15 @@ enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
         defaults.string(forKey: storageKey).flatMap { SchoolCalendar(rawValue: $0) }
     }
 
-    /// Closest preset for a device region (ISO 3166-1 code). Taiwan, Hong Kong and Macau split the year at the end of
-    /// January (Hong Kong and Macau start in September, so only August differs); Japan, India and the Philippines start
-    /// the school year between April and June; the US and Canada split Fall / Spring at New Year; the UK has three
-    /// terms from September; Australia, New Zealand, Singapore, Malaysia and South Africa follow the calendar year.
+    /// Closest preset for a device region (ISO 3166-1 code). Taiwan, and Hong Kong and Macau (September start, Western
+    /// school years), split the year at the end of January; Japan, India and the Philippines start the school year
+    /// between April and June; the US and Canada split Fall / Spring at New Year; the UK has three terms from
+    /// September; Australia, New Zealand, Singapore, Malaysia and South Africa follow the calendar year.
     /// Anywhere else: US & Canada (the most common August / September start).
     static func suggested(forRegion region: String?) -> SchoolCalendar {
         switch (region ?? "").uppercased() {
-        case "TW", "HK", "MO": return .taiwan
+        case "TW": return .taiwan
+        case "HK", "MO": return .hongKong
         case "JP", "IN", "PH": return .japan
         case "US", "CA": return .usCanada
         case "GB": return .uk
@@ -95,7 +101,7 @@ enum SchoolCalendar: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// First choice: a museum that already has artworks keeps Taiwan's terms (its sections never move behind the
-    /// parent's back); a new one starts with the device region's calendar.
+    /// parent's back, Hong Kong and Macau included); a new one starts with the device region's calendar.
     static func initialChoice(hasExistingArtworks: Bool, region: String?) -> SchoolCalendar {
         hasExistingArtworks ? .taiwan : suggested(forRegion: region)
     }
@@ -167,11 +173,14 @@ extension SchoolTerm {
         return "\(startYear)–\(String(format: "%02d", (startYear + 1) % 100))"
     }
 
+    /// “2025/26”, the way Hong Kong and Macau write a school year.
+    private var slashYear: String { "\(startYear)/\(String(format: "%02d", (startYear + 1) % 100))" }
+
     /// The term without its year: zh 上學期 / 第一學期 / 秋季學期, en Fall / Term 1 / Autumn, ja 前期 / 1学期 / 秋学期.
     func nameText(_ language: TermLanguage) -> String {
         switch (system, language) {
-        case (.taiwan, .zh): return pick(["上學期", "下學期"])
-        case (.taiwan, .ja): return pick(["前期", "後期"])
+        case (.taiwan, .zh), (.hongKong, .zh): return pick(["上學期", "下學期"])
+        case (.taiwan, .ja), (.hongKong, .ja): return pick(["前期", "後期"])
         case (.taiwan, .en), (.usCanada, .en): return pick(["Fall", "Spring"])
         case (.usCanada, .zh): return pick(["秋季學期", "春季學期"])
         case (.usCanada, .ja): return pick(["秋学期", "春学期"])
@@ -180,33 +189,37 @@ extension SchoolTerm {
         case (.uk, .en): return pick(["Autumn", "Spring", "Summer"])
         case (.japan, .zh), (.calendarYear, .zh): return "第\(pick(Self.zhNumerals))學期"
         case (.japan, .ja), (.calendarYear, .ja): return "\(index + 1)学期"
-        case (.japan, .en), (.calendarYear, .en): return "Term \(index + 1)"
+        case (.japan, .en), (.calendarYear, .en), (.hongKong, .en): return "Term \(index + 1)"
         }
     }
 
-    /// Chip, section header and placard label. zh 「114學年 上學期」「2025學年 第一學期」「2025 秋季學期」;
-    /// en “Fall 2025” “2025–26 Term 1” “2026 Term 3”; ja 「2025年度 前期」「2025年度 1学期」「2025年 秋学期」.
+    /// Chip, section header and placard label. zh 「114學年 上學期」「2025/26 學年 上學期」「2025學年 第一學期」「2025 秋季學期」;
+    /// en “Fall 2025” “2025–26 Term 1” “2026 Term 3”; ja 「2025年度 前期」「2025/26年度 前期」「2025年度 1学期」「2025年 秋学期」.
     /// Season names carry the calendar year the term starts in (Spring 2026); numbered terms carry the school year.
     func text(_ language: TermLanguage) -> String {
         let name = nameText(language)
         switch (system, language) {
         case (.taiwan, .zh): return "\(academicYear)學年 \(name)"
+        case (.hongKong, .zh): return "\(slashYear) 學年 \(name)"
         case (.japan, .zh), (.calendarYear, .zh): return "\(startYear)學年 \(name)"
         case (.usCanada, .zh), (.uk, .zh): return "\(termStartYear) \(name)"
         case (.taiwan, .ja), (.japan, .ja), (.calendarYear, .ja): return "\(startYear)年度 \(name)"
+        case (.hongKong, .ja): return "\(slashYear)年度 \(name)"
         case (.usCanada, .ja), (.uk, .ja): return "\(termStartYear)年 \(name)"
         case (.taiwan, .en), (.usCanada, .en), (.uk, .en): return "\(name) \(termStartYear)"
-        case (.japan, .en), (.calendarYear, .en): return "\(yearSpan) \(name)"
+        case (.japan, .en), (.calendarYear, .en), (.hongKong, .en): return "\(yearSpan) \(name)"
         }
     }
 
-    /// The school year: zh 「114學年」「2025學年」「2025–26 學年」; en “2025–26 school year” / “2026 school year”;
-    /// ja 「2025年度」「2025–26年度」.
+    /// The school year: zh 「114學年」「2025/26 學年」「2025學年」「2025–26 學年」; en “2025–26 school year” / “2026 school
+    /// year”; ja 「2025年度」「2025/26年度」「2025–26年度」.
     func yearText(_ language: TermLanguage) -> String {
         switch (system, language) {
         case (.taiwan, .zh): return "\(academicYear)學年"
+        case (.hongKong, .zh): return "\(slashYear) 學年"
         case (.usCanada, .zh), (.uk, .zh): return "\(yearSpan) 學年"
         case (_, .zh): return "\(startYear)學年"
+        case (.hongKong, .ja): return "\(slashYear)年度"
         case (.usCanada, .ja), (.uk, .ja): return "\(yearSpan)年度"
         case (_, .ja): return "\(startYear)年度"
         case (_, .en): return "\(yearSpan) school year"
@@ -232,16 +245,27 @@ extension SchoolTerm {
     private static let jaGrades = [2: "2歳児クラス", 3: "年少", 4: "年中", 5: "年長",
                                    6: "小1", 7: "小2", 8: "小3", 9: "小4", 10: "小5", 11: "小6",
                                    12: "中1", 13: "中2", 14: "中3"]
+    /// Hong Kong / Macau: K1–K3, then 小一 / P1 … 中三 / S3 (age on December 31 of the start year: 3 → K1, 6 → P1).
+    private static let hongKongZhGrades = [3: "K1", 4: "K2", 5: "K3",
+                                           6: "小一", 7: "小二", 8: "小三", 9: "小四", 10: "小五", 11: "小六",
+                                           12: "中一", 13: "中二", 14: "中三"]
+    private static let hongKongEnGrades = [3: "K1", 4: "K2", 5: "K3",
+                                           6: "P1", 7: "P2", 8: "P3", 9: "P4", 10: "P5", 11: "P6",
+                                           12: "S1", 13: "S2", 14: "S3"]
 
     /// Grade during this school year for a child with this birthday, by the child's age on `system.gradeCutoff`.
     /// Taiwan, US & Canada and Japan name the same ages (2 幼幼班 / Toddler Class / 2歳児クラス … 14 國三 / 9th Grade / 中3);
-    /// the UK uses England's year groups in every language (Nursery, Reception, Year 1 … Year 10); the calendar-year
-    /// preset names none. nil outside the named ages.
+    /// the UK uses England's year groups in every language (Nursery, Reception, Year 1 … Year 10); Hong Kong and Macau
+    /// use K1–K3 and 小一 … 中三 in Chinese, P1 … S3 in English and Japanese; the calendar-year preset names none.
+    /// nil outside the named ages.
     func gradeText(birthday: Date, calendar: Calendar = .current, language: TermLanguage) -> String? {
         guard let cutoff = system.gradeCutoff,
               let day = calendar.date(from: DateComponents(year: startYear, month: cutoff.month, day: cutoff.day)),
               let age = AgeCalculator.age(birthday: birthday, at: day, calendar: calendar) else { return nil }
         let years = age.years
+        if system == .hongKong {
+            return language == .zh ? Self.hongKongZhGrades[years] : Self.hongKongEnGrades[years]
+        }
         if system == .uk {
             switch years {
             case 3: return "Nursery"

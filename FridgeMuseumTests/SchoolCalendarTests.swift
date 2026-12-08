@@ -11,6 +11,8 @@ struct SchoolCalendarTests {
     static var expected: [SchoolCalendar: (index: [Int], previousYear: [Bool])] { [
         .taiwan: (index: [0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
                   previousYear: [true, true, true, true, true, true, true, false, false, false, false, false]),
+        .hongKong: (index: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+                    previousYear: [true, true, true, true, true, true, true, true, false, false, false, false]),
         .japan: (index: [2, 2, 2, 0, 0, 0, 0, 0, 1, 1, 1, 1],
                  previousYear: [true, true, true, false, false, false, false, false, false, false, false, false]),
         .usCanada: (index: [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
@@ -46,6 +48,9 @@ struct SchoolCalendarTests {
             (.taiwan, day(2025, 12, 31), 2025, 0), (.taiwan, day(2026, 1, 1), 2025, 0),
             (.taiwan, day(2026, 1, 31), 2025, 0), (.taiwan, day(2026, 2, 1), 2025, 1),
             (.taiwan, day(2026, 7, 31), 2025, 1), (.taiwan, day(2026, 8, 1), 2026, 0),
+            // Hong Kong & Macau: September start; August stays in 下學期.
+            (.hongKong, day(2025, 8, 31), 2024, 1), (.hongKong, day(2025, 9, 1), 2025, 0),
+            (.hongKong, day(2026, 1, 31), 2025, 0), (.hongKong, day(2026, 2, 1), 2025, 1),
             // Japan: 年度 April–March; summer holidays stay in 1学期.
             (.japan, day(2025, 3, 31), 2024, 2), (.japan, day(2025, 4, 1), 2025, 0),
             (.japan, day(2025, 8, 31), 2025, 0), (.japan, day(2025, 9, 1), 2025, 1),
@@ -191,6 +196,19 @@ struct SchoolCalendarTests {
 
     // MARK: Labels
 
+    @Test func hongKongLabels() {
+        let first = SchoolTerm(system: .hongKong, startYear: 2025, index: 0)
+        let second = SchoolTerm(system: .hongKong, startYear: 2025, index: 1)
+        #expect([first.text(.zh), second.text(.zh)] == ["2025/26 學年 上學期", "2025/26 學年 下學期"])
+        #expect([first.text(.en), second.text(.en)] == ["2025–26 Term 1", "2025–26 Term 2"])
+        #expect([first.text(.ja), second.text(.ja)] == ["2025/26年度 前期", "2025/26年度 後期"])
+        #expect(first.yearText(.zh) == "2025/26 學年")
+        #expect(first.yearText(.en) == "2025–26 school year")
+        #expect(first.yearText(.ja) == "2025/26年度")
+        #expect([first.monthsText(.zh), second.monthsText(.zh)] == ["9 月 – 1 月", "2 月 – 8 月"])
+        #expect(SchoolTerm(system: .hongKong, startYear: 2099, index: 0).text(.zh) == "2099/00 學年 上學期")
+    }
+
     @Test func japanLabels() {
         let terms = (0..<3).map { SchoolTerm(system: .japan, startYear: 2025, index: $0) }
         #expect(terms.map { $0.text(.ja) } == ["2025年度 1学期", "2025年度 2学期", "2025年度 3学期"])
@@ -246,6 +264,9 @@ struct SchoolCalendarTests {
         #expect(SchoolCalendar.taiwan.summary(.zh) == "上學期 8–1 月、下學期 2–7 月")
         #expect(SchoolCalendar.taiwan.summary(.en) == "Fall Aug–Jan, Spring Feb–Jul")
         #expect(SchoolCalendar.taiwan.summary(.ja) == "前期 8〜1月、後期 2〜7月")
+        #expect(SchoolCalendar.hongKong.summary(.zh) == "上學期 9–1 月、下學期 2–8 月")
+        #expect(SchoolCalendar.hongKong.summary(.en) == "Term 1 Sep–Jan, Term 2 Feb–Aug")
+        #expect(SchoolCalendar.hongKong.summary(.ja) == "前期 9〜1月、後期 2〜8月")
         #expect(SchoolCalendar.japan.summary(.zh) == "第一學期 4–8 月、第二學期 9–12 月、第三學期 1–3 月")
         #expect(SchoolCalendar.japan.summary(.en) == "Term 1 Apr–Aug, Term 2 Sep–Dec, Term 3 Jan–Mar")
         #expect(SchoolCalendar.japan.summary(.ja) == "1学期 4〜8月、2学期 9〜12月、3学期 1〜3月")
@@ -268,6 +289,22 @@ struct SchoolCalendarTests {
             #expect(t.gradeText(birthday: day(2022, 4, 1), calendar: utc, language: .ja) == "年少")
             #expect(t.gradeText(birthday: day(2011, 4, 1), calendar: utc, language: .ja) == "中3")
             #expect(t.gradeText(birthday: day(2010, 4, 1), calendar: utc, language: .ja) == nil)
+        }
+    }
+
+    /// P1 in 2025/26 = born on or before Dec 31, 2019 (EDB Primary One Admission 2025); K1 = born in 2022.
+    @Test func hongKongGradesUseTheDecemberCutoff() {
+        for i in 0..<2 {
+            let t = SchoolTerm(system: .hongKong, startYear: 2025, index: i)
+            #expect(t.gradeText(birthday: day(2019, 12, 31), calendar: utc, language: .zh) == "小一")
+            #expect(t.gradeText(birthday: day(2019, 12, 31), calendar: utc, language: .en) == "P1")
+            #expect(t.gradeText(birthday: day(2020, 1, 1), calendar: utc, language: .en) == "K3")
+            #expect(t.gradeText(birthday: day(2022, 1, 1), calendar: utc, language: .zh) == "K1")
+            #expect(t.gradeText(birthday: day(2022, 12, 31), calendar: utc, language: .ja) == "K1")
+            #expect(t.gradeText(birthday: day(2023, 1, 1), calendar: utc, language: .zh) == nil)
+            #expect(t.gradeText(birthday: day(2013, 6, 1), calendar: utc, language: .zh) == "中一")
+            #expect(t.gradeText(birthday: day(2011, 6, 1), calendar: utc, language: .en) == "S3")
+            #expect(t.gradeText(birthday: day(2010, 6, 1), calendar: utc, language: .en) == nil)
         }
     }
 
@@ -300,7 +337,7 @@ struct SchoolCalendarTests {
 
     @Test func regionDefaults() {
         let cases: [(String, SchoolCalendar)] = [
-            ("TW", .taiwan), ("HK", .taiwan), ("MO", .taiwan),
+            ("TW", .taiwan), ("HK", .hongKong), ("MO", .hongKong), ("mo", .hongKong),
             ("JP", .japan), ("IN", .japan), ("PH", .japan),
             ("US", .usCanada), ("CA", .usCanada), ("GB", .uk),
             ("AU", .calendarYear), ("NZ", .calendarYear), ("SG", .calendarYear), ("MY", .calendarYear),
@@ -332,6 +369,14 @@ struct SchoolCalendarTests {
         #expect(SchoolCalendar.decideOnce(hasExistingArtworks: false, region: "JP", defaults: defaults) == .taiwan)
     }
 
+    /// Hong Kong and Macau museums from 1.4 keep the Taiwan terms they already had.
+    @Test func existingHongKongMuseumsKeepTaiwan() {
+        let defaults = freshDefaults()
+        #expect(SchoolCalendar.decideOnce(hasExistingArtworks: true, region: "HK", defaults: defaults) == .taiwan)
+        #expect(SchoolCalendar.initialChoice(hasExistingArtworks: false, region: "HK") == .hongKong)
+        #expect(SchoolCalendar.initialChoice(hasExistingArtworks: true, region: "MO") == .taiwan)
+    }
+
     @Test func newMuseumsFollowTheRegionOnce() {
         let defaults = freshDefaults()
         #expect(SchoolCalendar.decideOnce(hasExistingArtworks: false, region: "JP", defaults: defaults) == .japan)
@@ -356,7 +401,7 @@ struct SchoolCalendarTests {
 
     /// The stored contract (UserDefaults): renaming a case would silently reset everyone's choice.
     @Test func rawValuesAreStable() {
-        #expect(SchoolCalendar.allCases.map(\.rawValue) == ["taiwan", "japan", "usCanada", "uk", "calendarYear"])
+        #expect(SchoolCalendar.allCases.map(\.rawValue) == ["taiwan", "hongKong", "japan", "usCanada", "uk", "calendarYear"])
         #expect(SchoolCalendar.storageKey == "schoolCalendar")
     }
 
@@ -367,6 +412,7 @@ struct SchoolCalendarTests {
         context.insert(a)
         try context.save()
         #expect(a.term(in: .taiwan) == SchoolTerm(academicYear: 114, half: .second))
+        #expect(a.term(in: .hongKong) == SchoolTerm(system: .hongKong, startYear: 2025, index: 1))
         #expect(a.term(in: .japan) == SchoolTerm(system: .japan, startYear: 2025, index: 2))
         #expect(a.term(in: .uk) == SchoolTerm(system: .uk, startYear: 2025, index: 1))
         #expect(a.term(in: .calendarYear) == SchoolTerm(system: .calendarYear, startYear: 2026, index: 0))
