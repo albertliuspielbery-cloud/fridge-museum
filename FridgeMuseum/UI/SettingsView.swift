@@ -21,6 +21,11 @@ struct SettingsView: View {
     @Query(filter: #Predicate<Artwork> { $0.isKept && !$0.isSample && $0.deletedAt != nil }) private var trashed: [Artwork]
     @State private var restoring = false
     @State private var redeemingCode = false
+    /// 1.5 測試工具 (TestFlight / Debug only): 7 taps on 版本 turn them on.
+    @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
+    @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
+    @AppStorage(Diagnostics.mainLensKey) private var cameraMainLens = false
+    @State private var versionTaps: [Date] = []
 
     static let privacyURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/privacy.html")!
     static let supportURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/support.html")!
@@ -220,6 +225,8 @@ struct SettingsView: View {
                     } label: {
                         Text("版本")
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { versionTapped() }
                 } header: {
                     Text("關於")
                 } footer: {
@@ -229,6 +236,8 @@ struct SettingsView: View {
                     }
                     .padding(.top, 4)
                 }
+
+                if diagnosticsOn && !DemoMode.isActive { diagnosticsSection }
             }
             .font(.fm(16))
             .tint(Palette.teal)
@@ -253,6 +262,44 @@ struct SettingsView: View {
                 }
             }
             .overlay(alignment: .topLeading) { if DemoMode.scene("settings") { ReadyMarker() } }
+        }
+    }
+
+    /// 1.5 測試工具: only after 7 taps on 版本 in a TestFlight or Debug build (Diagnostics).
+    private var diagnosticsSection: some View {
+        Section {
+            Toggle(isOn: $showsKindScores) {
+                Text("顯示畫作／勞作判斷的分數")
+            }
+            Toggle(isOn: $cameraMainLens) {
+                Text("相機改用 1 倍主鏡頭（測深度用）")
+            }
+            Button(role: .destructive) {
+                Diagnostics.disable()
+                diagnosticsOn = false
+            } label: {
+                Text("關閉測試工具")
+            }
+        } header: {
+            Text("測試工具")
+        } footer: {
+            Text("只有測試版看得到。相機的設定要關掉相機再打開才會生效。")
+        }
+    }
+
+    /// 7 taps within 4 seconds on 版本: the test tools, if this install may have them (TestFlight / Debug). On an App
+    /// Store install nothing happens.
+    private func versionTapped() {
+        let now = Date()
+        versionTaps = versionTaps.filter { now.timeIntervalSince($0) < 4 } + [now]
+        guard versionTaps.count >= 7, !diagnosticsOn else { return }
+        versionTaps = []
+        Task {
+            guard await Diagnostics.isAllowed() else { return }
+            Diagnostics.enable()
+            diagnosticsOn = true
+            showsKindScores = UserDefaults.standard.bool(forKey: Diagnostics.kindScoresKey)
+            app.show(String(localized: "已開啟測試工具"))
         }
     }
 

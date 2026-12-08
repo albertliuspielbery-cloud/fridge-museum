@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// 1.5 自動判斷畫作／勞作: what the automatic check did in this editor.
+struct KindAdvice: Equatable {
+    enum Mode: Equatable {
+        /// Depth was sure, so the editor switched by itself: 「看起來是立體勞作，已切換成「勞作」」 + 改回.
+        case switched
+        /// Not sure enough to switch (or no depth): 「這張像是立體勞作嗎？」 + 改成… / 保持…
+        case suggested
+    }
+
+    var mode: Mode
+    /// The kind before the switch (switched) / the current kind (suggested).
+    var from: ArtworkKind
+    var to: ArtworkKind
+}
+
+/// Takes the hint line's place under the stage (like 這張好像收過了) until the parent answers, switches the kind by
+/// hand, or leaves the editor. The kind switch at the top always shows the current kind as well.
+struct KindAdviceBanner: View {
+    let advice: KindAdvice
+    /// 「勞作免費試用剩 N 次」 under a switch to 勞作 in the free version, so a trial is never spent unseen.
+    var quotaNote: String?
+    /// switched: back to `from`.
+    let onUndo: () -> Void
+    /// suggested: switch to `to`.
+    let onAccept: () -> Void
+    /// suggested: keep the current kind.
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: advice.to == .craft ? "cube.fill" : "doc.richtext")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(Palette.color(for: advice.to))
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Palette.color(for: advice.to).opacity(0.14)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                title
+                    .font(.fm(15.5, bold: true))
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let quotaNote {
+                    Text(verbatim: quotaNote)
+                        .font(.fm(13.5))
+                        .foregroundStyle(Palette.muted)
+                }
+                // Side by side when they fit; stacked on narrow phones / long English labels.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons }
+                    VStack(alignment: .leading, spacing: 6) { buttons }
+                }
+                .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Palette.surface)
+                .shadow(color: Palette.shadow, radius: 4, y: 2)
+        )
+        .accessibilityElement(children: .contain)
+    }
+
+    private var title: Text {
+        switch (advice.mode, advice.to) {
+        case (.switched, .craft): Text("看起來是立體勞作，已切換成「勞作」")
+        case (.switched, .flat): Text("看起來是平面畫作，已切換成「畫作」")
+        case (.suggested, .craft): Text("這張像是立體勞作嗎？")
+        case (.suggested, .flat): Text("這張像是平面畫作嗎？")
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        switch advice.mode {
+        case .switched:
+            filled(advice.from == .flat ? Text("改回畫作") : Text("改回勞作"), action: onUndo)
+        case .suggested:
+            filled(advice.to == .craft ? Text("改成勞作") : Text("改成畫作"), action: onAccept)
+            outlined(advice.from == .flat ? Text("保持畫作") : Text("保持勞作"), action: onDismiss)
+        }
+    }
+
+    private func filled(_ label: Text, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label
+                .font(.fm(14.5, bold: true))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background(Capsule().fill(Palette.teal))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func outlined(_ label: Text, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label
+                .font(.fm(14.5, bold: true))
+                .foregroundStyle(Palette.tealInk)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background(Capsule().fill(Palette.surface))
+                .overlay(Capsule().strokeBorder(Palette.teal, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 1.5 測試工具 (TestFlight / Debug only, Diagnostics): the numbers behind the automatic check, for the owner's
+/// real-device test round. Tap to fold it.
+struct KindDiagnosticsCard: View {
+    let suggestion: KindSuggestion?
+    /// Size of the stored original (depth adds to it).
+    let originalBytes: Int
+    let current: ArtworkKind
+    @State private var folded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: header)
+            if !folded {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                }
+            }
+        }
+        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+        .foregroundStyle(Color.white)
+        .lineLimit(3)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.72)))
+        .contentShape(Rectangle())
+        .onTapGesture { folded.toggle() }
+    }
+
+    private var header: String {
+        let mb = String(format: "%.2f MB", Double(originalBytes) / 1_048_576)
+        let verdict = suggestion?.verdict ?? "→ (checking…)"
+        return "TEST · original \(mb) · now \(current.rawValue) \(verdict)"
+    }
+
+    private var lines: [String] { suggestion?.scores.lines ?? [] }
+}

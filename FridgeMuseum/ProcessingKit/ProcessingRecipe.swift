@@ -79,7 +79,10 @@ struct BrushStroke: Codable, Sendable, Hashable {
 /// Non-destructive edit recipe. The original photo is never modified; output = render(original, recipe).
 /// Decoding is tolerant: missing keys fall back to defaults so old recipes keep working.
 struct ProcessingRecipe: Codable, Sendable, Hashable {
-    static let currentVersion = 1
+    /// Processing generation the recipe was made with; stored, and kept when an older app re-saves it.
+    /// 1 = up to 1.4. 2 = 1.5: depth (when the original carries a depth map) helps the craft cut-out
+    /// (`usesDepthAssist`). Older recipes keep rendering exactly as before.
+    static let currentVersion = 2
 
     var version: Int = ProcessingRecipe.currentVersion
     var kind: ArtworkKind = .flat
@@ -151,6 +154,10 @@ struct ProcessingRecipe: Codable, Sendable, Hashable {
         let auto: Int? = (try? c.decodeIfPresent(Int.self, forKey: .autoTurns)) ?? nil
         autoTurns = auto.map { (($0 % 4) + 4) % 4 }
     }
+
+    /// 1.5: the craft cut-out may use the depth map inside the original (`DepthCutout`). Only for recipes made by 1.5
+    /// or later, so artworks made before render exactly as they did (their seeds and strokes stay where they were).
+    var usesDepthAssist: Bool { version >= 2 }
 
     /// Total turn in degrees, clockwise.
     var turnDegrees: Double { Double(quarterTurns) * 90 + straightenDegrees }

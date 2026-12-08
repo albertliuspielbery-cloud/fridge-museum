@@ -88,6 +88,16 @@ struct EditView: View {
     @State private var peekDuplicate = false
     /// 不要這張 tapped in the peek sheet: ask (the usual discard dialog) once the sheet is gone.
     @State private var discardAfterPeek = false
+    /// 1.5 自動判斷畫作／勞作: what the automatic check did here (a switch with 改回, or a gentle question).
+    @State private var kindAdvice: KindAdvice?
+    /// The parent changed the kind in this editor: the automatic check never overrides that.
+    @State private var kindTouched = false
+    /// A kind change made by the check (so `onChange(of: kindSelection)` doesn't count it as the parent's).
+    @State private var autoKindChange: ArtworkKind?
+    /// The check's numbers, for the TestFlight diagnostics card.
+    @State private var kindDiagnostics: KindSuggestion?
+    @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
+    @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
 
     init(artwork: Artwork) {
         _artwork = Bindable(artwork)
@@ -112,7 +122,18 @@ struct EditView: View {
     }
 
     @ViewBuilder private var controls: some View {
-        if let duplicate, showsDuplicateNotice {
+        if diagnosticsOn, showsKindScores, !DemoMode.isActive {
+            KindDiagnosticsCard(suggestion: kindDiagnostics, originalBytes: model.originalData.count, current: model.recipe.kind)
+                .padding(.horizontal, Metrics.gutter)
+        }
+        if let kindAdvice, showsKindAdvice {
+            KindAdviceBanner(advice: kindAdvice, quotaNote: kindQuotaNote(kindAdvice),
+                             onUndo: { kindSelection = kindAdvice.from },
+                             onAccept: { kindSelection = kindAdvice.to },
+                             onDismiss: { withAnimation(.easeInOut(duration: 0.2)) { self.kindAdvice = nil } })
+                .padding(.horizontal, Metrics.gutter)
+                .transition(.opacity)
+        } else if let duplicate, showsDuplicateNotice {
             DuplicateNotice(existing: duplicate, onPeek: { peekDuplicate = true }, onDiscard: { confirmDiscard = true })
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
@@ -169,6 +190,13 @@ struct EditView: View {
         }
         .animation(.spring(duration: 0.3), value: tool)
         .onChange(of: kindSelection) { _, newKind in
+            if autoKindChange == newKind {
+                autoKindChange = nil
+            } else {
+                // The parent's own choice (the switch, 改回, 改成…): it stands, and the banner has done its job.
+                kindTouched = true
+                if kindAdvice != nil { withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = nil } }
+            }
             if newKind == .craft, tool == .crop { tool = nil }
             compare = false
             resetZoom()
@@ -219,10 +247,24 @@ struct EditView: View {
                 DemoMode.configure(editor: model, tool: $tool, compare: $compare, activeCorner: $activeCorner, showLabel: $showLabel)
                 return
             }
+            // 1.5 自動判斷畫作／勞作, once per capture / import of this launch, before anything is kept. With a depth map
+            // it is quick and lands before the first preview (which then already shows the right kind).
+            let checksKind = app.claimKindCheck(artwork.id) && !artwork.isKept && !artwork.isSample
+            if checksKind, let s = await model.depthKindSuggestion(), !Task.isCancelled {
+                applyKindSuggestion(s, beforePreview: true)
+            }
             // First preview first (awaited, so the check's warp doesn't get onto the processor ahead of it); then the
             // one-time upright check, re-rendering only if it turned the artwork.
             await model.renderAndWait()
             if await model.autoOrient(), !Task.isCancelled { model.render() }
+            // No answer from depth: the photo's own cues — only ever a question. (TestFlight scores card: always.)
+            if Task.isCancelled { return }
+            if checksKind, kindAdvice == nil, !kindTouched {
+                let suggestion = await model.fullKindSuggestion()
+                if !Task.isCancelled { applyKindSuggestion(suggestion, beforePreview: false) }
+            } else if diagnosticsOn, showsKindScores, kindDiagnostics == nil {
+                kindDiagnostics = await model.fullKindSuggestion()
+            }
         }
         .sheet(isPresented: $showLabel) {
             LabelSheet(artwork: artwork, model: model)
@@ -751,6 +793,43 @@ struct EditView: View {
         CGPoint(x: rect.minX + CGFloat(p.x) * rect.width, y: rect.minY + CGFloat(p.y) * rect.height)
     }
 
+    // MARK: 1.5 自動判斷畫作／勞作
+
+    /// The banner shows where the hint line is, while nothing else needs that line, until the parent answers.
+    private var showsKindAdvice: Bool {
+        !artwork.isKept && !artwork.isSample && tool == nil && !compare && !pickingParts && model.output != nil
+    }
+
+    /// 「勞作免費試用剩 N 次」 under an automatic switch to 勞作 (free version only).
+    private func kindQuotaNote(_ advice: KindAdvice) -> String? {
+        guard advice.mode == .switched, advice.to == .craft, !app.store.isUnlocked, app.store.quota.isTracking else { return nil }
+        return app.store.bubbleText(for: .craft)
+    }
+
+    /// Applies the check's verdict: switch (depth, sure) with the banner and 改回, or just ask. Never after the parent
+    /// touched the kind switch here, never on a kept artwork or a sample.
+    private func applyKindSuggestion(_ suggestion: KindSuggestion, beforePreview: Bool) {
+        kindDiagnostics = suggestion
+        guard !kindTouched, !artwork.isKept, !artwork.isSample else { return }
+        let current = model.recipe.kind
+        switch suggestion.action(current: current) {
+        case .keep:
+            return
+        case .switchTo(let kind):
+            // Before the first preview: set it on the model directly, so that preview renders it (the switch's
+            // onChange → setKind is then a no-op). Later: the onChange renders it like a tap would.
+            if beforePreview { model.recipe.kind = kind }
+            autoKindChange = kind
+            kindSelection = kind
+            withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = KindAdvice(mode: .switched, from: current, to: kind) }
+            let said = kind == .craft ? String(localized: "看起來是立體勞作，已切換成「勞作」")
+                : String(localized: "看起來是平面畫作，已切換成「畫作」")
+            UIAccessibility.post(notification: .announcement, argument: said)
+        case .suggest(let kind):
+            withAnimation(.easeInOut(duration: 0.2)) { kindAdvice = KindAdvice(mode: .suggested, from: current, to: kind) }
+        }
+    }
+
     // MARK: 這張好像收過了
 
     /// The notice takes the hint line's place while no tool, compare or part picking needs that line.
@@ -907,7 +986,8 @@ struct EditView: View {
         if !app.isWalkingPending {
             Task { await Self.commit(model: model, artwork: artwork, app: app, context: context) }
         }
-        if app.keep(artwork, context: context) {
+        // The kind on screen counts for the free quota (the commit above writes it back a moment later).
+        if app.keep(artwork, kind: model.recipe.kind, context: context) {
             advancesPendingWalk = true
             dismiss()
         }

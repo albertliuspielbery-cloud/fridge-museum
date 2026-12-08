@@ -25,6 +25,8 @@ final class CameraModel {
     /// iPad (1.4.0): the system paused the camera (Split View / Stage Manager without multitasking camera access,
     /// a call, another app). The preview freezes, so the shutter is disabled and a hint shows.
     var isInterrupted = false
+    /// 1.5: depth with each photo — on, or why not (for the diagnostics line; nil until the camera runs).
+    var depthStatus: CameraDepthStatus?
 
     let controller = CameraController()
 
@@ -62,6 +64,7 @@ final class CameraModel {
             try await controller.start()
             state = .running
             hasTorch = controller.hasTorch
+            depthStatus = controller.depthStatus()
             setUpRotation()
             observeInterruptions()
         } catch {

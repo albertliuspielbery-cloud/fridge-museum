@@ -185,3 +185,50 @@ photo edge and is not near the main part, those parts start removed and `.autoDr
 
 `paperMode == .paintCovered` has no contract note; the web text was 「顏料幾乎蓋滿紙，只輕調光線」 / “Paint covers most of
 the paper, so only the lighting was adjusted.” — the UI may show it when `notes` is empty.
+
+## 1.5 Depth: automatic 畫作／勞作 and depth-assisted cut-out
+
+Depth travels inside the original photo, never in the data model: the camera embeds it (`CameraController`,
+`embedsDepthDataInPhoto`) where the device can deliver it at the current lens; library Portrait photos may already have
+it. `ingest` stores the original bytes unchanged, so ImageIO reads it back on every render (deterministic).
+
+```swift
+struct DepthMap: Sendable, Equatable        // disparity (bigger = closer), upright, row 0 = top; 0/NaN = hole
+enum DepthReader { static func read(from: Data, maxEdge: Int = 1024) -> DepthMap? }   // aux disparity/depth → AVDepthData
+enum TablePlane {                            // disparity of a plane is affine in image coords (tilt-proof)
+    static func fit(_ map: DepthMap, points: [Int]) -> PlaneFit?   // fixed-seed RANSAC (MSAC) + Tukey IRLS
+    static func relief(_ map: DepthMap, _ plane: DepthPlane) -> [Float]   // (d − d_plane) / d = height / distance
+}
+enum KindClassifier {
+    static func classify(depth: DepthMap, paperQuad: Quad?) -> KindSuggestion          // depth verdict
+    static func imageCues(current:paper:foreground:scores:) -> KindSuggestion          // no depth: ≤ 0.6, asks only
+}
+struct KindSuggestion { var kind: ArtworkKind?; var confidence: Double; var basis: Basis; var reason: String
+                        var scores: KindScores; func action(current: ArtworkKind) -> KindAction }
+enum KindAction { case keep, switchTo(ArtworkKind), suggest(ArtworkKind) }   // switch: depth only, ≥ 0.75; ask: ≥ 0.55
+enum DepthCutout { raisedRegion(_:), union(alpha:…region:), reliefAlpha(region:width:height:) }
+
+// ImageProcessor
+func depthMap(id: UUID, originalData: Data) -> DepthMap?     // cached per artwork
+func hasDepth(id: UUID, originalData: Data) -> Bool
+func suggestKind(id: UUID, originalData: Data, current: ArtworkKind, imageCues: Bool) -> KindSuggestion
+```
+
+Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
+else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
+thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3σ), < 2 % raised) → flat 0.9. A high
+object inside the photo (≥ 4 % of the subject with one piece ≥ 2 %, or a peak ≥ 10 % over ≥ 0.8 %) → craft 0.8/0.92,
+unless (outline only) the sheet's own quadratic surface explains it (bent / on a book → flat 0.65/0.6), the raised
+pixels sit on the outer band (curled edges → 0.65) or the object is a long crease (fold → 0.6); without an outline one
+big flat-topped block → craft 0.7 (ask). High objects running off the photo edge (a hand) → no opinion. Low relief only
+(stickers, cotton) → flat 0.8 on an outline, 0.6 without. Noise > 1 % or a low-quality map caps at 0.7; > 2 % noise,
+< 50 % readings or < 45 % plane inliers → no opinion. Without depth (`imageCues`): flat capture, no sheet found, Vision
+sees a compact non-rectangular object → ask craft; craft capture, Vision found the sheet and the foreground is that
+sheet (IoU ≥ 0.8) → ask flat.
+
+Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
+before). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
+< 0.15 % dropped) that touch the Vision mask (or come within 3 % of the long edge) are added to it (union only; refused
+when it would add more than 3× the mask or cover > 70 %); Vision's instance labels grow into the added pixels so a
+completed part stays one part. No Vision mask and the colour method failed: a believable relief mask is used instead.
+Cache keys with depth are `<id>|d|<maxEdge>`.
