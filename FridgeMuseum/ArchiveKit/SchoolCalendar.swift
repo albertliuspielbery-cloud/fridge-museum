@@ -257,11 +257,12 @@ extension SchoolTerm {
     /// Taiwan, US & Canada and Japan name the same ages (2 幼幼班 / Toddler Class / 2歳児クラス … 14 國三 / 9th Grade / 中3);
     /// the UK uses England's year groups in every language (Nursery, Reception, Year 1 … Year 10); Hong Kong and Macau
     /// use K1–K3 and 小一 … 中三 in Chinese, P1 … S3 in English and Japanese; the calendar-year preset names none.
-    /// nil outside the named ages.
+    /// nil outside the named ages. The cutoff is a Gregorian date in `calendar`'s time zone (`schoolYearCalendar`).
     func gradeText(birthday: Date, calendar: Calendar = .current, language: TermLanguage) -> String? {
+        let gregorian = calendar.schoolYearCalendar
         guard let cutoff = system.gradeCutoff,
-              let day = calendar.date(from: DateComponents(year: startYear, month: cutoff.month, day: cutoff.day)),
-              let age = AgeCalculator.age(birthday: birthday, at: day, calendar: calendar) else { return nil }
+              let day = gregorian.date(from: DateComponents(year: startYear, month: cutoff.month, day: cutoff.day)),
+              let age = AgeCalculator.age(birthday: birthday, at: day, calendar: gregorian) else { return nil }
         let years = age.years
         if system == .hongKong {
             return language == .zh ? Self.hongKongZhGrades[years] : Self.hongKongEnGrades[years]
@@ -279,6 +280,19 @@ extension SchoolTerm {
         case .en: return Self.enGrades[years]
         case .ja: return Self.jaGrades[years]
         }
+    }
+}
+
+extension Calendar {
+    /// School years, terms and grade cutoffs are Gregorian dates (`SchoolTerm.startYear` is an AD year), but the
+    /// device's calendar can be another one — 民國 (year 114), 和暦 (令和7), Buddhist… — whose year numbers would
+    /// give 「-1797學年」 or mis-sorted terms. This calendar itself when it is already Gregorian (so results stay exactly
+    /// as before), else a Gregorian calendar in the same time zone.
+    var schoolYearCalendar: Calendar {
+        if identifier == .gregorian { return self }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        return gregorian
     }
 }
 

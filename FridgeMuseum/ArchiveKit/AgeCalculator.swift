@@ -56,10 +56,12 @@ struct SchoolTerm: Hashable, Comparable, Sendable {
     }
 
     /// The term `date` falls in. The school year starts in `system.startMonth`; months before it belong to the
-    /// school year that started the calendar year before.
+    /// school year that started the calendar year before. Counted on the Gregorian calendar in `calendar`'s time zone
+    /// (`schoolYearCalendar`), whatever calendar the device shows.
     static func of(_ date: Date, system: SchoolCalendar = .current, calendar: Calendar = .current) -> SchoolTerm {
-        let y = calendar.component(.year, from: date)
-        let m = calendar.component(.month, from: date)
+        let gregorian = calendar.schoolYearCalendar
+        let y = gregorian.component(.year, from: date)
+        let m = gregorian.component(.month, from: date)
         let start = system.startMonth
         let monthsIn = (m - start + 12) % 12
         var index = 0

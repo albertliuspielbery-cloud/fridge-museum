@@ -333,6 +333,47 @@ struct SchoolCalendarTests {
         #expect(t.gradeLabel(birthday: day(2020, 1, 1), calendar: utc) == nil)
     }
 
+    // MARK: Device calendars other than Gregorian
+
+    /// iPhone 設定 › 一般 › 語言與地區 › 曆法 can be 民國, 和暦 or Buddhist (`Calendar.current`): terms and grades are still
+    /// the Gregorian ones in the same time zone — no 「-1797學年」, no 令和 years, and the order holds across 平成 → 令和.
+    @Test(arguments: [Calendar.Identifier.republicOfChina, .japanese, .buddhist])
+    func deviceCalendarDoesNotChangeTerms(identifier: Calendar.Identifier) {
+        var device = Calendar(identifier: identifier)
+        device.timeZone = utc.timeZone
+        for system in SchoolCalendar.allCases {
+            var date = day(2018, 1, 1)
+            while date < day(2027, 1, 1) {
+                #expect(SchoolTerm.of(date, system: system, calendar: device) == SchoolTerm.of(date, system: system, calendar: utc),
+                        "\(identifier) \(system) \(date)")
+                date = utc.date(byAdding: .day, value: 5, to: date)!
+            }
+            for i in 0..<system.termCount {
+                let term = SchoolTerm(system: system, startYear: 2025, index: i)
+                var birthday = day(2008, 1, 1)
+                while birthday < day(2024, 1, 1) {
+                    for language in [TermLanguage.zh, .en, .ja] {
+                        #expect(term.gradeText(birthday: birthday, calendar: device, language: language)
+                                    == term.gradeText(birthday: birthday, calendar: utc, language: language),
+                                "\(identifier) \(system) \(i) \(birthday)")
+                    }
+                    birthday = utc.date(byAdding: .day, value: 37, to: birthday)!
+                }
+            }
+        }
+        #expect(SchoolTerm.of(day(2026, 3, 10), system: .taiwan, calendar: device).label == "114學年 下學期")
+        #expect(SchoolTerm.of(day(2026, 3, 10), system: .japan, calendar: device).text(.ja) == "2025年度 3学期")
+        #expect(SchoolTerm(academicYear: 114, half: .first).gradeLabel(birthday: day(2019, 9, 1), calendar: device) == "小一")
+    }
+
+    @Test func gregorianCalendarIsUsedAsIs() {
+        #expect(utc.schoolYearCalendar == utc)
+        var roc = Calendar(identifier: .republicOfChina)
+        roc.timeZone = TimeZone(identifier: "Asia/Taipei")!
+        #expect(roc.schoolYearCalendar.identifier == .gregorian)
+        #expect(roc.schoolYearCalendar.timeZone == roc.timeZone)
+    }
+
     // MARK: First choice
 
     @Test func regionDefaults() {
