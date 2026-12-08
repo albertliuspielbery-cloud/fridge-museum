@@ -26,6 +26,9 @@ struct CameraScreen: View {
     /// 1.5 測試工具 (TestFlight / Debug only): a line saying whether photos carry depth, and why not.
     @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
+    /// 1.5: Bibi's hint suggests 「.5」 (a drawing at 1× and no paper found for a while; once per camera visit).
+    @State private var wideLensHint = false
+    @State private var wideLensHintShown = false
 
     struct BurstShot: Identifiable {
         let id: UUID
@@ -79,6 +82,19 @@ struct CameraScreen: View {
             camera.stop()
             // Closed mid-burst (✕ or 完成): the shots stay on the sticky note; their exports may run now.
             app.endBurst(context: modelContext)
+        }
+        // 1.5: a big sheet at 1× may not fit, and then no paper is found. After 5 s, once per visit, the hint points
+        // at 「.5」; it goes back to the usual line as soon as paper is found (or the lens, the kind or burst changes).
+        .task(id: mayNotFitAtMain) {
+            guard mayNotFitAtMain else {
+                if wideLensHint { withAnimation(.easeInOut(duration: 0.25)) { wideLensHint = false } }
+                return
+            }
+            guard !wideLensHintShown else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            wideLensHintShown = true
+            withAnimation(.easeInOut(duration: 0.25)) { wideLensHint = true }
         }
         .onChange(of: app.captureKind) { _, kind in
             camera.setDetectionEnabled(kind == .flat)
@@ -169,11 +185,14 @@ struct CameraScreen: View {
         switch (app.captureKind, camera.paperFound) {
         case (.flat, true): text = "找到紙張了，按下快門"
         case (.flat, false) where camera.suggestsTorch: text = "有點暗，開手電筒會更清楚"
+        case (.flat, false) where wideLensHint && camera.lens == .main: text = "畫太大放不進來？點「.5」拍寬一點"
         case (.flat, false): text = "把整張畫放進畫面，四個角都要拍到"
         case (.craft, _) where camera.suggestsTorch: text = "有點暗，開手電筒會更清楚"
         case (.craft, _): text = "把勞作放在桌上，拍清楚一點"
         }
-        return VStack(spacing: 10) {
+        // The row below takes taps over 44 pt but looks 38 pt tall (3 pt more above and below, see `chipTapSlop`);
+        // the spacing and the bottom padding are 3 pt smaller, so everything sits where it did with the 38 pt row.
+        return VStack(spacing: 10 - Self.chipTapSlop) {
             if burst {
                 burstHint
             } else {
@@ -186,9 +205,19 @@ struct CameraScreen: View {
                 burstToggle
             }
         }
-        .padding(.bottom, 14)
+        .padding(.bottom, 14 - Self.chipTapSlop)
         .opacity(camera.state == .running ? 1 : 0)
     }
+
+    /// Drawing at 1× with no paper outline and nothing else to say (not dim, not burst): what a sheet too big to fit
+    /// looks like. Drives `wideLensHint`.
+    private var mayNotFitAtMain: Bool {
+        camera.state == .running && !camera.isInterrupted && camera.lens == .main && app.captureKind == .flat
+            && !camera.paperFound && !camera.suggestsTorch && !burst
+    }
+
+    /// 連拍 and 「.5｜1」 look 38 pt tall; this much more above and below takes taps (44 pt, the HIG minimum).
+    private static let chipTapSlop: CGFloat = 3
 
     private var burstHint: some View {
         let n = burstShots.count
@@ -232,7 +261,8 @@ struct CameraScreen: View {
             .frame(minHeight: 38)
             .background(Capsule().fill(burst ? Palette.yellow : Color.black.opacity(0.5)))
             .overlay(Capsule().strokeBorder(Color.white.opacity(burst ? 0 : 0.6), lineWidth: 1.5))
-            .contentShape(Capsule())
+            .padding(.vertical, Self.chipTapSlop)
+            .contentShape(Rectangle())
             .environment(\.colorScheme, .light)
         }
         .buttonStyle(.plain)
@@ -245,20 +275,25 @@ struct CameraScreen: View {
     /// 1.5: 0.5× / 1× beside 連拍, like the system Camera's lens buttons — only on phones with a dual-wide / triple
     /// camera that give depth at 1× (`camera.lens` non-nil). 1× is where the camera opens: its photos carry depth, which
     /// tells crafts from drawings; 0.5× fits a big sheet from closer up (no depth there). A tap while a photo is being
-    /// taken is ignored (CameraModel.setLens).
+    /// taken or a switch is being applied is ignored (CameraModel.setLens); the control doesn't dim for that, which would
+    /// flicker on every switch. Looks like 連拍: a 38 pt capsule, black 50 % with the white rim; the yellow dot sits on
+    /// the chosen end, 3 pt in, like a switch knob. Each half takes taps over 44 × 44 pt (`chipTapSlop` above and below).
     private var lensToggle: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             lensButton(.ultraWide)
             lensButton(.main)
         }
-        .padding(3)
-        .background(Capsule().fill(Color.black.opacity(0.5)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5))
+        .background(Capsule().fill(Color.black.opacity(0.5)).padding(.vertical, Self.chipTapSlop))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5).padding(.vertical, Self.chipTapSlop))
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("鏡頭"))
     }
 
+    /// The numbers use the bundled rounded font (Chiron GoRound TC Bold, like 連拍 and the burst count) in every
+    /// language: digits, "." and "×" are in the subset, and Japanese's Hiragino has a full-width "×" (「.5 ×」).
+    /// Fixed size like the system Camera's lens buttons (the dot can't grow); with larger accessibility text sizes a long
+    /// press shows the name big (Large Content Viewer).
     private func lensButton(_ lens: CameraLens) -> some View {
         let selected = camera.lens == lens
         let title: String
@@ -270,19 +305,21 @@ struct CameraScreen: View {
             withAnimation(.easeInOut(duration: 0.2)) { camera.setLens(lens) }
         } label: {
             Text(verbatim: title)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.custom("ChironGoRoundTC-Bold", fixedSize: 14))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(selected ? Palette.cardInk : Color.white)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(selected ? Palette.yellow : Color.clear))
-                .frame(width: 40, height: 32)
+                .padding(.horizontal, 3)
+                .frame(width: 44, height: 38 + 2 * Self.chipTapSlop, alignment: lens == .ultraWide ? .leading : .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(lens == .main ? Text("1 倍") : Text("0.5 倍廣角"))
         .accessibilityHint(lens == .main ? Text("平常用這個，比較能分辨畫作和勞作") : Text("大張的畫拍不進去時用"))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer()
     }
 
     @ViewBuilder
