@@ -243,6 +243,17 @@ struct KindSuggestionTests {
         #expect(ForegroundCues.measure(alpha: [UInt8](repeating: 0, count: W * H), width: W, height: H,
                                        instances: 0, quad: nil) == nil)
     }
+
+    /// 收進這次 / 存到手機 never count an automatic switch whose card hasn't been on screen yet (a tool panel hid it):
+    /// the tap only brings the card up. A question, or a switch already seen, doesn't hold them.
+    @Test func keepWaitsForAnUnseenSwitch() {
+        let toCraft = KindAdvice(mode: .switched, from: .flat, to: .craft)
+        #expect(KindAdvice.keepWaitsForCard(toCraft, seen: false))
+        #expect(!KindAdvice.keepWaitsForCard(toCraft, seen: true))
+        #expect(KindAdvice.keepWaitsForCard(KindAdvice(mode: .switched, from: .craft, to: .flat), seen: false))
+        #expect(!KindAdvice.keepWaitsForCard(KindAdvice(mode: .suggested, from: .flat, to: .craft), seen: false))
+        #expect(!KindAdvice.keepWaitsForCard(nil, seen: false))
+    }
 }
 
 struct TablePlaneTests {

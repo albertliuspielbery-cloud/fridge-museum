@@ -854,6 +854,19 @@ struct EditView: View {
     /// editor's model (a split second), nor during the moment after an automatic switch to 勞作 appears.
     private var keepBlocked: Bool { model.recipe.kind != kindSelection || kindAdviceHold }
 
+    /// 收進這次 / 存到手機 before an automatic switch's card has been on screen — a tool panel opened while the first
+    /// preview rendered hides it, and for one frame the buttons are enabled before the card's onAppear: close the
+    /// panels so the card shows (and its hold starts), and count nothing this time. Returns true when it did.
+    private func revealUnseenKindSwitch() -> Bool {
+        guard !artwork.isKept, !artwork.isSample, KindAdvice.keepWaitsForCard(kindAdvice, seen: kindAdviceSeen) else {
+            return false
+        }
+        tool = nil
+        compare = false
+        pickingParts = false
+        return true
+    }
+
     /// The card is on screen (the first time): VoiceOver hears it — queued, so the editor's own screen change doesn't
     /// cut it off — and after a switch to 勞作 in the free version, 收進這次 / 存到手機 wait a second.
     private func kindAdviceAppeared(_ advice: KindAdvice) {
@@ -1055,6 +1068,7 @@ struct EditView: View {
 
     private func keep() {
         guard !keepBlocked else { return }
+        if revealUnseenKindSwitch() { return }
         let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
         // Stepping through pending captures: the commit (and its render) happens when the editor closes, queued
         // behind the walk (onDisappear → AppModel.renderLater).
@@ -1070,6 +1084,7 @@ struct EditView: View {
 
     private func save() {
         guard !keepBlocked else { return }
+        if revealUnseenKindSwitch() { return }
         isSaving = true
         let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
         let wasPending = !artwork.isKept

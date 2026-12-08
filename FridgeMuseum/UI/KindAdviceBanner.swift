@@ -13,6 +13,13 @@ struct KindAdvice: Equatable {
     /// The kind before the switch (switched) / the current kind (suggested).
     var from: ArtworkKind
     var to: ArtworkKind
+
+    /// 收進這次 / 存到手機 count the kind on screen, so an automatic switch must have been seen first. Until its card has
+    /// appeared (a tool panel opened in the first moment hides it, or it is just about to appear), a tap on either
+    /// only brings the card up — which then starts its hold — instead of counting the switched kind unseen.
+    static func keepWaitsForCard(_ advice: KindAdvice?, seen: Bool) -> Bool {
+        advice?.mode == .switched && !seen
+    }
 }
 
 /// Takes the hint line's place under the stage (like 這張好像收過了) until the parent answers, switches the kind by
