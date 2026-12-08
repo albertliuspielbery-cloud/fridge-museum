@@ -164,7 +164,7 @@ enum DemoMode {
             path.wrappedValue.append(Route.museum)
         case "detail", "share-card":
             path.wrappedValue.append(Route.detail(seeded.featured))
-        case "settings":
+        case "settings", "school-calendar":
             showSettings.wrappedValue = true
         default:
             break

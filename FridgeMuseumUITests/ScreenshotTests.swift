@@ -6,6 +6,8 @@ import XCTest
 /// seeded from the two sample photos in this test bundle, and the requested screen opened directly.
 /// PNGs go to $SHOTS_DIR (CI: TEST_RUNNER_SHOTS_DIR) and are also attached to the result bundle.
 final class ScreenshotTests: XCTestCase {
+    /// The default set. More scenes are only taken when the workflow's `only` names them: pending, duplicates, trash,
+    /// and for the 1.5 UI review kind-switched, kind-ask (the editor's 畫作／勞作 card) and school-calendar (學期制度).
     static let allScenarios = [
         "home-empty", "home-full", "success", "edit-flat", "edit-craft", "crop-loupe", "adjust", "brush-craft",
         "label", "paywall", "museum", "museum-filter", "museum-small", "museum-large", "detail",
