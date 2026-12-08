@@ -405,6 +405,17 @@ struct DepthCapturePolicyTests {
         #expect(DepthCapturePolicy.mainLensZoom(switchOver: [], ranges: [2.0...2.0]) == nil)
     }
 
+    /// Turning the 1× test off puts the camera back on its own view (the device keeps its zoom between sessions).
+    @Test func zoomGoesBackAfterTheTest() {
+        #expect(DepthCapturePolicy.zoomToRestore(current: 2) == DepthCapturePolicy.defaultZoom)
+        #expect(DepthCapturePolicy.zoomToRestore(current: 1) == nil)
+        #expect(DepthCapturePolicy.zoomToRestore(current: 1.0004) == nil)
+        // back at the default, depth is decided as without the test (a triple camera's depth range is at 2×)
+        #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
+                                          zoomRanges: [2.0...2.0], zoom: DepthCapturePolicy.defaultZoom)
+                == .zoomOutsideDepthRange)
+    }
+
     @Test func statusLine() {
         var s = CameraDepthStatus()
         s.device = "AVCaptureDeviceTypeBuiltInTripleCamera"

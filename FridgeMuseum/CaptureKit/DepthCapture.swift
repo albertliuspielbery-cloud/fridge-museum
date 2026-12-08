@@ -35,6 +35,16 @@ enum DepthCapturePolicy {
         guard let main = switchOver.first, main > 1 else { return nil }
         return zoomAllowsDepth(main, ranges: ranges, isVirtual: true) ? main : nil
     }
+
+    /// The camera's own zoom factor, which the app otherwise never changes: on a multi-lens device 1.0 is the 0.5×
+    /// ultra-wide view.
+    static let defaultZoom = 1.0
+
+    /// Without the 1× test: the zoom to put back when an earlier test in this launch left the device elsewhere (the
+    /// shared AVCaptureDevice keeps its zoom from one camera session to the next); nil when it is already the default.
+    static func zoomToRestore(current: Double) -> Double? {
+        abs(current - defaultZoom) > 0.001 ? defaultZoom : nil
+    }
 }
 
 /// What the camera did about depth this session (for the diagnostics line in the camera).

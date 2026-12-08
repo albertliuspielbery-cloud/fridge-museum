@@ -211,7 +211,8 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// this device delivers depth — virtual multi-lens devices allow depth only at some zoom factors, and we never
     /// change the zoom for it (what the camera shows, and the automatic close-up lens switching, stay as before).
     /// Single-lens phones (SE, 16e) and devices that say no simply take photos without depth, exactly as before.
-    /// Diagnostics only: 「相機用 1 倍主鏡頭」 first moves a multi-lens device to its main lens, to test depth there.
+    /// Diagnostics only: 「相機用 1 倍主鏡頭」 first moves a multi-lens device to its main lens, to test depth there; with
+    /// the switch off, a zoom left over from such a test is put back to the default (1.0) first.
     private func configureDepthIfNeeded() {
         guard isConfigured, !depthConfigured, let device else { return }
         depthConfigured = true
@@ -230,6 +231,13 @@ final class CameraController: NSObject, @unchecked Sendable {
             device.videoZoomFactor = CGFloat(main)
             device.unlockForConfiguration()
             status.mainLensTest = true
+        } else if let restore = DepthCapturePolicy.zoomToRestore(current: Double(device.videoZoomFactor)),
+                  restore >= Double(device.minAvailableVideoZoomFactor), restore <= Double(device.maxAvailableVideoZoomFactor),
+                  (try? device.lockForConfiguration()) != nil {
+            // The test is off (again), but the shared device still has the zoom an earlier test in this launch gave it:
+            // back to the camera's own view before deciding depth, so turning the switch off really ends the test.
+            device.videoZoomFactor = CGFloat(restore)
+            device.unlockForConfiguration()
         }
         status.zoom = Double(device.videoZoomFactor)
         status.reason = DepthCapturePolicy.decide(outputSupported: status.outputSupported, hasDepthFormats: status.hasDepthFormats,
