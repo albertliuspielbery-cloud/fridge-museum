@@ -23,6 +23,9 @@ struct CameraScreen: View {
     @State private var burstShots: [BurstShot] = []
     /// Short pause after a burst shot so one tap can't take two photos.
     @State private var cooldown = false
+    /// 1.5 測試工具 (TestFlight / Debug only): a line saying whether photos carry depth, and why not.
+    @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
+    @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
 
     struct BurstShot: Identifiable {
         let id: UUID
@@ -97,6 +100,23 @@ struct CameraScreen: View {
     }
 
     private var topBar: some View {
+        VStack(spacing: 6) {
+            topButtons
+            if diagnosticsOn, showsKindScores, !DemoMode.isActive, let status = camera.depthStatus {
+                Text(verbatim: status.summary)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.6)))
+                    .padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var topButtons: some View {
         HStack {
             Button {
                 // Closed mid-burst: same as 完成 (the shots wait on the sticky note).

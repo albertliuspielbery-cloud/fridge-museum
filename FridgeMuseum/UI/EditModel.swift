@@ -91,6 +91,21 @@ final class EditModel {
         }
     }
 
+    // MARK: 1.5 自動判斷畫作／勞作
+
+    /// The check from depth alone (nil = the photo has no depth map). Quick: besides the depth map it only needs the
+    /// paper outline, which the flat preview finds anyway — so it runs before the first preview.
+    func depthKindSuggestion() async -> KindSuggestion? {
+        guard await processor.hasDepth(id: artworkID, originalData: originalData) else { return nil }
+        return await processor.suggestKind(id: artworkID, originalData: originalData, current: recipe.kind, imageCues: false)
+    }
+
+    /// The check including the photo's own cues (paper outline, Vision's foreground mask) when depth has no answer.
+    /// Slower; runs after the first preview. Without depth it is only ever a suggestion.
+    func fullKindSuggestion() async -> KindSuggestion {
+        await processor.suggestKind(id: artworkID, originalData: originalData, current: recipe.kind, imageCues: true)
+    }
+
     func setKind(_ kind: ArtworkKind) async {
         guard recipe.kind != kind else { return }
         recipe.kind = kind

@@ -169,9 +169,20 @@ final class AppModel {
         artwork.isSample = isSample
         context.insert(artwork)
         try? context.save()
+        if !isSample && !DemoMode.isActive { kindCheckOwed.insert(artwork.id) }
         if opensEditor { claimEditor(artwork.id, context: context) }
         startProcessing(artwork, context: context)
         return artwork
+    }
+
+    /// 1.5 自動判斷畫作／勞作: captures and imports of this launch that have not had their check yet. It runs once, when
+    /// the artwork first opens in the editor (where the kind it picks is on screen, with 改回, before anything is kept);
+    /// never for 全部收進 straight from the sticky note, so it can never spend a craft trial unseen.
+    @ObservationIgnored private var kindCheckOwed: Set<UUID> = []
+
+    /// The editor opened this artwork: true (once) when its automatic kind check is still owed.
+    func claimKindCheck(_ id: UUID) -> Bool {
+        kindCheckOwed.remove(id) != nil
     }
 
     private func startProcessing(_ artwork: Artwork, context: ModelContext) {
@@ -531,10 +542,13 @@ final class AppModel {
     // MARK: Keep (收進這次) — quota-gated at keep/save time, never mid-edit.
 
     /// Hangs the artwork on the fridge. Returns false when the paywall was shown instead.
+    /// `kind`: the kind on screen (the editor's switch, possibly set by the automatic check) when the editor has not
+    /// written it back yet — the free quota counts that one. nil = the stored kind.
     @discardableResult
-    func keep(_ artwork: Artwork, context: ModelContext) -> Bool {
-        guard admit(artwork, action: .keep) else { return false }
-        markKept(artwork, context: context)
+    func keep(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext) -> Bool {
+        let kind = kind ?? artwork.kind
+        guard admit(artwork, kind: kind, action: .keep) else { return false }
+        markKept(artwork, kind: kind, context: context)
         let count = sessionArtworkIDs.count
         let left = isWalkingPending ? pendingArtworks(context: context).count : 0
         let text = left > 0 ? String(localized: "還有 \(left) 張，接著看下一張。")
@@ -544,17 +558,20 @@ final class AppModel {
     }
 
     /// Quota check shared by keep + save. Already-kept artworks and samples pass freely (idempotent per artwork).
-    private func admit(_ artwork: Artwork, action: PaywallRequest.Action) -> Bool {
+    /// `kind`: the kind that counts (default: the stored one).
+    private func admit(_ artwork: Artwork, kind: ArtworkKind? = nil, action: PaywallRequest.Action) -> Bool {
         if artwork.isSample || artwork.isKept { return true }
-        if store.canKeep(kind: artwork.kind, artworkID: artwork.id, isSample: artwork.isSample) { return true }
-        paywall = PaywallRequest(kind: artwork.kind, artworkID: artwork.id, action: action)
+        let kind = kind ?? artwork.kind
+        if store.canKeep(kind: kind, artworkID: artwork.id, isSample: artwork.isSample) { return true }
+        paywall = PaywallRequest(kind: kind, artworkID: artwork.id, action: action)
         return false
     }
 
     /// `addToSession: false` — 全部存到照片 on old museum artworks doesn't put them on 這次收的作品.
-    private func markKept(_ artwork: Artwork, context: ModelContext, addToSession: Bool = true) {
+    /// `kind`: the kind the quota counts (default: the stored one).
+    private func markKept(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext, addToSession: Bool = true) {
         if !artwork.isKept, !artwork.isSample {
-            store.recordKeep(kind: artwork.kind, artworkID: artwork.id)
+            store.recordKeep(kind: kind ?? artwork.kind, artworkID: artwork.id)
         }
         if !artwork.isKept {
             artwork.isKept = true
@@ -863,6 +880,7 @@ final class AppModel {
 
     func deleteForever(_ artwork: Artwork, context: ModelContext, save: Bool = true) {
         let id = artwork.id
+        kindCheckOwed.remove(id)
         processTasks.removeValue(forKey: id)?.cancel()
         deferredIDs.remove(id)
         staleIDs.remove(id)

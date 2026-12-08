@@ -46,6 +46,8 @@ struct FridgeMuseumApp: App {
                 } else {
                     container = await appModel.sync.openStore(isFullVersion: appModel.store.isPurchased)
                 }
+                // 1.5 測試工具: an App Store install never keeps them (asks StoreKit only when they are on).
+                await Diagnostics.revokeIfNotAllowed()
             }
         }
     }

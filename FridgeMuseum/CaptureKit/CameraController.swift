@@ -40,9 +40,12 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var detectionEnabled = true
     /// The active format's maximum ISO, set when configured (0 = unknown). Guarded by `lock`.
     private var maxISO: Double = 0
+    /// 1.5: what was decided about depth with each photo. Guarded by `lock`.
+    private var depthStatusValue = CameraDepthStatus()
 
     // sessionQueue only
     private var isConfigured = false
+    private var depthConfigured = false
     // videoQueue only
     private var lastDetection: CFAbsoluteTime = 0
     private var smoothed: [CGPoint]?
@@ -71,11 +74,17 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// Whether this camera has a flashlight (after `start()`).
     var hasTorch: Bool { device?.hasTorch ?? false }
 
+    /// 1.5: depth with each photo — on, or why not (after `start()`; the diagnostics line shows it).
+    func depthStatus() -> CameraDepthStatus {
+        lock.withLock { depthStatusValue }
+    }
+
     func start() async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             sessionQueue.async {
                 do {
                     try self.configureIfNeeded()
+                    self.configureDepthIfNeeded()
                     if !self.session.isRunning { self.session.startRunning() }
                     cont.resume()
                 } catch {
@@ -144,6 +153,13 @@ final class CameraController: NSObject, @unchecked Sendable {
                     settings = AVCapturePhotoSettings()
                 }
                 settings.photoQualityPrioritization = .balanced
+                // 1.5: the depth map goes inside the photo file (HEIC auxiliary image), so the original we store carries
+                // it and the editor reads it back with ImageIO. Only when the output was configured for depth.
+                if self.photoOutput.isDepthDataDeliveryEnabled {
+                    settings.isDepthDataDeliveryEnabled = true
+                    settings.embedsDepthDataInPhoto = true
+                    settings.isDepthDataFiltered = true
+                }
                 if let connection = self.photoOutput.connection(with: .video),
                    connection.isVideoRotationAngleSupported(rotationAngle) {
                     connection.videoRotationAngle = rotationAngle
@@ -186,6 +202,46 @@ final class CameraController: NSObject, @unchecked Sendable {
         let iso = Double(device.activeFormat.maxISO)
         lock.withLock { maxISO = iso }
         isConfigured = true
+    }
+
+    /// 1.5: depth (disparity) with each photo, embedded in the file, so the editor can tell a craft from a drawing and
+    /// cut crafts out more completely. Its own configuration pass, after the preset has picked the active format and
+    /// before the session runs (turning it on later would glitch the preview). Only where it changes nothing else:
+    /// the photo output supports it, the active format has depth formats, and the CURRENT zoom factor is one at which
+    /// this device delivers depth — virtual multi-lens devices allow depth only at some zoom factors, and we never
+    /// change the zoom for it (what the camera shows, and the automatic close-up lens switching, stay as before).
+    /// Single-lens phones (SE, 16e) and devices that say no simply take photos without depth, exactly as before.
+    /// Diagnostics only: 「相機用 1 倍主鏡頭」 first moves a multi-lens device to its main lens, to test depth there.
+    private func configureDepthIfNeeded() {
+        guard isConfigured, !depthConfigured, let device else { return }
+        depthConfigured = true
+        var status = CameraDepthStatus()
+        status.device = device.deviceType.rawValue
+        status.outputSupported = photoOutput.isDepthDataDeliverySupported
+        let format = device.activeFormat
+        status.hasDepthFormats = !format.supportedDepthDataFormats.isEmpty
+        let ranges = format.supportedVideoZoomRangesForDepthDataDelivery.map { Double($0.lowerBound)...Double($0.upperBound) }
+        status.zoomRanges = ranges
+        if Diagnostics.cameraUsesMainLens, device.isVirtualDevice,
+           let main = DepthCapturePolicy.mainLensZoom(switchOver: device.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue),
+                                                      ranges: ranges),
+           main >= Double(device.minAvailableVideoZoomFactor), main <= Double(device.maxAvailableVideoZoomFactor),
+           (try? device.lockForConfiguration()) != nil {
+            device.videoZoomFactor = CGFloat(main)
+            device.unlockForConfiguration()
+            status.mainLensTest = true
+        }
+        status.zoom = Double(device.videoZoomFactor)
+        status.reason = DepthCapturePolicy.decide(outputSupported: status.outputSupported, hasDepthFormats: status.hasDepthFormats,
+                                                  isVirtual: device.isVirtualDevice, zoomRanges: ranges, zoom: status.zoom)
+        if status.reason == .enabled {
+            session.beginConfiguration()
+            photoOutput.isDepthDataDeliveryEnabled = true
+            session.commitConfiguration()
+            status.enabled = photoOutput.isDepthDataDeliveryEnabled
+        }
+        let decided = status
+        lock.withLock { depthStatusValue = decided }
     }
 }
 

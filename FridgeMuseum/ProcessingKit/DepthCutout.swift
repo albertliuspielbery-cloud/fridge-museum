@@ -1,0 +1,217 @@
+import Foundation
+
+/// Pixels clearly above the table plane in a depth map (1.5 craft cut-out help).
+struct RaisedRegion: Sendable, Equatable {
+    let width: Int
+    let height: Int
+    /// 1 = clearly above the table (opened, small holes filled, specks removed). Row 0 = top of the upright photo.
+    var mask: [UInt8]
+    var fit: PlaneFit
+    /// The height line used, as a fraction of the distance.
+    var threshold: Double
+}
+
+/// 1.5: depth helps the craft cut-out (recipes made by 1.5 or later, `ProcessingRecipe.usesDepthAssist`).
+/// Whatever stands clearly above the table belongs to the craft even when it is the table's own colour (a white craft
+/// on a white table), so raised regions that touch the Vision mask (or the colour method's) are added to it. Union
+/// only: depth never removes what the mask kept (the paper under clay, a flat part). Everything is deterministic, so
+/// re-rendering the same original gives the same mask.
+enum DepthCutout {
+    /// Long edge of the map the cut-out works on (the camera's map is ≈ 768 px).
+    static let mapEdge = 512
+    /// "Clearly above": max(2.5 %, 5 × table noise) of the distance (≈ 9 mm at 35 cm).
+    static let raisedFloor = 0.025
+    static let raisedNoiseFactor = 5.0
+    /// The table is fitted on this border band of the photo (a craft is usually in the middle).
+    static let border = 0.12
+    /// A raised region joins the mask when it comes this close to it (share of the long edge).
+    static let reach = 0.03
+    /// Never add more than this many times the mask's own area (a wrong table plane would add the table) …
+    static let maxGrowth = 3.0
+    /// … nor end up covering more of the photo than this.
+    static let maxCoverage = 0.7
+
+    /// The raised regions of a depth map, or nil when no trustworthy table plane was found.
+    static func raisedRegion(_ depth: DepthMap) -> RaisedRegion? {
+        let map = depth.downsampled(maxEdge: mapEdge)
+        let w = map.width, h = map.height, n = w * h
+        let mx = Int(Double(w) * border), my = Int(Double(h) * border)
+        var ring: [Int] = []
+        var ringValid = 0
+        for y in 0..<h {
+            for x in 0..<w where x < mx || x >= w - mx || y < my || y >= h - my {
+                let i = y * w + x
+                ring.append(i)
+                if DepthMap.isValid(map.disparity[i]) { ringValid += 1 }
+            }
+        }
+        let support = ringValid >= max(200, n / 12) ? ring : Array(0..<n)
+        guard let fit = TablePlane.fit(map, points: support), fit.inlierFraction >= 0.4, fit.noise <= 0.025 else { return nil }
+        let rel = TablePlane.relief(map, fit.plane)
+        let t = Float(max(raisedFloor, raisedNoiseFactor * fit.noise))
+        var m = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where rel[i].isFinite && rel[i] > t { m[i] = 1 }
+        m = ImageOps.morph(ImageOps.morph(m, w, h, 1, dilate: false), w, h, 1, dilate: true)
+        m = fillSmallHoles(m, w, h, maxArea: max(1, n / 100))
+        let cc = ImageOps.components(m, w, h)
+        let minArea = max(4, n * 15 / 10_000)    // 0.15 % of the photo
+        var any = false
+        for i in 0..<n where cc.labels[i] != 0 {
+            if cc.area[Int(cc.labels[i])] < minArea { m[i] = 0 } else { any = true }
+        }
+        guard any else { return nil }
+        return RaisedRegion(width: w, height: h, mask: m, fit: fit, threshold: Double(t))
+    }
+
+    /// `alpha` (0…255 at W × H, row 0 = top) with the raised regions that touch it — or come within `reach` of it —
+    /// added. `labels`: Vision's low-resolution instance labels (0 = none), grown into the added pixels so a completed
+    /// part stays one part (may be empty). nil = nothing to add, or adding would be implausible.
+    static func union(alpha: [UInt8], width W: Int, height H: Int, labels: [UInt8], labelWidth lw: Int, labelHeight lh: Int,
+                      region: RaisedRegion) -> (alpha: [UInt8], labels: [UInt8], addedFraction: Double)? {
+        guard W > 0, H > 0, alpha.count == W * H else { return nil }
+        let w = region.width, h = region.height, n = w * h
+        var fg = [UInt8](repeating: 0, count: n)
+        var fgCount = 0
+        for y in 0..<h {
+            let sy = min(H - 1, Int((Double(y) + 0.5) * Double(H) / Double(h)))
+            for x in 0..<w {
+                let sx = min(W - 1, Int((Double(x) + 0.5) * Double(W) / Double(w)))
+                if alpha[sy * W + sx] > 128 {
+                    fg[y * w + x] = 1
+                    fgCount += 1
+                }
+            }
+        }
+        guard fgCount > 0 else { return nil }
+        let r = max(1, Int((Double(max(w, h)) * reach).rounded()))
+        let near = ImageOps.morph(fg, w, h, r, dilate: true)
+        let cc = ImageOps.components(region.mask, w, h)
+        guard cc.count > 0 else { return nil }
+        var joins = [Bool](repeating: false, count: cc.count + 1)
+        for i in 0..<n where cc.labels[i] != 0 && near[i] != 0 { joins[Int(cc.labels[i])] = true }
+        var keep = [Float](repeating: 0, count: n)
+        var added = 0
+        for i in 0..<n where cc.labels[i] != 0 && joins[Int(cc.labels[i])] {
+            keep[i] = 1
+            if fg[i] == 0 { added += 1 }
+        }
+        guard added > 0 else { return nil }
+        guard Double(added) <= Double(fgCount) * maxGrowth, Double(fgCount + added) <= Double(n) * maxCoverage else { return nil }
+        let soft = ImageOps.boxBlur(keep, w, h, 1)
+        var out = alpha
+        paint(soft, w, h, into: &out, width: W, height: H)
+        var grown = labels
+        if lw > 0, lh > 0, labels.count == lw * lh {
+            grown = growLabels(labels, lw, lh) { x, y in
+                let fx = (Double(x) + 0.5) / Double(lw) * Double(w), fy = (Double(y) + 0.5) / Double(lh) * Double(h)
+                return soft[min(h - 1, Int(fy)) * w + min(w - 1, Int(fx))] > 0.5
+            }
+        }
+        return (out, grown, Double(added) / Double(n))
+    }
+
+    /// No usable mask from Vision or the colour method: the raised regions themselves (the largest, plus any at
+    /// least 15 % of its size), when they make a believable cut-out (`CraftMaskEstimator.check`).
+    static func reliefAlpha(region: RaisedRegion, width W: Int, height H: Int) -> (alpha: [UInt8], touchesEdge: Bool)? {
+        guard W > 0, H > 0 else { return nil }
+        let w = region.width, h = region.height, n = w * h
+        let cc = ImageOps.components(region.mask, w, h)
+        guard cc.count > 0 else { return nil }
+        var big = 0
+        for k in 1...cc.count { big = max(big, cc.area[k]) }
+        var keep = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where cc.labels[i] != 0 && cc.area[Int(cc.labels[i])] * 100 >= big * 15 { keep[i] = 1 }
+        let check = CraftMaskEstimator.check(keep, w, h)
+        guard !check.bad else { return nil }
+        let soft = ImageOps.boxBlur(keep.map { Float($0) }, w, h, 1)
+        var out = [UInt8](repeating: 0, count: W * H)
+        paint(soft, w, h, into: &out, width: W, height: H)
+        return (out, check.touchedSides > 0)
+    }
+
+    /// Bilinear upsampling of a soft 0…1 mask onto `out` (max), with a smoothstep edge. Only the mask's bounding box
+    /// is visited.
+    static func paint(_ soft: [Float], _ w: Int, _ h: Int, into out: inout [UInt8], width W: Int, height H: Int) {
+        var bx0 = w, by0 = h, bx1 = -1, by1 = -1
+        for y in 0..<h {
+            for x in 0..<w where soft[y * w + x] > 0 {
+                bx0 = min(bx0, x); bx1 = max(bx1, x); by0 = min(by0, y); by1 = max(by1, y)
+            }
+        }
+        guard bx1 >= bx0 else { return }
+        let kx = Double(w) / Double(W), ky = Double(h) / Double(H)
+        let X0 = max(0, Int(Double(bx0 - 1) / kx)), X1 = min(W - 1, Int((Double(bx1 + 2) / kx).rounded(.up)))
+        let Y0 = max(0, Int(Double(by0 - 1) / ky)), Y1 = min(H - 1, Int((Double(by1 + 2) / ky).rounded(.up)))
+        guard X1 >= X0, Y1 >= Y0 else { return }
+        var cx0 = [Int](repeating: 0, count: X1 - X0 + 1), cx1 = cx0
+        var cwx = [Float](repeating: 0, count: X1 - X0 + 1)
+        for X in X0...X1 {
+            let fx = ((Double(X) + 0.5) * kx - 0.5).clamped(0, Double(w - 1))
+            let x0 = Int(fx)
+            cx0[X - X0] = x0
+            cx1[X - X0] = min(x0 + 1, w - 1)
+            cwx[X - X0] = Float(fx - Double(x0))
+        }
+        soft.withUnsafeBufferPointer { S in
+            out.withUnsafeMutableBufferPointer { O in
+                for Y in Y0...Y1 {
+                    let fy = ((Double(Y) + 0.5) * ky - 0.5).clamped(0, Double(h - 1))
+                    let y0 = Int(fy), y1 = min(y0 + 1, h - 1)
+                    let wy = Float(fy - Double(y0))
+                    let r0 = y0 * w, r1 = y1 * w, o = Y * W
+                    for c in 0..<cx0.count {
+                        let a = S[r0 + cx0[c]], b = S[r0 + cx1[c]], d = S[r1 + cx0[c]], e = S[r1 + cx1[c]]
+                        if a == 0 && b == 0 && d == 0 && e == 0 { continue }
+                        let wx = cwx[c]
+                        let v = (a * (1 - wx) + b * wx) * (1 - wy) + (d * (1 - wx) + e * wx) * wy
+                        guard v > 0.3 else { continue }
+                        let value = UInt8((smoothStep(Float(0.3), Float(0.7), v) * 255).rounded().clamped(0, 255))
+                        let i = o + X0 + c
+                        if value > O[i] { O[i] = value }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fills enclosed holes no bigger than `maxArea` (the inside of a cup seen from above stays part of it; a big
+    /// gap between parts stays open).
+    static func fillSmallHoles(_ m: [UInt8], _ w: Int, _ h: Int, maxArea: Int) -> [UInt8] {
+        let filled = ImageOps.fillHoles(m, w, h)
+        var holes = [UInt8](repeating: 0, count: w * h)
+        for i in 0..<(w * h) where filled[i] != 0 && m[i] == 0 { holes[i] = 1 }
+        let cc = ImageOps.components(holes, w, h)
+        guard cc.count > 0 else { return m }
+        var out = m
+        for i in 0..<(w * h) where cc.labels[i] != 0 && cc.area[Int(cc.labels[i])] <= maxArea { out[i] = 1 }
+        return out
+    }
+
+    /// Breadth-first growth of instance labels into the added pixels (unlabelled ones that `isAdded`), so a part that
+    /// depth completed keeps its id. Deterministic (index order).
+    static func growLabels(_ labels: [UInt8], _ lw: Int, _ lh: Int, isAdded: (Int, Int) -> Bool) -> [UInt8] {
+        let n = lw * lh
+        var out = labels
+        var open = [Bool](repeating: false, count: n)
+        var queue: [Int] = []
+        for i in 0..<n {
+            if labels[i] != 0 {
+                queue.append(i)
+            } else if isAdded(i % lw, i / lw) {
+                open[i] = true
+            }
+        }
+        var head = 0
+        while head < queue.count {
+            let p = queue[head]
+            head += 1
+            let x = p % lw
+            for q in [x > 0 ? p - 1 : -1, x < lw - 1 ? p + 1 : -1, p - lw, p + lw] where q >= 0 && q < n && open[q] {
+                open[q] = false
+                out[q] = out[p]
+                queue.append(q)
+            }
+        }
+        return out
+    }
+}

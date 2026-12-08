@@ -122,6 +122,10 @@ actor ImageProcessor {
     /// Upright check per artwork + sheet: the intake queue and the editor may both ask; Vision runs once.
     private var orientationCache: [String: AutoOrientation] = [:]
     private var orientationTasks: [String: Task<AutoOrientation, Never>] = [:]
+    /// 1.5: the depth map inside each original (`.some(nil)` = checked, the file has none) and what it says.
+    private var depthCache: [String: DepthMap?] = [:]
+    private var raisedCache: [String: RaisedRegion?] = [:]
+    private var kindCache: [String: KindSuggestion] = [:]
 
     init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -235,6 +239,81 @@ actor ImageProcessor {
         smallCache = smallCache.filter { !$0.key.hasPrefix(prefix) }
         orientationCache = orientationCache.filter { !$0.key.hasPrefix(prefix) }
         focal = focal.filter { !$0.key.hasPrefix(prefix) }
+        depthCache = depthCache.filter { !$0.key.hasPrefix(prefix) }
+        raisedCache = raisedCache.filter { !$0.key.hasPrefix(prefix) }
+        kindCache = kindCache.filter { !$0.key.hasPrefix(prefix) }
+    }
+
+    // MARK: - 1.5 Depth: 自動判斷畫作／勞作, depth-assisted cut-out
+
+    /// The depth (disparity) map embedded in the original — by the camera, or a library Portrait photo's — upright,
+    /// ≤ `DepthReader.maxEdge`; nil when the file has none. Read once per artwork (a few milliseconds).
+    func depthMap(id: UUID, originalData: Data) -> DepthMap? {
+        let key = id.uuidString
+        if let cached = depthCache[key] { return cached }
+        let map = DepthReader.read(from: originalData)
+        // Maps are 1–2 MB; a burst can bring dozens. Keep a few.
+        if depthCache.count >= 6 { depthCache.removeAll() }
+        depthCache[key] = .some(map)
+        return map
+    }
+
+    func hasDepth(id: UUID, originalData: Data) -> Bool {
+        depthMap(id: id, originalData: originalData) != nil
+    }
+
+    /// The automatic flat-vs-craft check (`KindClassifier`). With depth: the table plane and what stands on it, inside
+    /// the paper outline when one was found (the same detection the flat render uses, cached). `imageCues`: when depth
+    /// has no opinion (or there is none), also look at the photo — paper outline and Vision's foreground mask —
+    /// which is slower and only ever yields a suggestion. Cached per artwork, current kind and `imageCues`.
+    func suggestKind(id: UUID, originalData: Data, current: ArtworkKind, imageCues: Bool) -> KindSuggestion {
+        let key = "\(id.uuidString)|kind|\(current.rawValue)|\(imageCues)"
+        if let cached = kindCache[key] { return cached }
+        let detection = detectPaperSync(id: id, data: originalData)
+        var result = KindSuggestion.unsure("noDepth", basis: .nothing, scores: KindScores())
+        if let depth = depthMap(id: id, originalData: originalData) {
+            result = KindClassifier.classify(depth: depth, paperQuad: detection.isGuess ? nil : detection.quad)
+        }
+        if imageCues, result.kind == nil || result.confidence < KindSuggestion.suggestConfidence {
+            let cues = foregroundCues(id: id, data: originalData, current: current, detection: detection)
+            let fallback = KindClassifier.imageCues(current: current, paper: detection, foreground: cues, scores: result.scores)
+            if fallback.kind != nil || result.kind == nil { result = fallback }
+        }
+        result.scores.paper = detection.isGuess ? "guess" : detection.method.rawValue
+        result.scores.paperArea = detection.isGuess ? 0 : detection.quad.area
+        if kindCache.count >= 24 { kindCache.removeAll() }
+        kindCache[key] = result
+        return result
+    }
+
+    /// Vision's foreground mask, measured (`ForegroundCues`) — only where it can change the answer: a flat capture
+    /// with no sheet found, or a craft capture with a sheet found. Reuses the craft render's mask when there is one,
+    /// else runs Vision on a 640 px copy.
+    private func foregroundCues(id: UUID, data: Data, current: ArtworkKind, detection: PaperDetection) -> ForegroundCues? {
+        let wanted = current == .flat ? detection.isGuess : !detection.isGuess
+        guard wanted else { return nil }
+        let quad: Quad? = detection.isGuess ? nil : detection.quad
+        let prefix = id.uuidString
+        if let key = maskCache.keys.filter({ $0.hasPrefix(prefix) }).sorted().first, let base = maskCache[key], base.fromVision {
+            let count = Set(base.labels.filter { $0 != 0 }).count
+            return ForegroundCues.measure(alpha: base.raw, width: base.width, height: base.height,
+                                          instances: max(1, count), quad: quad)
+        }
+        guard let src = try? source(id: id, data: data, maxEdge: 640),
+              let cg = context.createCGImage(src, from: src.extent) else { return nil }
+        let W = Int(src.extent.width), H = Int(src.extent.height)
+        guard let v = VisionPaths.foregroundInstances(cgImage: cg, width: W, height: H) else { return nil }
+        return ForegroundCues.measure(alpha: v.alpha, width: W, height: H, instances: v.instanceCount, quad: quad)
+    }
+
+    /// Raised regions for the depth-assisted cut-out, once per artwork.
+    private func raisedRegion(id: UUID, data: Data) -> RaisedRegion? {
+        let key = id.uuidString
+        if let cached = raisedCache[key] { return cached }
+        let region = depthMap(id: id, originalData: data).flatMap { DepthCutout.raisedRegion($0) }
+        if raisedCache.count >= 6 { raisedCache.removeAll() }
+        raisedCache[key] = .some(region)
+        return region
     }
 
     // MARK: - Paper detection
@@ -508,7 +587,10 @@ actor ImageProcessor {
     private func renderCraft(id: UUID, data: Data, recipe: ProcessingRecipe, maxEdge: Int, includeBefore: Bool) throws -> PreviewResult {
         let src = try source(id: id, data: data, maxEdge: min(max(Self.sourceMaxEdge, maxEdge), maxEdge))
         let W = Int(src.extent.width), H = Int(src.extent.height)
-        let base = craftBase(id: id, src: src, width: W, height: H, sensitivity: recipe.sensitivity, maxEdge: maxEdge)
+        // 1.5: recipes made by 1.5 or later let depth complete the mask; older ones render exactly as before.
+        let raised = recipe.usesDepthAssist ? raisedRegion(id: id, data: data) : nil
+        let key = raised == nil ? "\(id.uuidString)|\(maxEdge)" : "\(id.uuidString)|d|\(maxEdge)"
+        let base = craftBase(id: id, src: src, width: W, height: H, sensitivity: recipe.sensitivity, key: key, raised: raised)
         let strokes = recipe.activeStrokes
         if base.fallback && strokes.isEmpty {
             return try plainCraft(src: src, recipe: recipe, maxEdge: maxEdge, includeBefore: includeBefore)
@@ -520,7 +602,6 @@ actor ImageProcessor {
         var drops = Set<Int>()
         var autoApplied = false
         if !base.fallback {
-            let key = "\(id.uuidString)|\(maxEdge)"
             if let c = partsCache[key], c.sensitivity == recipe.sensitivity {
                 analysis = c.analysis
             } else {
@@ -704,8 +785,11 @@ actor ImageProcessor {
 
     /// Mask before part picking and brushes: Vision foreground instances, else the prototype's colour method
     /// (with its outline rescue); `fallback` when neither found anything believable.
-    private func craftBase(id: UUID, src: CIImage, width W: Int, height H: Int, sensitivity: Double, maxEdge: Int) -> CraftBase {
-        let key = "\(id.uuidString)|\(maxEdge)"
+    /// `raised` (1.5, depth-assisted recipes only): regions standing clearly above the table are added where they touch
+    /// the mask (same-colour-as-the-table parts), and stand in for the colour method when that found nothing.
+    /// `key`: "<id>|<maxEdge>", or "<id>|d|<maxEdge>" with depth (the last component stays the size).
+    private func craftBase(id: UUID, src: CIImage, width W: Int, height H: Int, sensitivity: Double, key: String,
+                           raised: RaisedRegion?) -> CraftBase {
         if let e = maskCache[key], e.fromVision || e.sensitivity == sensitivity { return e }
         var entry: CraftBase?
         if maskCache[key] == nil, let cg = context.createCGImage(src, from: src.extent),
@@ -713,16 +797,34 @@ actor ImageProcessor {
             var on = 0
             for a in v.alpha where a > 128 { on += 1 }
             if Double(on) > Double(W * H) * 0.003 {
-                entry = CraftBase(raw: v.alpha, width: W, height: H, fromVision: true, sensitivity: sensitivity,
-                                  labels: v.labels, labelWidth: v.labelWidth, labelHeight: v.labelHeight)
+                var alpha = v.alpha, labels = v.labels
+                if let raised, let u = DepthCutout.union(alpha: alpha, width: W, height: H, labels: labels,
+                                                         labelWidth: v.labelWidth, labelHeight: v.labelHeight, region: raised) {
+                    alpha = u.alpha
+                    labels = u.labels
+                }
+                entry = CraftBase(raw: alpha, width: W, height: H, fromVision: true, sensitivity: sensitivity,
+                                  labels: labels, labelWidth: v.labelWidth, labelHeight: v.labelHeight)
             }
         }
         if entry == nil {
             let small = renderRGBA8(scaleToFit(src, maxEdge: 256))
             let m = CraftMaskEstimator.estimate(small, sensitivity: sensitivity)
             let full = renderRGBA8(src, width: W, height: H)
-            entry = CraftBase(raw: CraftMaskEstimator.alpha(full: full, mask: m), width: W, height: H, fromVision: false,
-                              sensitivity: sensitivity, fallback: m.fallback, touchesEdge: m.touchesEdge)
+            var raw = CraftMaskEstimator.alpha(full: full, mask: m)
+            var fallback = m.fallback, touches = m.touchesEdge
+            if let raised {
+                if m.fallback, let r = DepthCutout.reliefAlpha(region: raised, width: W, height: H) {
+                    raw = r.alpha
+                    fallback = false
+                    touches = r.touchesEdge
+                } else if !m.fallback, let u = DepthCutout.union(alpha: raw, width: W, height: H, labels: [], labelWidth: 0,
+                                                                  labelHeight: 0, region: raised) {
+                    raw = u.alpha
+                }
+            }
+            entry = CraftBase(raw: raw, width: W, height: H, fromVision: false,
+                              sensitivity: sensitivity, fallback: fallback, touchesEdge: touches)
         }
         let e = entry ?? CraftBase(raw: [UInt8](repeating: 255, count: W * H), width: W, height: H, fromVision: false,
                                    sensitivity: sensitivity, fallback: true)

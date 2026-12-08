@@ -1316,6 +1316,40 @@
         }
       }
     },
+    "保持勞作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep as Craft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「工作」のまま"
+          }
+        }
+      }
+    },
+    "保持畫作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep as Drawing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「絵」のまま"
+          }
+        }
+      }
+    },
     "保護淡色" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2139,6 +2173,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This only deletes it from the app. Copies saved in Photos stay."
+          }
+        }
+      }
+    },
+    "只有測試版看得到。相機的設定要關掉相機再打開才會生效。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only test builds show these. Camera settings apply the next time the camera opens."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト版でのみ表示されます。カメラの設定は、カメラを開き直すと反映されます。"
           }
         }
       }
@@ -3393,6 +3444,23 @@
         }
       }
     },
+    "已開啟測試工具" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test tools are on"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テストツールをオンにしました"
+          }
+        }
+      }
+    },
     "已關閉" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3577,6 +3645,142 @@
         }
       }
     },
+    "改回勞作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Craft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「工作」に戻す"
+          }
+        }
+      }
+    },
+    "改回畫作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Drawing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「絵」に戻す"
+          }
+        }
+      }
+    },
+    "改成勞作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Craft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「工作」にする"
+          }
+        }
+      }
+    },
+    "改成畫作" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Drawing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「絵」にする"
+          }
+        }
+      }
+    },
+    "測試工具" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test Tools"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テストツール"
+          }
+        }
+      }
+    },
+    "相機改用 1 倍主鏡頭（測深度用）" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera Uses the 1× Main Lens (Depth Test)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを1倍のメインレンズにする（深度テスト用）"
+          }
+        }
+      }
+    },
+    "看起來是平面畫作，已切換成「畫作」" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like a flat drawing, so it’s switched to Drawing."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平面の絵のようなので、「絵」に切り替えました"
+          }
+        }
+      }
+    },
+    "看起來是立體勞作，已切換成「勞作」" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like a 3D craft, so it’s switched to Craft."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体の工作のようなので、「工作」に切り替えました"
+          }
+        }
+      }
+    },
     "薄荷綠" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3742,6 +3946,40 @@
         }
       }
     },
+    "這張像是平面畫作嗎？" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is this a flat drawing?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平面の絵ですか？"
+          }
+        }
+      }
+    },
+    "這張像是立體勞作嗎？" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is this a 3D craft?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体の工作ですか？"
+          }
+        }
+      }
+    },
     "還有 %lld 天" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3848,6 +4086,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deleted artworks stay here for 30 days, and you can restore them anytime."
+          }
+        }
+      }
+    },
+    "關閉測試工具" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off Test Tools"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テストツールをオフにする"
+          }
+        }
+      }
+    },
+    "顯示畫作／勞作判斷的分數" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Drawing/Craft Scores"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵／工作の判定スコアを表示"
           }
         }
       }
