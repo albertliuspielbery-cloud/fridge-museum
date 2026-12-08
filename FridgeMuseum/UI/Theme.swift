@@ -132,6 +132,9 @@ enum Palette {
     static let teal = Color(0x227F6E, 0x4FC3A8)
     static let tealInk = Color(0x1F6E60, 0x8FE3CF)
     static let tealSoft = Color(0xD5EFE7, 0x234A48)
+    /// Text on a `teal` pill: white by day; the night-kitchen navy on the brighter night teal, where white would be
+    /// 2.2 : 1 (navy 7 : 1) — the same idea as `primaryInk` and the magnet letters.
+    static let onTeal = Color(0xFFFFFF, 0x1E2340)
     static let switchOff = Color(0xE6D6BF, 0x444A7A)
     static let warn = Color(0xB8361F, 0xFFAB8A)
 

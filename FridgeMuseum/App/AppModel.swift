@@ -185,6 +185,12 @@ final class AppModel {
         kindCheckOwed.remove(id) != nil
     }
 
+    /// The editor closed before its automatic switch was ever on screen, and put the kind back: check again (and show
+    /// it) the next time this capture opens in the editor.
+    func rearmKindCheck(_ id: UUID) {
+        kindCheckOwed.insert(id)
+    }
+
     private func startProcessing(_ artwork: Artwork, context: ModelContext) {
         let id = artwork.id
         processTasks[id] = Task { [weak self] in

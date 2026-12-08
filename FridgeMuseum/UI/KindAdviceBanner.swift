@@ -19,7 +19,8 @@ struct KindAdvice: Equatable {
 /// hand, or leaves the editor. The kind switch at the top always shows the current kind as well.
 struct KindAdviceBanner: View {
     let advice: KindAdvice
-    /// 「勞作免費試用剩 N 次」 under a switch to 勞作 in the free version, so a trial is never spent unseen.
+    /// 「勞作免費試用剩 N 次」 when the card is about 勞作 in the free version (a switch to it, or the question), so a
+    /// trial is never spent unseen and the parent answers knowing what keeping it as 勞作 uses.
     var quotaNote: String?
     /// switched: back to `from`.
     let onUndo: () -> Void
@@ -45,17 +46,20 @@ struct KindAdviceBanner: View {
                     Text(verbatim: quotaNote)
                         .font(.fm(13.5))
                         .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                // Side by side when they fit; stacked on narrow phones / long English labels.
+                // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry their
+                // own 5 pt of tap area above and below, so no extra gap here.)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { buttons }
-                    VStack(alignment: .leading, spacing: 6) { buttons }
+                    VStack(alignment: .leading, spacing: 0) { buttons }
                 }
-                .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 5)   // + the pills' 5 pt tap margin = the 10 pt the card had
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Palette.surface)
@@ -88,11 +92,13 @@ struct KindAdviceBanner: View {
         Button(action: action) {
             label
                 .font(.fm(14.5, bold: true))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Palette.onTeal)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
                 .background(Capsule().fill(Palette.teal))
+                .hintCardTapArea()
         }
         .buttonStyle(.plain)
     }
@@ -103,12 +109,22 @@ struct KindAdviceBanner: View {
                 .font(.fm(14.5, bold: true))
                 .foregroundStyle(Palette.tealInk)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
                 .background(Capsule().fill(Palette.surface))
                 .overlay(Capsule().strokeBorder(Palette.teal, lineWidth: 2))
+                .hintCardTapArea()
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// The pills on the cards in the editor's hint-line slot (KindAdviceBanner, 這張好像收過了) look 34 pt tall but take
+    /// taps over 44 pt, the HIG minimum: 5 pt more above and below, part of the button.
+    func hintCardTapArea() -> some View {
+        self.padding(.vertical, 5).contentShape(Rectangle())
     }
 }
 
