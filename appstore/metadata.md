@@ -81,7 +81,7 @@ zh-Hant
 ・畫作自動拉正、紙底變白，淡淡的蠟筆和水彩也留得住
 ・勞作自動去背，換上乾淨背景和陰影
 ・每個孩子一間美術館，記下幾歲畫的、哪個學期、孩子怎麼介紹
-・照片只在手機上處理、不上傳，不用註冊帳號
+・照片在手機上處理，不會傳給開發者，不用註冊帳號
 ・完整版一次買斷、不是訂閱：iCloud 同步，還能開家庭美術館，邀另一半和爺爺奶奶一起看、一起收
 
 【拍照：一張，或一整疊】
@@ -125,7 +125,7 @@ zh-Hant
 ・按「存到手機」存進「照片」App，畫作最長邊可達 4096 像素，細節清楚
 ・允許完整照片權限時，每個孩子會有一本「冰箱美術館 – 名字」相簿；只允許「加入照片」也能存，會放在「最近項目」
 ・可以在圖片下方加上名字、年齡和日期，也能用 iPhone 的分享選單傳給家人
-・做成「分享卡片」：作品放在冰箱門上的相紙裡，有直式和方形，傳 LINE 剛剛好
+・做成「分享卡片」：作品放在冰箱門上的相紙裡，有直式和方形，傳給家人剛剛好
 ・沒開 iCloud 同步時，作品只存在這支手機裡。還沒存到照片的作品多了，會提醒你備份；設定裡看得到「已存到照片」幾件，也能一次全部存好
 
 【iCloud 同步與家庭美術館（完整版）】
@@ -162,7 +162,7 @@ My Fridge Museum: one photo, and your child's art is cleaned up and kept.
 • Drawings come out straight on clean white paper, with pale crayon and watercolor still bright
 • Crafts lift off the table onto a clean background with a soft shadow
 • A museum for each child: the date, their age, the school term, and their own words
-• Photos are processed on your device and never uploaded; no account needed
+• Photos are processed on your device and never sent to us; no account needed
 • Full Version is a one-time purchase, not a subscription: iCloud sync, plus a Family Museum where your partner and the grandparents can view and add art too
 
 ONE PHOTO, OR A WHOLE STACK
@@ -223,7 +223,7 @@ My Fridge Museum is an organizing tool for parents.
 
 Questions or ideas? Write to starlight.kids.app@gmail.com
 ```
-字元數：3942
+字元數：3944
 
 ja
 ```
@@ -483,7 +483,7 @@ Privacy: all image processing (including the Vision craft cutout and the depth-b
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：9593
+字元數：9553
 
 ## 12. 網址與版權
 
