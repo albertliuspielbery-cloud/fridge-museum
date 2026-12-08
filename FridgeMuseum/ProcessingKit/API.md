@@ -122,7 +122,9 @@ is the go signal. Text alone needs ≥ 2 lines or ≥ 6 characters behind it and
 never-rendered flat capture (`AppModel.owesOrientationCheck`): `AppModel.settleOrientation` runs it inside
 `rerender` and `finalJPEG` right before the recipe is read (so every stored render has it — bursts / imports pay it
 one artwork at a time in the drain), and the editor runs it after its first preview has arrived (`EditModel.autoOrient`,
-memoized; keep / save await it; re-renders only if it turned). `estimateOrientation` is cached per artwork + sheet
+memoized once it has run on a flat — while the kind is craft nothing runs or is remembered, and `setKind(.flat)` runs it
+after the flat preview, so a capture first shown as craft still matches what saving stores; keep / save await it;
+re-renders only if it turned). `estimateOrientation` is cached per artwork + sheet
 and runs the Vision passes in a detached task (only the small warp is on the actor), so Vision runs once and
 previews don't wait. Text line / character support is counted per pass (best pass), not summed. Stored in `recipe.autoTurns`. Capture angle (`CaptureKit/CaptureOrientation.swift`): gravity only
 when the phone is clearly tilted (≥ 0.5 g in-plane, ≈ 30° from flat; a switch must hold 0.3 s); when flatter, the angle

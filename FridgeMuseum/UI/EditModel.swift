@@ -115,16 +115,29 @@ final class EditModel {
         }
         output = nil
         before = nil
-        render()
+        // A capture first shown as 勞作 (e.g. the automatic check switched it before the first preview) still owes the
+        // one-time upright check, which only a 畫作 gets: run it once this flat preview is ready — like the editor's
+        // first one — so the editor shows the turn that saving would store (AppModel.settleOrientation).
+        guard kind == .flat, owesAutoOrient else {
+            render()
+            return
+        }
+        await renderAndWait()
+        if await autoOrient() { render() }
     }
+
+    /// The upright check may still run here: it hasn't yet (on a 畫作), and the capture qualifies.
+    private var owesAutoOrient: Bool { orientTask == nil && mayAutoOrient && recipe.autoTurns == nil }
 
     /// The one-time upright check for a capture opened in the editor. Runs once (later calls await the same run —
     /// keep / save wait for it so the stored recipe and the editor agree); returns true when it turned the artwork
     /// (then render again). ImageProcessor caches the estimate, so Vision runs once even if the intake asks too.
-    /// A manual turn made meanwhile wins.
+    /// A manual turn made meanwhile wins. Only a 畫作 is checked: while the kind is 勞作 nothing runs or is remembered,
+    /// so after switching to 畫作 the check still runs (setKind; keep / save call this too).
     @discardableResult
     func autoOrient() async -> Bool {
         if let orientTask { return await orientTask.value }
+        guard owesAutoOrient, recipe.kind == .flat else { return false }
         let task = Task { await self.runAutoOrient() }
         orientTask = task
         return await task.value

@@ -407,6 +407,24 @@ struct AutoOrientationTests {
         #expect(sampleModel.recipe.autoTurns == nil)
     }
 
+    /// 1.5: the automatic check switched the capture to 勞作 before the first preview, so the editor's first upright
+    /// check had nothing to do. It must not be remembered as done: after 改回畫作 the editor runs it on the flat
+    /// preview, as saving (settleOrientation) would — the editor and the stored picture agree.
+    @MainActor @Test func editorChecksAfterSwitchingBackToFlat() async throws {
+        let container = ArchiveStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let a = try flatArtwork(try render { _ in }, in: context)
+        let model = EditModel(artwork: a)
+        model.recipe.kind = .craft                      // what the switch does before the first preview
+        let whileCraft = await model.autoOrient()
+        #expect(!whileCraft && model.recipe.autoTurns == nil)
+        await model.setKind(.flat)                      // 改回畫作
+        #expect(model.recipe.kind == .flat && model.recipe.autoTurns == 0)   // checked (blank sheet: left as is)
+        #expect(model.output != nil)
+        let again = await model.autoOrient()            // and only once
+        #expect(!again && model.recipe.autoTurns == 0)
+    }
+
     // MARK: Recipe
 
     @Test func recipeAppliesTheTurnOnce() throws {
