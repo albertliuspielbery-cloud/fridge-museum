@@ -54,15 +54,15 @@ ja
 
 zh-Hant
 ```
-拍完會幫你看是平面畫作還是立體勞作，不確定就先問你。學期也能照不同地區的學制分：台灣、香港、日本、美國、英國、澳洲等都能選。這些新功能免費版也能用。
+冰箱貼滿、抽屜塞爆，孩子的作品卻一張都捨不得丟？拍一下，畫作自動拉正變白、勞作自動去背，收進每個孩子專屬的美術館。記下幾歲畫的、孩子怎麼說，爺爺奶奶也能一起看。照片只在手機上處理，完整版一次買斷，全家共享。
 ```
-字元數：74
+字元數：103
 
 en-US
 ```
-New: it checks whether each photo is a drawing or a craft, and asks when unsure. Pick your school calendar too: Taiwan, Hong Kong, Japan, US, UK, Australia, and more.
+Fridge full, drawers packed, and you can't toss a thing? Snap it: drawings come out straight and white, crafts lift off the table, all kept in each child's own museum.
 ```
-字元數：166
+字元數：167
 
 ja
 ```
@@ -76,7 +76,13 @@ ja
 
 zh-Hant
 ```
-冰箱上的畫越貼越多，抽屜裡的勞作越堆越高。冰箱美術館讓你用 iPhone 或 iPad 拍一張，就把孩子的作品整理好、收起來。原稿收不下也沒關係，作品會好好留在美術館裡。
+冰箱貼不下、抽屜關不上，孩子的畫和勞作卻一張都捨不得丟？
+冰箱美術館：拍一張，作品就幫你整理好、收起來。
+・畫作自動拉正、紙底變白，淡淡的蠟筆和水彩也留得住
+・勞作自動去背，換上乾淨背景和陰影
+・每個孩子一間美術館，記下幾歲畫的、哪個學期、孩子怎麼介紹
+・照片只在手機上處理、不上傳，不用註冊帳號
+・完整版一次買斷、不是訂閱：iCloud 同步，還能開家庭美術館，邀另一半和爺爺奶奶一起看、一起收
 
 【拍照：一張，或一整疊】
 ・先按「拍給」選好孩子，接下來拍的作品都會收進他的美術館
@@ -147,39 +153,43 @@ zh-Hant
 
 有問題或建議，歡迎來信：starlight.kids.app@gmail.com
 ```
-字元數：2019
+字元數：2132
 
 en-US
 ```
-The fridge is covered and the craft drawer won't close. With My Fridge Museum on iPhone or iPad, one photo is all it takes to tidy up and keep each piece.
+The fridge is full, the drawers won't close, and you can't bear to throw any of it away?
+My Fridge Museum: one photo, and your child's art is cleaned up and kept.
+• Drawings come out straight on clean white paper, with pale crayon and watercolor still bright
+• Crafts lift off the table onto a clean background with a soft shadow
+• A museum for each child: the date, their age, the school term, and their own words
+• Photos are processed on your device and never uploaded; no account needed
+• Full Version is a one-time purchase, not a subscription: iCloud sync, plus a Family Museum where your partner and the grandparents can view and add art too
 
 ONE PHOTO, OR A WHOLE STACK
 • Tap "Artist" to choose a child, and new photos go straight to their museum
 • Clearing out a drawer? Turn on Burst, snap one after another, then sort them later or tap "Hang Them All Up"
 • Or choose photos you've already taken
-• Photos are turned upright, paper edges are easier to find on dim or white tables, and there's a flashlight
-• It checks if each photo is a drawing or a craft and asks when unsure. For photos that carry depth (like Portrait mode), it can switch by itself when sure, always with one-tap undo
+• Photos are turned upright; a flashlight helps on dim tables
+• It tells drawings from crafts and asks when unsure. With depth (like Portrait mode photos) it can switch by itself when sure, with one-tap undo
 
 DRAWINGS: STRAIGHT AND WHITE
-• Finds the paper's corners and straightens a photo taken at an angle
-• Evens out the light, so yellowed or dim paper turns clean white
-• Keeps pale crayon, watercolor, and pencil from washing out
+• Finds the corners and straightens photos taken at an angle
+• Yellowed or dim paper turns clean white; pale crayon, watercolor, and pencil stay bright
 • Removes specks and edge shadows; colored paper keeps its color
-• Fine-tune the corners, rotate or straighten, and drag to compare before and after
+• Fine-tune corners, rotate, straighten, and compare before and after
 
 CRAFTS: LIFTED OFF THE TABLE
-• On-device AI lifts the craft onto a clean background, with an optional soft shadow
-• Photos that carry depth help the cutout keep parts the same color as the table
+• On-device AI lifts the craft onto a clean background, with an optional shadow; depth helps keep parts the same color as the table
 • Something else in the shot? Tap the parts to keep
 • Cut away by mistake? Paint it back with the Restore Artwork brush
 
 A MUSEUM FOR EACH CHILD
-• Add several children, each with a name, birthday, and an avatar from a photo or one of their artworks
-• See drawings and crafts separately, grouped by term, age, or year. Pick your school calendar in Settings (Taiwan, Japan, the US, the UK, Australia, and more); grades follow it
+• Add several children, each with a name, birthday, and avatar
+• Group drawings and crafts by term, age, or year, with the school calendar you pick in Settings
 • Every artwork gets a museum label: title, date, age, medium, tags, and a note
 • Record your child talking about their work, transcribed on the device (supported models)
-• Select several to set the artist, add tags, change the date, favorite, save, or delete them at once
-• Main colors are tagged automatically (like #Red) for filtering. Turn it off in Settings
+• Select several to tag, re-date, favorite, save, or delete at once
+• Main colors are tagged automatically (like #Red) for filtering
 • Find Duplicates shows look-alikes side by side so you can keep one
 • Deleted artworks wait in Recently Deleted for 30 days
 
@@ -187,11 +197,9 @@ IPAD
 • A big fridge door, French doors in landscape, and every screen laid out for the big display
 
 SAVE TO PHOTOS
-• Save at high resolution, up to 4096 pixels on the long side for drawings
-• With full Photos access, each child gets their own album
-• Add the name, age, and date below the image, or share it with family
-• Make a share card: the artwork on a photo print on the fridge door, in portrait or square
-• Without iCloud Sync, artworks live only on this device; a gentle reminder helps you back them up to Photos
+• Save up to 4096 pixels, with an album for each child (full Photos access)
+• Add the name, age, and date below the image, or make a share card for family
+• Without iCloud Sync, artworks live only on this device; a reminder helps you back them up
 
 ICLOUD SYNC AND FAMILY MUSEUM (FULL VERSION)
 • See your artworks on every iPhone and iPad signed in to the same Apple Account
@@ -203,7 +211,7 @@ HOME SCREEN WIDGET
 • Small, medium, or large, with a different artwork every few hours. Tap to open it
 
 PRIVACY
-• Everything is processed on your iPhone or iPad. Your photos are never sent to us; with iCloud Sync on, they're kept only in your own iCloud
+• Everything is processed on your device. Photos are never sent to us; with iCloud Sync, they stay in your own iCloud
 • No account, no ads, no tracking, and no data collected
 • No generative AI changes your child's work. The app tidies the paper and background; it never redraws or adds anything
 
@@ -215,7 +223,7 @@ My Fridge Museum is an organizing tool for parents.
 
 Questions or ideas? Write to starlight.kids.app@gmail.com
 ```
-字元數：3988
+字元數：3942
 
 ja
 ```
@@ -318,19 +326,18 @@ ja
 
 zh-Hant
 ```
-・日文介面：iPhone、iPad 的語言設成日文時，App 會顯示日文
-・學期制度：到「設定 › 學期制度」選台灣、香港／澳門、日本、美國／加拿大、英國或澳洲等，美術館會照這個學制分學期、顯示年級。已經有作品的美術館維持原本的分法（上學期 8–1 月、下學期 2–7 月），想換再到設定裡選
-・自動判斷畫作或勞作：拍完會看看是平面畫作還是立體勞作，不確定時先問你。遇到帶有深度資訊的照片（例如人像模式拍的），有把握時才會自動切換，畫面上一定看得到，按一下就能改回
-・以上新功能免費版也能用
+・聰明判斷畫作或勞作：拍完自動分辨是平面畫作還是立體勞作，不確定時先問你，用最適合的方式收好
+・依學制分學期：可以選台灣、日本、美國等學制，對照年齡和日期，孩子每個階段的作品一目了然
+・新增日文介面
+・這些新功能免費版都能用
 ```
 
 en-US
 ```
-• Japanese: the app appears in Japanese when your iPhone or iPad is set to Japanese
-• School calendars: in Settings › School Terms, pick Taiwan, Hong Kong & Macau, Japan, US & Canada, UK, or Australia and more. The museum groups art into that calendar's terms and shows grades. Museums with artworks keep their current terms until you pick one
-• Drawing or craft: after each photo, the app checks whether it's a flat drawing or a 3D craft and asks when unsure. For photos that carry depth information (for example, Portrait mode photos), it switches by itself only when confident, always shows you, and one tap undoes it
-• The museum now says "Term" instead of "Semester"
-• All of these are free
+• Drawing or craft? After each photo, the app tells a flat drawing from a 3D craft, and asks when it isn't sure
+• School terms your way: pick Taiwan, Japan, the US, the UK, Australia, and more, and see each stage of their art by term and age
+• Now in Japanese
+• All of this is included in the free version
 ```
 
 ja
@@ -468,7 +475,7 @@ Privacy: all image processing (including the Vision craft cutout and the depth-b
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：3965
+字元數：9593
 
 ## 12. 網址與版權
 
