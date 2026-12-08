@@ -8,8 +8,9 @@ import Testing
 /// were also run through a line-by-line port of the algorithms before writing these expectations.
 enum SyntheticDepth {
     /// A table at `table(x, y)` disparity (1/m) with things of `height(x, y)` metres on it; relative Gaussian noise on
-    /// the distance and random holes, both from a fixed seed.
-    static func map(width w: Int = 160, height h: Int = 120, noise: Double = 0.003, holes: Double = 0, seed: UInt64 = 7,
+    /// the distance and random holes, both from a fixed seed. (`columns` / `rows`: the map's size — not `height`, which is
+    /// the relief closure's label; a duplicate label would bind `height:` to the size.)
+    static func map(columns w: Int = 160, rows h: Int = 120, noise: Double = 0.003, holes: Double = 0, seed: UInt64 = 7,
                     table: (Double, Double) -> Double = { _, _ in 1 / 0.35 },
                     height: (Double, Double) -> Double = { _, _ in 0 }) -> DepthMap {
         var rng = DeterministicRandom(seed: seed)
