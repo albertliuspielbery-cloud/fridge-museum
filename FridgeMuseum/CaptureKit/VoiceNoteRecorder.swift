@@ -91,7 +91,9 @@ final class VoiceNoteRecorder {
 
 /// On-device only speech recognition (no audio leaves the phone). Returns nil if on-device recognition is unavailable.
 enum SpeechTranscriber {
-    static func transcribe(fileURL: URL, locale: Locale = Locale(identifier: AppLanguage.isChinese ? "zh-TW" : "en-US")) async -> String? {
+    static func transcribe(
+        fileURL: URL, locale: Locale = Locale(identifier: AppLanguage.pick(zh: "zh-TW", en: "en-US", ja: "ja-JP"))
+    ) async -> String? {
         let status = await withCheckedContinuation { (c: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
             SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
         }

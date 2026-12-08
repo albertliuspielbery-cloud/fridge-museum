@@ -56,12 +56,13 @@ targets:
     info:
       path: FridgeMuseum/Info.plist
       properties:
-        # Localized in FridgeMuseum/Resources/InfoPlist.xcstrings (zh-Hant 冰箱美術館 / en My Fridge Museum).
+        # Localized in FridgeMuseum/Resources/InfoPlist.xcstrings (zh-Hant 冰箱美術館 / en My Fridge Museum / ja 冷蔵庫美術館).
         CFBundleDisplayName: 冰箱美術館
         CFBundleDevelopmentRegion: zh-Hant
         CFBundleLocalizations:
           - zh-Hant
           - en
+          - ja
         UIAppFonts:
           - Huninn-Regular.ttf
           - ChironGoRoundTC-Regular.ttf
@@ -110,7 +111,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: YES
-        # String Catalogs: Localizable.xcstrings + InfoPlist.xcstrings (zh-Hant source, en).
+        # String Catalogs: Localizable.xcstrings + InfoPlist.xcstrings (zh-Hant source, en, ja).
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         # Core Image kernels written in Metal (ProcessingKit/Kernels.metal).
@@ -125,7 +126,7 @@ targets:
           PROVISIONING_PROFILE_SPECIFIER: $(FM_APP_PROFILE)
 
   # 主畫面小工具 (1.3.0): small / medium / large museum widget. Reads only the App Group files the app writes
-  # (App/WidgetSnapshot.swift); never opens the database. Own String Catalog (Localizable.xcstrings, zh-Hant + en)
+  # (App/WidgetSnapshot.swift); never opens the database. Own String Catalog (Localizable.xcstrings, zh-Hant + en + ja)
   # and asset catalog (copies of the app's 冰冰 / magnet art). System rounded fonts (keeps the extension small).
   FridgeMuseumWidget:
     type: app-extension
@@ -145,6 +146,7 @@ targets:
         CFBundleLocalizations:
           - zh-Hant
           - en
+          - ja
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSHumanReadableCopyright: $(APP_COPYRIGHT)
@@ -181,7 +183,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
 
   # Screenshot tests (scheme FridgeMuseumShots, workflow .github/workflows/ios-shots.yml): renders key screens in
-  # zh/en × light/dark and writes PNGs that CI pushes to the `ci-shots` branch.
+  # zh/en (ja on request) × light/dark and writes PNGs that CI pushes to the `ci-shots` branch.
   FridgeMuseumUITests:
     type: bundle.ui-testing
     platform: iOS

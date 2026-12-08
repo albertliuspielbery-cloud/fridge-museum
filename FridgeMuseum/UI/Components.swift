@@ -85,8 +85,8 @@ struct Fridge<Freezer: View, Main: View>: View {
     }
 }
 
-/// The home title: Bibi waving next to 冰箱美術館 spelled in fridge magnets (one per character in Chinese, one per word
-/// in English). Shrinks to fit the row; VoiceOver reads it as one header.
+/// The home title: Bibi waving next to 冰箱美術館 spelled in fridge magnets (one per character in Chinese and Japanese —
+/// the localized app name 冷蔵庫美術館 — one per word in English). Shrinks to fit the row; VoiceOver reads it as one header.
 struct MagnetWordmark: View {
     /// 1 on iPhone; bigger on the iPad home (1.4.0).
     var size: CGFloat = 1
@@ -105,11 +105,15 @@ struct MagnetWordmark: View {
 
     private var pieces: [Piece] {
         let angles: [Double] = [-6, 4, -3, 5, -4]
-        if AppLanguage.isChinese {
-            let colors = [Palette.red, Palette.blue, Palette.yellow, Palette.green, Palette.purple]
-            return "冰箱美術館".enumerated().map {
-                Piece(id: $0.offset, text: String($0.element), color: colors[$0.offset % 5],
-                      ink: $0.offset % 5 == 2 ? Self.darkInk : Self.lightInk, angle: angles[$0.offset % 5])
+        if AppLanguage.isCJK {
+            // zh 冰箱美術館 keeps its five colours; a sixth character (ja 冷蔵庫美術館) gets the orange magnet.
+            let colors = [Palette.red, Palette.blue, Palette.yellow, Palette.green, Palette.purple, Palette.orange]
+            let darkOn: Set<Int> = [2, 5]  // yellow, orange
+            let name: String = AppLanguage.isChinese ? "冰箱美術館" : String(localized: "冰箱美術館")
+            return name.enumerated().map {
+                Piece(id: $0.offset, text: String($0.element), color: colors[$0.offset % colors.count],
+                      ink: darkOn.contains($0.offset % colors.count) ? Self.darkInk : Self.lightInk,
+                      angle: angles[$0.offset % 5])
             }
         }
         let colors = [Palette.orange, Palette.green, Palette.blue]
@@ -132,7 +136,7 @@ struct MagnetWordmark: View {
     }
 
     private func row(scale: CGFloat) -> some View {
-        let zh = AppLanguage.isChinese
+        let zh = AppLanguage.isCJK
         let tile: CGFloat = 40 * scale
         return HStack(alignment: .center, spacing: 6 * scale) {
             Image("bibi-wave")  // the asset has its own dark appearance

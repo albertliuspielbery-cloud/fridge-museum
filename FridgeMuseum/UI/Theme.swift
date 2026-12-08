@@ -163,9 +163,13 @@ enum Palette {
 // MARK: Fonts — Huninn (display) + Chiron GoRound TC (body), both bundled under the OFL.
 
 enum FMFont {
-    static let display = "Huninn-Regular"
-    static let regular = "ChironGoRoundTC-Regular"
-    static let bold = "ChironGoRoundTC-Bold"
+    /// Japanese (1.5): the bundled fonts are Traditional Chinese subsets with no kana and Taiwan-style centred
+    /// punctuation, so a Japanese line would mix two families and show Chinese glyph forms. Japanese uses the system's
+    /// rounded Hiragino Maru Gothic (one weight, W4) and Hiragino Sans W6 for bold. A name the system doesn't have
+    /// falls back to the system font (SwiftUI `.custom`, and the `UIFont(name:) ?? …` call sites).
+    static var display: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "Huninn-Regular" }
+    static var regular: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "ChironGoRoundTC-Regular" }
+    static var bold: String { AppLanguage.isJapanese ? "HiraginoSans-W6" : "ChironGoRoundTC-Bold" }
 }
 
 extension Font {

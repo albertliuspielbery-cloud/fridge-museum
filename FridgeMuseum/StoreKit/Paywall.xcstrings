@@ -16,6 +16,12 @@
             "state" : "translated",
             "value" : "With the Full Version, a whole drawer of art can go up at once!"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版なら、引き出しいっぱいの絵も一度に飾れますよ〜"
+          }
         }
       }
     },
@@ -33,6 +39,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
           }
         }
       }
@@ -52,6 +64,12 @@
             "state" : "translated",
             "value" : "The purchase didn’t go through. Try again later."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入が完了しませんでした。しばらくしてからもう一度お試しください。"
+          }
         }
       }
     },
@@ -69,6 +87,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not Now"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
           }
         }
       }
@@ -88,6 +112,12 @@
             "state" : "translated",
             "value" : "Maybe Tomorrow"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明日にする"
+          }
         }
       }
     },
@@ -105,6 +135,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Full Version purchase found for this Apple Account."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このApple Accountにはフル版の購入履歴がありません。"
           }
         }
       }
@@ -124,6 +160,12 @@
             "state" : "translated",
             "value" : "One-time purchase — not a subscription. No recurring charges."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1回払いの買い切り。サブスクリプションではないので、毎月の請求はありません"
+          }
         }
       }
     },
@@ -141,6 +183,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for approval. It unlocks automatically once approved."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認を待っています（保護者の承認など）。承認されると自動でフル版になります。"
           }
         }
       }
@@ -172,6 +220,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体の工作は点数無制限（無料版は%lld点までお試し）"
+          }
         }
       }
     },
@@ -189,6 +243,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Family Sharing: one purchase covers the whole family"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファミリー共有：1回の購入で、家族のiPhoneやiPadでも使えます"
           }
         }
       }
@@ -220,6 +280,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平面の絵は枚数無制限（無料版は1日%lld枚）"
+          }
         }
       }
     },
@@ -231,6 +297,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Family Museum: collect together, and everyone in it gets the Full Version"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館：家族を招待していっしょに集められます。参加した家族もフル版で使えます"
           }
         },
         "zh-Hant" : {
@@ -256,6 +328,12 @@
             "state" : "translated",
             "value" : "iCloud sync: see them on a new iPhone or your iPad"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud同期：機種変更しても、iPadでも見られます"
+          }
         }
       }
     },
@@ -273,6 +351,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Future updates are free"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後のアップデートも無料"
           }
         }
       }
@@ -292,6 +376,12 @@
             "state" : "translated",
             "value" : "The Full Version includes"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版に含まれるもの"
+          }
         }
       }
     },
@@ -309,6 +399,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading price…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "価格を取得しています…"
           }
         }
       }
@@ -328,6 +424,12 @@
             "state" : "translated",
             "value" : "Can’t reach the App Store right now. Try again later."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeに接続できません。しばらくしてからもう一度お試しください。"
+          }
         }
       }
     },
@@ -346,6 +448,12 @@
             "state" : "translated",
             "value" : "Full Version"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版"
+          }
         }
       }
     },
@@ -356,6 +464,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Purchase Unavailable"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在購入できません"
           }
         },
         "zh-Hant" : {
@@ -381,6 +495,12 @@
             "state" : "translated",
             "value" : "Restore Purchases"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入を復元"
+          }
         }
       }
     },
@@ -399,6 +519,12 @@
             "state" : "translated",
             "value" : "Full Version restored"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版を復元しました"
+          }
         }
       }
     },
@@ -416,6 +542,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度試す"
           }
         }
       }
@@ -447,6 +579,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無料でお試しできる工作%lld点を使い切りました。フル版にすると工作を続けて飾れます。平面の絵は今後も毎日無料の枠があります。"
+          }
         }
       }
     },
@@ -477,6 +615,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品は消えていません。フル版にすると今すぐ保存したり飾ったりできます。明日また飾ることもできます（毎日%lld枚まで無料）。"
+          }
         }
       }
     },
@@ -495,6 +639,12 @@
             "state" : "translated",
             "value" : "ADMIT ONE"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入場券"
+          }
         }
       }
     },
@@ -512,6 +662,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’ve used your free craft trial"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作の無料お試しが終わりました"
           }
         }
       }
@@ -543,6 +699,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日の無料分%lld枚を使い切りました"
+          }
         }
       }
     },
@@ -560,6 +722,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unlock Full Version · %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版を購入 %@"
           }
         }
       }

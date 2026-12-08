@@ -606,8 +606,8 @@ struct MuseumView: View {
             let term = a.schoolTerm
             var subtitle: String?
             if let b = singleChild?.birthday, let g = term.localizedGrade(birthday: b) {
-                subtitle = AppLanguage.isChinese ? "\(singleChild?.displayName ?? "")・\(g)" : "\(singleChild?.displayName ?? "") · \(g)"
-            } else if AppLanguage.isChinese {
+                subtitle = AppLanguage.isCJK ? "\(singleChild?.displayName ?? "")・\(g)" : "\(singleChild?.displayName ?? "") · \(g)"
+            } else if AppLanguage.isCJK {
                 subtitle = term.half == .first ? String(localized: "8 月 – 1 月") : String(localized: "2 月 – 7 月")
             } else {
                 subtitle = term.localizedYear

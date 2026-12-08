@@ -30,9 +30,9 @@ struct AutoOrientation: Sendable, Hashable {
 /// Content-based upright check (prototype-free; Vision + a colour-layout prior for kids' drawings).
 ///
 /// Every score is computed per candidate turn t = 0...3 (t clockwise quarter turns would make it upright):
-/// - text: `VNRecognizeTextRequest` (zh-Hant/en when supported, no language correction); each line read votes by its
-///   own geometry (see `textScores`). Children often write their name or the date. Decisive when one turn clearly
-///   wins.
+/// - text: `VNRecognizeTextRequest` (zh-Hant/en, or ja/en when the app runs in Japanese; when supported; no language
+///   correction); each line read votes by its own geometry (see `textScores`). Children often write their name or the
+///   date. Decisive when one turn clearly wins.
 /// - faces: `VNDetectFaceRectanglesRequest`; drawn faces are sometimes found, upright (small roll) only. Weak.
 /// - layout: blue (sky) and yellow (sun) along the top, green (grass) along the bottom. Weak, three separate cues.
 /// Weak cues only turn the artwork when at least two agree with one of them not from the colour layout, or all
@@ -212,7 +212,9 @@ enum AutoOrienter {
         request.recognitionLevel = accurate ? .accurate : .fast
         request.usesLanguageCorrection = false
         if let supported = try? request.supportedRecognitionLanguages() {
-            let wanted = ["zh-Hant", "en-US"].filter { supported.contains($0) }
+            // Japanese UI: children write in kana, which the zh-Hant model doesn't read.
+            let languages = AppLanguage.isJapanese ? ["ja-JP", "en-US"] : ["zh-Hant", "en-US"]
+            let wanted = languages.filter { supported.contains($0) }
             if !wanted.isEmpty { request.recognitionLanguages = wanted }
         }
         let handler = VNImageRequestHandler(cgImage: image, orientation: orientations[turns], options: [:])

@@ -1,6 +1,7 @@
 import XCTest
 
-/// Renders the key screens in zh-Hant / en × light / dark for visual review without a Mac.
+/// Renders the key screens in zh-Hant / en (/ ja, 1.5: only when SHOTS_LANGS asks for it) × light / dark for visual
+/// review without a Mac.
 /// The app is launched with `-FMDemo <scenario>` (see FridgeMuseum/App/DemoMode.swift): in-memory store, demo museum
 /// seeded from the two sample photos in this test bundle, and the requested screen opened directly.
 /// PNGs go to $SHOTS_DIR (CI: TEST_RUNNER_SHOTS_DIR) and are also attached to the result bundle.
@@ -37,6 +38,8 @@ final class ScreenshotTests: XCTestCase {
     @MainActor func testZhDark() { run(lang: "zh", look: "dark") }
     @MainActor func testEnLight() { run(lang: "en", look: "light") }
     @MainActor func testEnDark() { run(lang: "en", look: "dark") }
+    @MainActor func testJaLight() { run(lang: "ja", look: "light") }
+    @MainActor func testJaDark() { run(lang: "ja", look: "dark") }
 
     @MainActor
     private func run(lang: String, look: String) {
@@ -51,13 +54,14 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func shoot(_ scenario: String, lang: String, look: String) {
         let app = XCUIApplication()
-        let zh = lang.hasPrefix("zh")
+        let (language, locale): (String, String) = lang.hasPrefix("zh") ? ("(zh-Hant)", "zh_TW")
+            : lang.hasPrefix("ja") ? ("(ja)", "ja_JP") : ("(en)", "en_US")
         let variant = Self.variants[scenario]
         app.launchArguments = [
             "-FMDemo", variant?.scenario ?? scenario,
             "-FMAppearance", look,
-            "-AppleLanguages", zh ? "(zh-Hant)" : "(en)",
-            "-AppleLocale", zh ? "zh_TW" : "en_US",
+            "-AppleLanguages", language,
+            "-AppleLocale", locale,
         ] + (variant?.arguments ?? [])
         // iPad landscape shots (1.4.0): SHOTS_ORIENTATION=landscape turns the simulator before launch.
         let landscape = ProcessInfo.processInfo.environment["SHOTS_ORIENTATION"] == "landscape"

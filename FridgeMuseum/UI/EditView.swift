@@ -795,7 +795,7 @@ struct EditView: View {
             else if brushMode == .restore { t = String(localized: "塗抹被誤刪的作品部分，把它補回來。") }
             else { t = String(localized: "塗抹要去掉的背景部分。") }
             if showsZoomHint {
-                if AppLanguage.isChinese {
+                if AppLanguage.isCJK {
                     if !t.hasSuffix("。") { t += " · " }
                 } else {
                     t += " "
@@ -817,7 +817,7 @@ struct EditView: View {
             else { t = String(localized: "看起來可以了，就存到手機或收進這次。") }
         }
         if flat, tool != .crop, !pickingParts, model.recipe.removeSpecks, model.specksRemoved > 0, model.output != nil {
-            if AppLanguage.isChinese {
+            if AppLanguage.isCJK {
                 if !t.hasSuffix("。") { t += " · " }
             } else {
                 t += " "

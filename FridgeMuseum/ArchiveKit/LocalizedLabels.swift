@@ -1,17 +1,26 @@
 import Foundation
 
-/// The UI language the app is actually running in (zh-Hant is the development language; en is the other one).
+/// The UI language the app is actually running in: zh-Hant (the development language), en, or ja (1.5).
 enum AppLanguage {
-    static var isChinese: Bool {
-        (Bundle.main.preferredLocalizations.first ?? "zh-Hant").hasPrefix("zh")
+    private static var code: String { Bundle.main.preferredLocalizations.first ?? "zh-Hant" }
+
+    static var isChinese: Bool { code.hasPrefix("zh") }
+    static var isJapanese: Bool { code.hasPrefix("ja") }
+    /// zh-Hant or ja: full-width punctuation, 「」 quotes, no spaces between words, ・ as a separator.
+    static var isCJK: Bool { isChinese || isJapanese }
+
+    /// Text that isn't in a String Catalog (sample data, names of languages) in the running UI language.
+    static func pick<T>(zh: T, en: T, ja: T) -> T {
+        if isChinese { return zh }
+        return isJapanese ? ja : en
     }
 
-    /// Short dates on placards: zh 2026/03/14, en Mar 14, 2026.
+    /// Short dates on placards: zh / ja 2026/03/14, en Mar 14, 2026.
     static func placardDate(_ date: Date) -> String {
-        if isChinese {
+        if isCJK {
             let f = DateFormatter()
             f.calendar = Calendar(identifier: .gregorian)
-            f.locale = Locale(identifier: "zh_Hant_TW")
+            f.locale = Locale(identifier: isJapanese ? "ja_JP" : "zh_Hant_TW")
             f.dateFormat = "yyyy/MM/dd"
             return f.string(from: date)
         }
@@ -37,27 +46,37 @@ extension ChildAge {
 }
 
 extension SchoolTerm {
-    /// zh 「114學年 上學期」; en “Fall 2025” / “Spring 2026” (US terms for the same Aug–Jan / Feb–Jul halves).
+    /// zh 「114學年 上學期」; en “Fall 2025” / “Spring 2026” (US terms for the same Aug–Jan / Feb–Jul halves);
+    /// ja 「2025年度 前期」/「2025年度 後期」 (a literal 上 / 下 for the same halves, shown with their months).
     var localizedLabel: String {
         if AppLanguage.isChinese { return label }
+        if AppLanguage.isJapanese { return "\(startYearAD)年度 \(localizedHalf)" }
         return half == .first ? "Fall \(startYearAD)" : "Spring \(startYearAD + 1)"
     }
 
-    /// zh 「上學期」; en “Fall”.
+    /// zh 「上學期」; en “Fall”; ja 「前期」.
     var localizedHalf: String {
         if AppLanguage.isChinese { return halfLabel }
+        if AppLanguage.isJapanese { return half == .first ? "前期" : "後期" }
         return half == .first ? "Fall" : "Spring"
     }
 
-    /// zh 「114學年」; en “2025–26 school year”.
+    /// zh 「114學年」; en “2025–26 school year”; ja 「2025年度」.
     var localizedYear: String {
         if AppLanguage.isChinese { return "\(academicYear)學年" }
+        if AppLanguage.isJapanese { return "\(startYearAD)年度" }
         return "\(startYearAD)–\(String(format: "%02d", (startYearAD + 1) % 100)) school year"
     }
 
     func localizedGrade(birthday: Date, calendar: Calendar = .current) -> String? {
         guard let zh = gradeLabel(birthday: birthday, calendar: calendar) else { return nil }
         if AppLanguage.isChinese { return zh }
+        if AppLanguage.isJapanese {
+            let ja = ["幼幼班": "2歳児クラス", "小班": "年少", "中班": "年中", "大班": "年長",
+                      "小一": "小1", "小二": "小2", "小三": "小3", "小四": "小4", "小五": "小5",
+                      "小六": "小6", "國一": "中1", "國二": "中2", "國三": "中3"]
+            return ja[zh] ?? zh
+        }
         let en = ["幼幼班": "Toddler Class", "小班": "Preschool (3s)", "中班": "Preschool (4s)", "大班": "Kindergarten",
                   "小一": "1st Grade", "小二": "2nd Grade", "小三": "3rd Grade", "小四": "4th Grade", "小五": "5th Grade",
                   "小六": "6th Grade", "國一": "7th Grade", "國二": "8th Grade", "國三": "9th Grade"]

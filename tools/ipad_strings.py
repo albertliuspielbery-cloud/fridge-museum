@@ -1,7 +1,8 @@
 """iPad wording (1.4.0): every string that says 手機 / phone gets a String Catalog "device" variation for iPad.
 
-On iPad, 「存到手機」 becomes 「存到照片」, 「這支手機」 becomes 「這台 iPad」, "this phone" becomes "this iPad", and so on.
-iPhone keeps the original text ("other"). Idempotent: strings that already vary by device are left alone.
+On iPad, 「存到手機」 becomes 「存到照片」, 「這支手機」 becomes 「這台 iPad」, "this phone" becomes "this iPad",
+ja 「このiPhone」 becomes 「このiPad」, and so on. iPhone keeps the original text ("other"). Idempotent: strings that
+already vary by device are left alone.
 
 Usage: python3 tools/ipad_strings.py FridgeMuseum/Resources/Localizable.xcstrings [more .xcstrings]
 """
@@ -31,6 +32,11 @@ EN = [
     (r"\bphone\b", "iPad"),
 ]
 
+JA = [
+    ("機種変更しても", "デバイスを買い替えても"),
+    ("機種変更", "デバイスの買い替え"),
+]
+
 
 def zh_ipad(text):
     for a, b in ZH:
@@ -45,6 +51,13 @@ def en_ipad(text):
     for a, b in EN:
         text = re.sub(a, b, text)
     return text
+
+
+def ja_ipad(text):
+    for a, b in JA:
+        text = text.replace(a, b)
+    # "iPhoneやiPad" / "iPhone、iPad" name both devices and stay as they are.
+    return re.sub(r"iPhone(?!(や|、|・)iPad)", "iPad", text)
 
 
 def mentions_phone(key, en_values):
@@ -110,6 +123,11 @@ def main(path):
             ipad = transform(en, en_ipad)
             if ipad != en:
                 locs["en"] = by_device(en, ipad)
+        ja = locs.get("ja")
+        if ja is not None:
+            ipad = transform(ja, ja_ipad)
+            if ipad != ja:
+                locs["ja"] = by_device(ja, ipad)
         changed += 1
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=2, separators=(",", " : "))

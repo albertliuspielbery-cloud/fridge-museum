@@ -10,6 +10,12 @@
             "value" : "%1$@ %2$@"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@%2$@"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25,6 +31,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@年"
           }
         }
       }
@@ -49,6 +61,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点"
+          }
         }
       }
     },
@@ -71,6 +89,12 @@
                 }
               }
             }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点"
           }
         }
       }
@@ -95,6 +119,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld歳"
+          }
         }
       }
     },
@@ -117,6 +147,12 @@
                 }
               }
             }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldか月"
           }
         }
       }
@@ -141,6 +177,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld歳"
+          }
         }
       }
     },
@@ -151,6 +193,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feb – Jul"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2月〜7月"
           }
         }
       }
@@ -163,6 +211,12 @@
             "state" : "translated",
             "value" : "Aug – Jan"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8月〜1月"
+          }
         }
       }
     },
@@ -173,6 +227,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AI swaps the table for a clean background"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AIが机を消して、きれいな背景と影に"
           }
         }
       }
@@ -185,6 +245,12 @@
             "state" : "translated",
             "value" : "Cutting out with AI…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AIで切り抜き中…"
+          }
         }
       }
     },
@@ -195,6 +261,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The app collects no personal data, and there’s no account to sign up for."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appは個人情報を一切収集しません。アカウント登録も不要です。"
           }
         }
       }
@@ -207,6 +279,12 @@
             "state" : "translated",
             "value" : "The app collects no personal data, and there’s no account to sign up for. With iCloud Sync on, artworks are kept only in your own iCloud."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appは個人情報を一切収集しません。アカウント登録も不要です。iCloud同期をオンにすると、作品はご自身のiCloudにだけ保存されます。"
+          }
         }
       }
     },
@@ -217,6 +295,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In-app purchase (StoreKit), camera, Photos, Vision, and speech recognition are Apple system frameworks. No third-party code libraries are used."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App内課金（StoreKit）、カメラ、写真、Vision、音声認識はすべてAppleのシステム機能です。他社製のライブラリは使用していません。"
           }
         }
       }
@@ -229,10 +313,16 @@
             "state" : "translated",
             "value" : "To keep the app small, the bundled fonts are subset to common characters, as the OFL permits."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appに同梱しているフォントは、ファイルを小さくするためによく使う文字だけを残しています（OFLライセンスに基づく改変・再配布）。"
+          }
         }
       }
     },
-    "App 支援繁體中文和英文，預設跟隨 iPhone 的語言。" : {
+    "App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -241,13 +331,31 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The app is in Traditional Chinese and English, and follows your iPad’s language by default."
+                  "value" : "The app is in Traditional Chinese, English, and Japanese, and follows your iPad’s language by default."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "The app is in Traditional Chinese and English, and follows your iPhone’s language by default."
+                  "value" : "The app is in Traditional Chinese, English, and Japanese, and follows your iPhone’s language by default."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appは繁体字中国語・英語・日本語に対応しています。最初はiPadの言語設定に合わせて表示されます。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appは繁体字中国語・英語・日本語に対応しています。最初はiPhoneの言語設定に合わせて表示されます。"
                 }
               }
             }
@@ -259,13 +367,13 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "App 支援繁體中文和英文，預設跟隨 iPad 的語言。"
+                  "value" : "App 支援繁體中文、英文和日文，預設跟隨 iPad 的語言。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "App 支援繁體中文和英文，預設跟隨 iPhone 的語言。"
+                  "value" : "App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。"
                 }
               }
             }
@@ -281,6 +389,12 @@
             "state" : "translated",
             "value" : "Chiron GoRound TC"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiron GoRound TC"
+          }
         }
       }
     },
@@ -288,6 +402,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Huninn"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Huninn"
@@ -302,6 +422,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In %@’s words"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のことば"
           }
         },
         "zh-Hant" : {
@@ -321,6 +447,12 @@
             "value" : "© Starlight Studio"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 星光工作室 Starlight Studio"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -337,6 +469,12 @@
             "state" : "translated",
             "value" : "iCloud Sync"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud同期"
+          }
         }
       }
     },
@@ -347,6 +485,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud Sync (Full Version)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud同期（フル版）"
           }
         }
       }
@@ -359,6 +503,12 @@
             "state" : "translated",
             "value" : "Different iCloud account, paused"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudアカウントが違うため一時停止中"
+          }
         }
       }
     },
@@ -369,6 +519,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your iCloud account changed, so the Family Museum is closed for now. Its artworks were copied to your museum — reopen the app to see them."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudアカウントが変わったため、家族の美術館をいったん閉じました。作品は自分の美術館にコピーしてあります。Appを開き直すと表示されます。"
           }
         }
       }
@@ -381,6 +537,12 @@
             "state" : "translated",
             "value" : "Your iCloud account changed. Reopen the app."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudアカウントが変わりました。Appを開き直してください"
+          }
         }
       }
     },
@@ -391,6 +553,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud isn’t available right now"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudを一時的に利用できません"
           }
         }
       }
@@ -403,6 +571,12 @@
             "state" : "translated",
             "value" : "iCloud isn’t available right now. Please try again later."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudを一時的に利用できません。しばらくしてからもう一度お試しください。"
+          }
         }
       }
     },
@@ -413,6 +587,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not signed in to iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudにサインインしていません"
           }
         }
       }
@@ -425,6 +605,12 @@
             "state" : "translated",
             "value" : "iCloud storage is full"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudストレージがいっぱいです"
+          }
         }
       }
     },
@@ -435,6 +621,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud storage is full. Free up some space and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudストレージがいっぱいです。空き容量を増やしてから、もう一度お試しください。"
           }
         }
       }
@@ -455,6 +647,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Your iCloud storage is full, so new artworks stay on this phone for now. Free up space in Settings › Apple Account › iCloud and syncing picks up again."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloudストレージがいっぱいのため、新しい作品はいったんこのiPadに保存されます。「設定 › Apple Account › iCloud」で空き容量を増やすと、自動で同期が再開します。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloudストレージがいっぱいのため、新しい作品はいったんこのiPhoneに保存されます。「設定 › Apple Account › iCloud」で空き容量を増やすと、自動で同期が再開します。"
                 }
               }
             }
@@ -489,6 +699,12 @@
             "value" : "Mixed media"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体作品"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -504,6 +720,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Other things at the edge were removed. Use “Tap What to Keep” to bring them back."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端に写っていたほかの物を自動で消しました。「残す部分をタップ」で戻せます"
           }
         },
         "zh-Hant" : {
@@ -523,6 +745,12 @@
             "value" : "Couldn’t separate the craft from the table, so the original photo is kept."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品と机をうまく分けられなかったため、元の写真のままにしています"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -538,6 +766,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lots of little dots look like part of the design, so they were left alone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小さな点が多く模様のようなので、消していません"
           }
         },
         "zh-Hant" : {
@@ -557,6 +791,12 @@
             "value" : "This isn’t white paper, so its original color is kept."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白い紙ではないので、紙の色をそのまま残しています"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -572,6 +812,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t find the paper’s edges. Drag the four corners, or put a dark sheet under the paper on a white table."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙の端が見つかりません。四隅をドラッグするか、白い机なら濃い色の紙を下に敷いてください"
           }
         },
         "zh-Hant" : {
@@ -591,6 +837,12 @@
             "value" : "The craft touches the edge of the photo and may be cut off."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品が写真の端にかかっていて、切れているかもしれません"
+          }
+        },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
@@ -607,6 +859,12 @@
             "state" : "translated",
             "value" : "One-time purchase — not a subscription. Works with Family Sharing."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "買い切りで、サブスクリプションではありません。「ファミリー共有」に対応しています。"
+          }
         }
       }
     },
@@ -617,6 +875,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your last artwork isn’t hung up yet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の作品をまだ飾っていません"
           }
         }
       }
@@ -629,6 +893,12 @@
             "state" : "translated",
             "value" : "Last Synced"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の同期"
+          }
         }
       }
     },
@@ -639,6 +909,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次へ"
           }
         }
       }
@@ -651,6 +927,12 @@
             "state" : "translated",
             "value" : "Stops the next time you open the app"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次にAppを開いたときに同期を停止します"
+          }
         }
       }
     },
@@ -661,6 +943,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Starts the next time you open the app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次にAppを開いたときに同期を開始します"
           }
         }
       }
@@ -673,6 +961,12 @@
             "state" : "translated",
             "value" : "No Grouping"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループなし"
+          }
         }
       }
     },
@@ -683,6 +977,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄"
           }
         }
       }
@@ -707,6 +1007,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この%lld点の作品を破棄しますか？"
+          }
         }
       }
     },
@@ -717,6 +1023,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "破棄"
           }
         }
       }
@@ -729,6 +1041,12 @@
             "state" : "translated",
             "value" : "Discard this artwork?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品を破棄しますか？"
+          }
         }
       }
     },
@@ -740,6 +1058,12 @@
             "state" : "translated",
             "value" : "Not Now"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あとで"
+          }
         }
       }
     },
@@ -750,6 +1074,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Or go back and tap “Photos” to pick from your library"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キッチンに戻って「アルバム」から選ぶこともできます"
           }
         }
       }
@@ -770,6 +1100,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Also put my %lld artworks into the Family Museum"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPadにある%lld点の作品も家族の美術館に入れる"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPhoneにある%lld点の作品も家族の美術館に入れる"
                 }
               }
             }
@@ -803,6 +1151,12 @@
             "state" : "translated",
             "value" : "No free drawings left today"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日の無料分の絵はおしまいです。また明日どうぞ"
+          }
         }
       }
     },
@@ -813,6 +1167,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drawings left today: %1$lld · Trial crafts left: %2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日の絵：あと%1$lld枚 · 工作のお試し：あと%2$lld点"
           }
         }
       }
@@ -837,6 +1197,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日はあと%lld枚、絵を飾れますよ！"
+          }
         }
       }
     },
@@ -847,6 +1213,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Color"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カラー"
           }
         }
       }
@@ -859,6 +1231,12 @@
             "state" : "translated",
             "value" : "Artwork"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品"
+          }
         }
       }
     },
@@ -870,6 +1248,12 @@
             "state" : "translated",
             "value" : "Their artworks stay in the museum under “Unsorted.”"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品は削除されず、「未分類」に移ります。"
+          }
         }
       }
     },
@@ -880,6 +1264,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artworks are also in your own iCloud. Save a copy to Photos for extra peace of mind."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品はご自身のiCloudにも同期されています。「写真」にも保存しておくと、さらに安心です。"
           }
         }
       }
@@ -900,6 +1290,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Artworks live only on this phone. Save them to Photos so they’re safe, even on a new phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "作品はこのiPadの中にだけあります。「写真」に保存しておけば、デバイスを買い替えても安心です。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "作品はこのiPhoneの中にだけあります。「写真」に保存しておけば、機種変更しても安心です。"
                 }
               }
             }
@@ -933,6 +1341,12 @@
             "state" : "translated",
             "value" : "Title"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイトル"
+          }
         }
       }
     },
@@ -944,6 +1358,12 @@
             "state" : "translated",
             "value" : "Date Made"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "制作日"
+          }
         }
       }
     },
@@ -954,6 +1374,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artworks go into the museum by child, semester, and age. When you save to Photos, each child can have their own album."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品は子ども・学期・年齢ごとに美術館に飾られます。「写真」に保存するときは、子どもごとにアルバムを分けられます。"
           }
         },
         "zh-Hant" : {
@@ -997,6 +1423,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "作品はご自身のiCloudに同期され、同じApple AccountのiPhoneやiPadで見られます。デバイスを買い替えても安心です。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "作品はご自身のiCloudに同期され、同じApple AccountのiPhoneやiPadで見られます。機種変更しても安心です。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -1025,6 +1469,12 @@
             "state" : "translated",
             "value" : "Couldn’t copy the artworks to your museum, so sharing hasn’t stopped. Reopen the app and try again."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を自分の美術館にコピーできなかったため、共有はまだ停止していません。Appを開き直して、もう一度お試しください。"
+          }
         }
       }
     },
@@ -1035,6 +1485,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t copy the artworks to your museum, so you haven’t left yet. Reopen the app and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を自分の美術館にコピーできなかったため、まだ退出していません。Appを開き直して、もう一度お試しください。"
           }
         }
       }
@@ -1047,6 +1503,12 @@
             "state" : "translated",
             "value" : "Couldn’t copy the artworks to the Family Museum. Please try again — nothing in your museum changed."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を家族の美術館にコピーできませんでした。もう一度お試しください。自分の美術館は何も変わっていません。"
+          }
         }
       }
     },
@@ -1057,6 +1519,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artwork Details"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品の説明"
           }
         }
       }
@@ -1069,6 +1537,12 @@
             "state" : "translated",
             "value" : "Museum Label"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品キャプション"
+          }
         }
       }
     },
@@ -1079,6 +1553,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t open the artwork library, so nothing you hang up this time will be kept. Save to Photos first, then reopen the app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品のデータベースを開けませんでした。今回飾る作品は保存されません。先に「写真」に保存してから、Appを開き直してください。"
           }
         }
       }
@@ -1091,6 +1571,12 @@
             "state" : "translated",
             "value" : "Your artwork is still in the app. In Settings › My Fridge Museum › Photos, choose Add Photos Only or Full Access to save it."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品はAppの中に残っています。「設定 › 冷蔵庫美術館 › 写真」で「追加のみ」または「フルアクセス」を選ぶと、「写真」に保存できます。"
+          }
         }
       }
     },
@@ -1101,6 +1587,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your artworks are still in iCloud. The app checks again when you reopen it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品はすべてiCloudに残っています。Appを開き直すと、もう一度確認します。"
           }
         }
       }
@@ -1113,6 +1605,12 @@
             "state" : "translated",
             "value" : "Artwork type"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品の種類"
+          }
         }
       }
     },
@@ -1123,6 +1621,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’re already in a Family Museum. To join a different one, leave it first in Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに家族の美術館に参加しています。別の家族の美術館に参加するには、先に「設定」から退出してください。"
           }
         }
       }
@@ -1178,6 +1682,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPadにある%lld点の作品を家族の美術館にコピーします。元の美術館はこのiPadにそのまま残ります。作成後すぐに家族を招待できます。Appを開き直すと家族の美術館に切り替わります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPhoneにある%lld点の作品を家族の美術館にコピーします。元の美術館はこのiPhoneにそのまま残ります。作成後すぐに家族を招待できます。Appを開き直すと家族の美術館に切り替わります。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -1219,6 +1741,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "自分の美術館はこのiPadに残り、削除されません。家族の美術館から退出すると元に戻ります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "自分の美術館はこのiPhoneに残り、削除されません。家族の美術館から退出すると元に戻ります。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -1247,6 +1787,12 @@
             "state" : "translated",
             "value" : "Use"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "決定"
+          }
         }
       }
     },
@@ -1257,6 +1803,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "How It Works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使い方"
           }
         }
       }
@@ -1269,6 +1821,12 @@
             "state" : "translated",
             "value" : "e.g., My House"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例：わたしのおうち"
+          }
         }
       }
     },
@@ -1279,6 +1837,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "e.g., Crayons"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例：クレヨン、画用紙"
           }
         }
       }
@@ -1291,6 +1855,12 @@
             "state" : "translated",
             "value" : "By Semester"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学期ごと"
+          }
         }
       }
     },
@@ -1301,6 +1871,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "By Year"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年ごと"
           }
         }
       }
@@ -1313,6 +1889,12 @@
             "state" : "translated",
             "value" : "By Age"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年齢ごと"
+          }
         }
       }
     },
@@ -1323,6 +1905,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protect Pale Colors"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "淡い色を守る"
           }
         }
       }
@@ -1335,6 +1923,12 @@
             "state" : "translated",
             "value" : "Stop Sharing"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有を停止"
+          }
         }
       }
     },
@@ -1345,6 +1939,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop Sharing?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有を停止しますか？"
           }
         }
       }
@@ -1357,6 +1957,12 @@
             "state" : "translated",
             "value" : "Stop Recording"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音を停止"
+          }
         }
       }
     },
@@ -1367,6 +1973,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back Up to Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真にバックアップ"
           }
         }
       }
@@ -1379,6 +1991,12 @@
             "state" : "translated",
             "value" : "Backup reminder"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックアップのお知らせ"
+          }
         }
       }
     },
@@ -1389,6 +2007,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Note"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモ"
           }
         }
       }
@@ -1401,6 +2025,12 @@
             "state" : "translated",
             "value" : "Save"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
         }
       }
     },
@@ -1411,6 +2041,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t save."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できませんでした"
           }
         }
       }
@@ -1423,6 +2059,12 @@
             "state" : "translated",
             "value" : "Not Now"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
+          }
         }
       }
     },
@@ -1433,6 +2075,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add a Child"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもを追加"
           }
         }
       }
@@ -1445,6 +2093,12 @@
             "state" : "translated",
             "value" : "Let’s add your little artist"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まずは子どもを登録しましょう"
+          }
         }
       }
     },
@@ -1455,6 +2109,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "See a Sample"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプルを見る"
           }
         }
       }
@@ -1467,6 +2127,12 @@
             "state" : "translated",
             "value" : "Choose an artist first"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に子どもを選んでください"
+          }
         }
       }
     },
@@ -1477,6 +2143,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn it on when it’s dim for a clearer photo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暗いときにオンにすると、きれいに撮れます"
           }
         }
       }
@@ -1489,6 +2161,12 @@
             "state" : "translated",
             "value" : "Even light works best. Skip the flash — the app evens out the light for you."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明るさが均一だとベストです。フラッシュは不要です。Appが光のムラを整えます。"
+          }
         }
       }
     },
@@ -1499,6 +2177,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Free Version"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無料版"
           }
         }
       }
@@ -1511,6 +2195,12 @@
             "state" : "translated",
             "value" : "Deselect All"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択を解除"
+          }
         }
       }
     },
@@ -1521,6 +2211,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "View Full Screen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全画面で見る"
           }
         }
       }
@@ -1533,6 +2229,12 @@
             "state" : "translated",
             "value" : "Select All"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて選択"
+          }
         }
       }
     },
@@ -1543,6 +2245,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
           }
         }
       }
@@ -1555,6 +2263,12 @@
             "state" : "translated",
             "value" : "Discard All"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて破棄"
+          }
         }
       }
     },
@@ -1565,6 +2279,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All Artworks"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての作品"
           }
         }
       }
@@ -1577,6 +2297,12 @@
             "state" : "translated",
             "value" : "Keep All"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて残す"
+          }
         }
       }
     },
@@ -1587,6 +2313,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save All to Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて写真に保存"
           }
         }
       }
@@ -1599,6 +2331,12 @@
             "state" : "translated",
             "value" : "All Semesters"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての学期"
+          }
         }
       }
     },
@@ -1609,6 +2347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All Ages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての年齢"
           }
         }
       }
@@ -1621,6 +2365,12 @@
             "state" : "translated",
             "value" : "Hang Them All Up"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて飾る"
+          }
         }
       }
     },
@@ -1631,6 +2381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All Tags"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのタグ"
           }
         }
       }
@@ -1643,6 +2399,12 @@
             "state" : "translated",
             "value" : "Everything is saved to Photos"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて「写真」に保存済みです"
+          }
         }
       }
     },
@@ -1653,6 +2415,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinch to zoom; drag with two fingers to move."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2本指で拡大・移動できます"
           }
         }
       }
@@ -1677,6 +2445,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全%lld点"
+          }
         }
       }
     },
@@ -1687,6 +2461,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Other"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他"
           }
         }
       }
@@ -1699,6 +2479,12 @@
             "state" : "translated",
             "value" : "Try Again"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度試す"
+          }
         }
       }
     },
@@ -1709,6 +2495,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bibi is tidying up this artwork. Just a moment."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビビがこの作品を整えています。少しお待ちください。"
           }
         }
       }
@@ -1721,6 +2513,12 @@
             "state" : "translated",
             "value" : "My Fridge Museum"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫美術館"
+          }
         }
       }
     },
@@ -1731,6 +2529,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "My Fridge Museum – %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫美術館 – %@"
           }
         }
       }
@@ -1743,6 +2547,12 @@
             "state" : "translated",
             "value" : "The fridge is empty. Snap your first artwork and hang it up!"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫はまだ空っぽです。最初の作品を撮って飾りましょう"
+          }
         }
       }
     },
@@ -1753,6 +2563,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有"
           }
         }
       }
@@ -1765,6 +2581,12 @@
             "state" : "translated",
             "value" : "Share Card"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シェアカード"
+          }
         }
       }
     },
@@ -1775,6 +2597,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share Photo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を共有"
           }
         }
       }
@@ -1787,6 +2615,12 @@
             "state" : "translated",
             "value" : "Group"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループ"
+          }
         }
       }
     },
@@ -1797,6 +2631,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
           }
         }
       }
@@ -1821,6 +2661,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点を削除"
+          }
         }
       }
     },
@@ -1844,6 +2690,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この%lld点の作品を削除しますか？"
+          }
         }
       }
     },
@@ -1855,6 +2707,12 @@
             "state" : "translated",
             "value" : "Delete this artwork?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品を削除しますか？"
+          }
         }
       }
     },
@@ -1865,6 +2723,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete This Child"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この子を削除"
           }
         }
       }
@@ -1885,6 +2749,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Sign in to your Apple Account and turn on iCloud in the iPhone’s Settings, then reopen the app. Your artworks are still on this phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPadの「設定」でApple Accountにサインインし、iCloudをオンにしてから、Appを開き直してください。作品はこのiPadに残っています。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhoneの「設定」でApple Accountにサインインし、iCloudをオンにしてから、Appを開き直してください。作品はこのiPhoneに残っています。"
                 }
               }
             }
@@ -1930,6 +2812,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館で全%lld点を見る"
+          }
         }
       }
     },
@@ -1940,6 +2828,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Natural Shadow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自然な影をつける"
           }
         }
       }
@@ -1952,6 +2846,12 @@
             "state" : "translated",
             "value" : "Join"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参加"
+          }
         }
       }
     },
@@ -1962,6 +2862,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Join %@’s Family Museum?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんの家族の美術館に参加しますか？"
           }
         }
       }
@@ -1974,6 +2880,12 @@
             "state" : "translated",
             "value" : "You’re in! Swipe the app away and open it again to enter the Family Museum."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参加しました！Appを上にスワイプして閉じ、もう一度開くと家族の美術館に入れます。"
+          }
         }
       }
     },
@@ -1984,6 +2896,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Join the Family Museum?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館に参加しますか？"
           }
         }
       }
@@ -1996,6 +2914,12 @@
             "state" : "translated",
             "value" : "Once you join, you and your family can all add and edit artworks and kids — everyone sees the same museum."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参加すると、自分も家族も作品や子どもを追加・編集でき、みんなで同じ美術館を見られます。"
+          }
         }
       }
     },
@@ -2006,6 +2930,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add tag %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ「%@」を追加"
           }
         }
       }
@@ -2018,6 +2948,12 @@
             "state" : "translated",
             "value" : "Add to Favorites"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お気に入りに追加"
+          }
         }
       }
     },
@@ -2029,6 +2965,12 @@
             "state" : "translated",
             "value" : "Add Tags"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグを追加"
+          }
         }
       }
     },
@@ -2039,6 +2981,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Craft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作"
           }
         }
       }
@@ -2063,6 +3011,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作の無料お試し：あと%lld点"
+          }
         }
       }
     },
@@ -2073,6 +3027,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Free craft trial used up"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作の無料お試しは終了しました"
           }
         }
       }
@@ -2085,6 +3045,12 @@
             "state" : "translated",
             "value" : "Before"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補正前"
+          }
         }
       }
     },
@@ -2095,6 +3061,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cutout Strength"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切り抜きの強さ"
           }
         }
       }
@@ -2107,6 +3079,12 @@
             "state" : "translated",
             "value" : "Cancel"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
         }
       }
     },
@@ -2117,6 +3095,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from Favorites"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お気に入りから削除"
           }
         }
       }
@@ -2129,6 +3113,12 @@
             "state" : "translated",
             "value" : "Just Save to Photos"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバムを作らずに保存"
+          }
         }
       }
     },
@@ -2139,6 +3129,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This only deletes it from the app. Copies saved in Photos stay."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appの中のデータだけが削除されます。「写真」に保存したものはそのまま残ります。"
           }
         }
       }
@@ -2151,6 +3147,12 @@
             "state" : "translated",
             "value" : "Try “Crop” to line up the paper’s corners, or switch to Craft."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「切り取り」で紙の四隅を合わせるか、「工作」に切り替えてみてください。"
+          }
         }
       }
     },
@@ -2161,6 +3163,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try switching to Drawing, or retake the photo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「絵」に切り替えるか、撮り直してみてください。"
           }
         }
       }
@@ -2173,6 +3181,12 @@
             "state" : "translated",
             "value" : "Top-right corner"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上の角"
+          }
         }
       }
     },
@@ -2183,6 +3197,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom-right corner"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右下の角"
           }
         }
       }
@@ -2195,6 +3215,12 @@
             "state" : "translated",
             "value" : "Syncing…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期中…"
+          }
         }
       }
     },
@@ -2205,6 +3231,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name or nickname (e.g., Mia)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前またはニックネーム（例：はると）"
           }
         }
       }
@@ -2217,6 +3249,12 @@
             "state" : "translated",
             "value" : "Rotate Right"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右に回転"
+          }
         }
       }
     },
@@ -2227,6 +3265,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotate Left"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左に回転"
           }
         }
       }
@@ -2239,6 +3283,12 @@
             "state" : "translated",
             "value" : "Welcome back to your own museum."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の美術館に戻りました。"
+          }
         }
       }
     },
@@ -2249,6 +3299,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Welcome back to your own museum. The Family Museum’s artworks were copied here too."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の美術館に戻りました。家族の美術館の作品もここにコピーしてあります。"
           }
         }
       }
@@ -2261,6 +3317,12 @@
             "state" : "translated",
             "value" : "Go back to the kitchen, snap your first artwork, and tap “Hang It Up.” It will hang here."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キッチンに戻って最初の作品を撮り、「飾る」をタップすると、ここに飾られます。"
+          }
         }
       }
     },
@@ -2271,6 +3333,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flag Craft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旗の工作"
           }
         }
       }
@@ -2283,6 +3351,12 @@
             "state" : "translated",
             "value" : "Change Language in Settings"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「設定」で言語を変更"
+          }
         }
       }
     },
@@ -2293,6 +3367,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Name, Age & Date Below Image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の下に名前・年齢・日付を入れる"
           }
         }
       }
@@ -2305,6 +3385,12 @@
             "state" : "translated",
             "value" : "Everyone gets the Full Version in a Family Museum — no extra purchase needed."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館では全員がフル版を使えます。別途購入する必要はありません。"
+          }
         }
       }
     },
@@ -2315,6 +3401,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paint over smudges to turn them white. Use only on blank areas of the paper."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "汚れをなぞると白く塗れます。紙の余白部分だけに使ってください。"
           }
         }
       }
@@ -2327,6 +3419,12 @@
             "state" : "translated",
             "value" : "Paint over parts of the artwork that were removed by mistake to bring them back."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "間違って消えた作品の部分をなぞると、元に戻せます。"
+          }
         }
       }
     },
@@ -2337,6 +3435,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paint over any background you want removed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消したい背景の部分をなぞってください。"
           }
         }
       }
@@ -2349,6 +3453,12 @@
             "state" : "translated",
             "value" : "Add a name and birthday, and every artwork remembers how old they were. Or look at a sample first."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前と誕生日を入れると、作品ごとに当時の年齢が記録されます。先にサンプルを見ることもできます。"
+          }
         }
       }
     },
@@ -2359,6 +3469,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Birthday"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誕生日を入力"
           }
         }
       }
@@ -2371,6 +3487,12 @@
             "state" : "translated",
             "value" : "Add Birthday (Shows Age on Each Artwork)"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誕生日を入力（作品の当時の年齢を表示）"
+          }
         }
       }
     },
@@ -2381,6 +3503,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Large"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大"
           }
         }
       }
@@ -2393,6 +3521,12 @@
             "state" : "translated",
             "value" : "Apply"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適用"
+          }
         }
       }
     },
@@ -2400,6 +3534,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
@@ -2415,6 +3555,12 @@
             "state" : "translated",
             "value" : "Fonts"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォント"
+          }
         }
       }
     },
@@ -2425,6 +3571,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save to Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存"
           }
         },
         "zh-Hant" : {
@@ -2456,6 +3608,12 @@
             "value" : "Save it to Photos or hang it up so you don’t lose it."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なくさないよう、写真に保存するか飾ってください"
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -2484,6 +3642,12 @@
             "state" : "translated",
             "value" : "Separate Album for Each Child"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもごとにアルバムを分ける"
+          }
         }
       }
     },
@@ -2503,6 +3667,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Save them to Photos so they’re safe, even on a new phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真に保存しておけば、デバイスを買い替えても安心"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真に保存しておけば、機種変更しても安心"
                 }
               }
             }
@@ -2536,6 +3718,12 @@
             "state" : "translated",
             "value" : "In Their Words"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どものことば"
+          }
         }
       }
     },
@@ -2546,6 +3734,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What did your child say about it?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもは何と言っていましたか？"
           }
         }
       }
@@ -2558,6 +3752,12 @@
             "state" : "translated",
             "value" : "In their words: “%@”"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どものことば：「%@」"
+          }
         }
       }
     },
@@ -2568,6 +3768,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Semester"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学期"
           }
         }
       }
@@ -2580,6 +3786,12 @@
             "state" : "translated",
             "value" : "Done"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
         }
       }
     },
@@ -2590,6 +3802,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done Picking"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択を完了"
           }
         }
       }
@@ -2614,6 +3832,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了（%lld枚撮影）"
+          }
         }
       }
     },
@@ -2624,6 +3848,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Full Version"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版"
           }
         }
       }
@@ -2636,6 +3866,12 @@
             "state" : "translated",
             "value" : "Full Version feature"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版の機能"
+          }
         }
       }
     },
@@ -2646,6 +3882,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the Full Version, artworks sync to your own iCloud, so you can see them on a new iPhone or your iPad."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版なら、作品をご自身のiCloudに同期して、新しいiPhoneやiPadでも見られます。"
           }
         },
         "zh-Hant" : {
@@ -2676,6 +3918,12 @@
             "state" : "translated",
             "value" : "Full Version: hang up as many as you like!"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版なら、何枚でも飾れます！"
+          }
         }
       }
     },
@@ -2695,6 +3943,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Your family won’t see this Family Museum anymore. A copy of its artworks goes into your own museum, and each family member keeps a copy on their phone too."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族はこの家族の美術館を見られなくなります。作品は自分の美術館にコピーされ、家族それぞれのデバイスにもコピーが残ります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族はこの家族の美術館を見られなくなります。作品は自分の美術館にコピーされ、家族それぞれのiPhoneにもコピーが残ります。"
                 }
               }
             }
@@ -2741,6 +4007,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族のだれでも、作品や子どもを追加・編集・削除できます。共有されるのは美術館に飾った作品だけです。家族の美術館では全員がフル版を使えます。自分の美術館はこのiPadに残り、退出すると元に戻ります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族のだれでも、作品や子どもを追加・編集・削除できます。共有されるのは美術館に飾った作品だけです。家族の美術館では全員がフル版を使えます。自分の美術館はこのiPhoneに残り、退出すると元に戻ります。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -2769,6 +4053,12 @@
             "state" : "translated",
             "value" : "Family Members"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族のメンバー"
+          }
         }
       }
     },
@@ -2780,6 +4070,12 @@
             "state" : "translated",
             "value" : "Family Museum"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館"
+          }
         }
       }
     },
@@ -2790,6 +4086,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Family Museum is no longer shared. Its artworks were copied to your museum — reopen the app to see them."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館の共有が停止されました。作品は自分の美術館にコピーしてあります。Appを開き直すと表示されます。"
           }
         }
       }
@@ -2810,6 +4112,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Family Museum artworks are stored in the curator’s iCloud. Syncing continues once the curator frees up space; new artworks stay on this phone until then."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族の美術館の作品は館長のiCloudに保存されています。館長がiCloudの空き容量を増やすと自動で再開します。それまで新しい作品はこのiPadに保存されます。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族の美術館の作品は館長のiCloudに保存されています。館長がiCloudの空き容量を増やすと自動で再開します。それまで新しい作品はこのiPhoneに保存されます。"
                 }
               }
             }
@@ -2843,6 +4163,12 @@
             "state" : "translated",
             "value" : "Family Museum (Full Version)"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館（フル版）"
+          }
         }
       }
     },
@@ -2853,6 +4179,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Family Museum: Full Version for everyone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館：全員フル版"
           }
         }
       }
@@ -2865,6 +4197,12 @@
             "state" : "translated",
             "value" : "Keep every drawing they make"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもの絵を、ぜんぶ残そう"
+          }
         }
       }
     },
@@ -2875,6 +4213,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比較"
           }
         }
       }
@@ -2887,6 +4231,12 @@
             "state" : "translated",
             "value" : "Small"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小"
+          }
         }
       }
     },
@@ -2897,6 +4247,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artist"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子ども"
           }
         }
       }
@@ -2909,6 +4265,12 @@
             "state" : "translated",
             "value" : "Little Artist"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ちいさな画家"
+          }
         }
       }
     },
@@ -2919,6 +4281,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Little Artist (No One Specific)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ちいさな画家（指定なし）"
           }
         }
       }
@@ -2931,6 +4299,12 @@
             "state" : "translated",
             "value" : "Top-left corner"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左上の角"
+          }
         }
       }
     },
@@ -2942,6 +4316,12 @@
             "state" : "translated",
             "value" : "Bottom-left corner"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左下の角"
+          }
         }
       }
     },
@@ -2952,6 +4332,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag the white line to compare before and after."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白い線を左右にドラッグして、補正前と後を比べられます"
           }
         }
       }
@@ -2976,6 +4362,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を削除しました"
+          }
         }
       }
     },
@@ -2986,6 +4378,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Up to date"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期済み"
           }
         }
       }
@@ -3010,6 +4408,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点を「写真」に保存しました"
+          }
         }
       }
     },
@@ -3020,6 +4424,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved to Photos!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存しました！"
           }
         },
         "zh-Hant" : {
@@ -3050,6 +4460,12 @@
             "state" : "translated",
             "value" : "%1$lld of %2$lld saved to Photos"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存済み %1$lld／%2$lld点"
+          }
         }
       }
     },
@@ -3061,6 +4477,12 @@
             "state" : "translated",
             "value" : "Saved to Photos and hung on the fridge."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「写真」に保存して、冷蔵庫にも飾りました。"
+          }
         }
       }
     },
@@ -3071,6 +4493,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved to the “%@” album and hung on the fridge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバム「%@」に保存して、冷蔵庫にも飾りました。"
           }
         }
       }
@@ -3095,6 +4523,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品にタグを追加しました"
+          }
         }
       }
     },
@@ -3105,6 +4539,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Full Version restored"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版を復元しました"
           }
         }
       }
@@ -3129,6 +4569,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品をお気に入りに追加しました"
+          }
         }
       }
     },
@@ -3152,6 +4598,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品をお気に入りから外しました"
+          }
         }
       }
     },
@@ -3162,6 +4614,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artist set to %2$@ (%1$lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld点の作品を「%2$@」の作品にしました"
           }
         }
       }
@@ -3186,6 +4644,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を未分類にしました"
+          }
         }
       }
     },
@@ -3208,6 +4672,12 @@
                 }
               }
             }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を回転しました"
           }
         }
       }
@@ -3232,6 +4702,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点を冷蔵庫に飾りました。"
+          }
         }
       }
     },
@@ -3255,6 +4731,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld枚撮影しました。次をどうぞ"
+          }
         }
       }
     },
@@ -3265,6 +4747,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hung on the fridge!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫に飾りました！"
           }
         }
       }
@@ -3289,6 +4777,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品の日付を変更しました。学期と年齢も更新されています"
+          }
         }
       }
     },
@@ -3300,6 +4794,12 @@
             "state" : "translated",
             "value" : "This one is already in your museum. Want to keep both? Just tap “Hang It Up.”"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに美術館にあります。両方残したいときは「飾る」をタップしてください。"
+          }
         }
       }
     },
@@ -3310,6 +4810,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already in Your Museum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでに飾っている作品"
           }
         }
       }
@@ -3334,6 +4840,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小さな黒い点を%lld個、自動で消しました"
+          }
         }
       }
     },
@@ -3344,6 +4856,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turned upright automatically. If it’s wrong, turn it in “Crop.”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動で向きを直しました。違っていたら「切り取り」で回転してください。"
           }
         }
       }
@@ -3356,6 +4874,12 @@
             "state" : "translated",
             "value" : "Full Version Unlocked"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版を利用中"
+          }
         }
       }
     },
@@ -3366,6 +4890,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotated. Tap “Crop” again to get the corners back."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転しました。もう一度「切り取り」をタップすると四隅の調整に戻ります。"
           }
         }
       }
@@ -3390,6 +4920,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点を選択中"
+          }
         }
       }
     },
@@ -3400,6 +4936,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフ"
           }
         }
       }
@@ -3412,6 +4954,12 @@
             "state" : "translated",
             "value" : "Drawing"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平面の絵"
+          }
         }
       }
     },
@@ -3422,6 +4970,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Age"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年齢"
           }
         }
       }
@@ -3434,6 +4988,12 @@
             "state" : "translated",
             "value" : "Create"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作成"
+          }
         }
       }
     },
@@ -3444,6 +5004,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create a Family Museum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館を作成"
           }
         }
       }
@@ -3456,6 +5022,12 @@
             "state" : "translated",
             "value" : "Create a Family Museum?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館を作成しますか？"
+          }
         }
       }
     },
@@ -3466,6 +5038,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create Albums"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバムを作成"
           }
         }
       }
@@ -3478,6 +5056,12 @@
             "state" : "translated",
             "value" : "Choose from Photos"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真から選ぶ"
+          }
         }
       }
     },
@@ -3488,6 +5072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Swipe the app away and open it again to switch."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appを上にスワイプして閉じ、もう一度開くと反映されます。"
           }
         }
       }
@@ -3508,6 +5098,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Swipe the app away and open it again to apply. Everything on this phone stays."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appを上にスワイプして閉じ、もう一度開くと反映されます。このiPadの作品はすべて残ります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appを上にスワイプして閉じ、もう一度開くと反映されます。このiPhoneの作品はすべて残ります。"
                 }
               }
             }
@@ -3541,6 +5149,12 @@
             "state" : "translated",
             "value" : "Undo Stroke"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1つ戻す"
+          }
         }
       }
     },
@@ -3551,6 +5165,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom to Fit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元のサイズに戻す"
           }
         }
       }
@@ -3563,6 +5183,12 @@
             "state" : "translated",
             "value" : "Usually unlocks automatically. If it doesn’t, tap Restore Purchases."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードを使うと通常は自動でフル版になります。ならない場合は「購入を復元」をタップしてください"
+          }
         }
       }
     },
@@ -3573,6 +5199,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fridge Color"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫の色"
           }
         }
       }
@@ -3585,6 +5217,12 @@
             "state" : "translated",
             "value" : "Mint"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミント"
+          }
         }
       }
     },
@@ -3595,6 +5233,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Butter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリーム"
           }
         }
       }
@@ -3607,6 +5251,12 @@
             "state" : "translated",
             "value" : "Peach"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピーチ"
+          }
         }
       }
     },
@@ -3617,6 +5267,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sky"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スカイブルー"
           }
         }
       }
@@ -3629,6 +5285,12 @@
             "state" : "translated",
             "value" : "Lavender"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラベンダー"
+          }
         }
       }
     },
@@ -3639,6 +5301,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next one goes here"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の作品はここに"
           }
         }
       }
@@ -3651,6 +5319,12 @@
             "state" : "translated",
             "value" : "Tap the shutter below"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下のシャッターをタップ"
+          }
         }
       }
     },
@@ -3661,6 +5335,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artworks you hang in the museum show up on this door."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館に飾った作品は、このドアに貼られます。"
           }
         }
       }
@@ -3673,6 +5353,12 @@
             "state" : "translated",
             "value" : "%@’s Museum"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の美術館"
+          }
         }
       }
     },
@@ -3683,6 +5369,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It moves to Recently Deleted, where you can restore it for 30 days. Copies saved to Photos aren’t affected."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「最近削除した項目」に移動し、30日以内なら復元できます。「写真」に保存したものには影響しません。"
           }
         }
       }
@@ -3695,6 +5387,12 @@
             "state" : "translated",
             "value" : "Moved to Recently Deleted: %lld"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を「最近削除した項目」に移動しました"
+          }
         }
       }
     },
@@ -3705,6 +5403,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recently Deleted"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近削除した項目"
           }
         }
       }
@@ -3717,6 +5421,12 @@
             "state" : "translated",
             "value" : "Deleted artworks stay here for 30 days, so you can restore them."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除した作品はここに30日間保管され、復元できます。"
+          }
         }
       }
     },
@@ -3727,6 +5437,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recently Deleted (%lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近削除した項目（%lld）"
           }
         }
       }
@@ -3739,6 +5455,12 @@
             "state" : "translated",
             "value" : "Artworks stay here for 30 days, then they’re deleted for good. Tap artworks to restore or delete just those."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品はここに30日間保管され、その後自動で完全に削除されます。作品をタップすると、一部だけを復元・削除できます。"
+          }
         }
       }
     },
@@ -3749,6 +5471,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld days left"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残り%lld日"
           }
         }
       }
@@ -3761,6 +5489,12 @@
             "state" : "translated",
             "value" : "Restored: %lld"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を復元しました"
+          }
         }
       }
     },
@@ -3771,6 +5505,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて復元"
           }
         }
       }
@@ -3783,6 +5523,12 @@
             "state" : "translated",
             "value" : "Restore %lld"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点を復元"
+          }
         }
       }
     },
@@ -3793,6 +5539,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて削除"
           }
         }
       }
@@ -3805,6 +5557,12 @@
             "state" : "translated",
             "value" : "Delete %lld for good?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品を完全に削除しますか？"
+          }
         }
       }
     },
@@ -3815,6 +5573,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete for Good"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完全に削除"
           }
         }
       }
@@ -3827,6 +5591,12 @@
             "state" : "translated",
             "value" : "This can’t be undone. Copies saved to Photos aren’t affected."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除すると元に戻せません。「写真」に保存したものには影響しません。"
+          }
         }
       }
     },
@@ -3837,6 +5607,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recently Deleted is empty"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「最近削除した項目」は空です"
           }
         }
       }
@@ -3849,6 +5625,12 @@
             "state" : "translated",
             "value" : "Deleted artworks stay here for 30 days, and you can restore them anytime."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除した作品はここに30日間保管され、いつでも復元できます。"
+          }
         }
       }
     },
@@ -3859,6 +5641,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tap here for the next one"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タップして次を撮影"
           }
         }
       }
@@ -3871,6 +5659,12 @@
             "state" : "translated",
             "value" : "The camera is paused.\nIn Split View, make My Fridge Museum full screen to take photos."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを一時停止しています\nSplit Viewのときは、冷蔵庫美術館を全画面にしてから撮影してください"
+          }
         }
       }
     },
@@ -3881,6 +5675,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find Duplicates"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重複した作品を探す"
           }
         }
       }
@@ -3893,6 +5693,12 @@
             "state" : "translated",
             "value" : "These two look alike. Which one stays? (%lld to go)"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この2点はよく似ています。どちらを残しますか？（残り%lld組）"
+          }
         }
       }
     },
@@ -3903,6 +5709,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The other one moves to Recently Deleted for 30 days. Its title, note, tags, and recording are added to the one you keep."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残さなかった方は「最近削除した項目」に移動し、30日以内なら復元できます。そのタイトル・メモ・タグ・録音は、残した方にまとめられます。"
           }
         }
       }
@@ -3915,6 +5727,12 @@
             "state" : "translated",
             "value" : "Not duplicates, keep both"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重複ではないので両方残す"
+          }
         }
       }
     },
@@ -3925,6 +5743,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep This One"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これを残す"
           }
         }
       }
@@ -3937,6 +5761,12 @@
             "state" : "translated",
             "value" : "All sorted!"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整理できました！"
+          }
         }
       }
     },
@@ -3947,6 +5777,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No duplicates found"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重複した作品は見つかりませんでした"
           }
         }
       }
@@ -3959,6 +5795,12 @@
             "state" : "translated",
             "value" : "The ones you didn’t keep are in Recently Deleted for 30 days."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残さなかった作品は「最近削除した項目」にあり、30日以内なら復元できます。"
+          }
         }
       }
     },
@@ -3969,6 +5811,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld pairs look alike"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "よく似た作品が%lld組あります"
           }
         }
       }
@@ -3981,6 +5829,12 @@
             "state" : "translated",
             "value" : "Maybe taken twice, or someone in the family hung the same one."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2回撮ったか、家族も同じ作品を飾ったのかもしれません。"
+          }
         }
       }
     },
@@ -3991,6 +5845,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Look"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見る"
           }
         }
       }
@@ -4003,6 +5863,12 @@
             "state" : "translated",
             "value" : "Dismiss"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
         }
       }
     },
@@ -4013,6 +5879,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Red"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赤"
           }
         }
       }
@@ -4025,6 +5897,12 @@
             "state" : "translated",
             "value" : "Orange"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オレンジ"
+          }
         }
       }
     },
@@ -4035,6 +5913,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yellow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黄色"
           }
         }
       }
@@ -4047,6 +5931,12 @@
             "state" : "translated",
             "value" : "Green"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緑"
+          }
         }
       }
     },
@@ -4057,6 +5947,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blue"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "青"
           }
         }
       }
@@ -4069,6 +5965,12 @@
             "state" : "translated",
             "value" : "Purple"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紫"
+          }
         }
       }
     },
@@ -4079,6 +5981,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pink"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピンク"
           }
         }
       }
@@ -4091,6 +5999,12 @@
             "state" : "translated",
             "value" : "Auto Tags"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動タグ"
+          }
         }
       }
     },
@@ -4101,6 +6015,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto tag %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動タグ %@"
           }
         }
       }
@@ -4113,6 +6033,12 @@
             "state" : "translated",
             "value" : "Adds tags for each artwork’s main colours (like #Red) so you can filter by them. Worked out on this device."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品のおもな色からタグを自動でつけます（例：#赤）。作品の絞り込みに使えます。判定はすべてこのデバイス上で行います。"
+          }
         }
       }
     },
@@ -4123,6 +6049,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This artwork is in Recently Deleted"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品は「最近削除した項目」にあります"
           }
         }
       }
@@ -4135,6 +6067,12 @@
             "state" : "translated",
             "value" : "Restore"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元"
+          }
         }
       }
     },
@@ -4145,6 +6083,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitation not sent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "招待を送信できませんでした"
           }
         }
       }
@@ -4157,6 +6101,12 @@
             "state" : "translated",
             "value" : "Redeem Code"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードを使う"
+          }
         }
       }
     },
@@ -4167,6 +6117,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Full Version unlocked with your code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードでフル版になりました"
           }
         }
       }
@@ -4179,6 +6135,12 @@
             "state" : "translated",
             "value" : "Restore Purchases"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "購入を復元"
+          }
         }
       }
     },
@@ -4190,6 +6152,12 @@
             "state" : "translated",
             "value" : "I’m Bibi. Snap your kid’s drawings and crafts, and I’ll tidy them up and hang them on the fridge."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビビです。子どもの絵や工作を撮ってくださいね。きれいに整えて、冷蔵庫に飾ります。"
+          }
         }
       }
     },
@@ -4200,6 +6168,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "My Artwork"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "わたしの作品"
           }
         }
       }
@@ -4220,6 +6194,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "All photos are processed on this phone and never uploaded. The app collects no personal data."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はすべてこのiPadの中だけで処理され、アップロードされません。Appは個人情報を一切収集しません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はすべてこのiPhoneの中だけで処理され、アップロードされません。Appは個人情報を一切収集しません。"
                 }
               }
             }
@@ -4266,6 +6258,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "処理はすべてこのiPadの中で行われ、アップロードされません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "処理はすべてこのiPhoneの中で行われ、アップロードされません。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -4307,6 +6317,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "処理はすべてこのiPadの中で行われます。作品はご自身のiCloudに同期され、開発者が見ることはできません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "処理はすべてこのiPhoneの中で行われます。作品はご自身のiCloudに同期され、開発者が見ることはできません。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -4335,6 +6363,12 @@
             "state" : "translated",
             "value" : "Flashlight"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フラッシュライト"
+          }
         }
       }
     },
@@ -4345,6 +6379,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を開く"
           }
         }
       }
@@ -4357,6 +6397,12 @@
             "state" : "translated",
             "value" : "Artwork Not Found"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品が見つかりません"
+          }
         }
       }
     },
@@ -4367,6 +6413,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Straightens the page and evens the light"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙の四隅を見つけてまっすぐに。光のムラも整えます"
           }
         }
       }
@@ -4379,6 +6431,12 @@
             "state" : "translated",
             "value" : "Found the paper. Tap the shutter."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙が見つかりました。シャッターをタップしてください"
+          }
         }
       }
     },
@@ -4389,6 +6447,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put the craft on a table and get a clear shot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作を机に置いて、はっきり撮りましょう"
           }
         }
       }
@@ -4401,6 +6465,12 @@
             "state" : "translated",
             "value" : "Hang your kid’s art on the fridge"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもの作品を冷蔵庫に飾ろう"
+          }
         }
       }
     },
@@ -4411,6 +6481,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fit the whole drawing in the frame, all four corners"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵の全体を画面に入れて、四隅まで写しましょう"
           }
         }
       }
@@ -4423,6 +6499,12 @@
             "state" : "translated",
             "value" : "Straighten"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "傾き補正"
+          }
         }
       }
     },
@@ -4434,6 +6516,12 @@
             "state" : "translated",
             "value" : "Take a Photo of Artwork"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を撮る"
+          }
         }
       }
     },
@@ -4444,6 +6532,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For crafts, use a plain table and leave some space around the piece."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作は無地の机に置き、まわりに余白をとって撮りましょう。"
           }
         }
       }
@@ -4468,6 +6562,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld枚撮りました。付せんから1枚ずつ整理できます。"
+          }
         }
       }
     },
@@ -4478,6 +6578,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t take the photo. Try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影できませんでした。もう一度お試しください"
           }
         }
       }
@@ -4490,6 +6596,12 @@
             "state" : "translated",
             "value" : "Photo Tips"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮影のコツ"
+          }
         }
       }
     },
@@ -4500,6 +6612,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For drawings, get the whole sheet in the frame with a little table showing around it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵は紙全体が入るように、まわりに少し机が見えるくらいで撮りましょう。"
           }
         }
       }
@@ -4512,6 +6630,12 @@
             "state" : "translated",
             "value" : "Artist: %@"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者：%@"
+          }
         }
       }
     },
@@ -4522,6 +6646,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag the four white dots to the paper’s corners. It updates when you let go."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4つの白い点を紙の四隅に合わせてください。指を離すと自動で処理し直します。"
           }
         }
       }
@@ -4534,6 +6664,12 @@
             "state" : "translated",
             "value" : "Drag to move, pinch to zoom"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラッグで移動、2本指で拡大・縮小"
+          }
         }
       }
     },
@@ -4544,6 +6680,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tap the shutter and hang your art on the fridge!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッターを押して、作品を冷蔵庫に飾りましょう！"
           }
         }
       }
@@ -4556,6 +6698,12 @@
             "state" : "translated",
             "value" : "Tap the shutter below to take a photo. When it looks good, tap “Hang It Up” and it will appear here."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下のシャッターで撮影します。整えたら「飾る」をタップすると、作品がここに飾られます。"
+          }
         }
       }
     },
@@ -4566,6 +6714,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tap the shutter for the next one."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッターで次の1枚を撮りましょう。"
           }
         }
       }
@@ -4578,6 +6732,12 @@
             "state" : "translated",
             "value" : "Licenses"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライセンス"
+          }
         }
       }
     },
@@ -4588,6 +6748,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sort"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "並べ替え"
           }
         }
       }
@@ -4600,6 +6766,12 @@
             "state" : "translated",
             "value" : "Play Voice Note"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音を再生"
+          }
         }
       }
     },
@@ -4610,6 +6782,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erase Background"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を消す"
           }
         }
       }
@@ -4622,6 +6800,12 @@
             "state" : "translated",
             "value" : "Support & Feedback"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サポート・ご意見"
+          }
         }
       }
     },
@@ -4632,6 +6816,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hang It Up"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "飾る"
           }
         }
       }
@@ -4644,6 +6834,12 @@
             "state" : "translated",
             "value" : "Hang it up on the fridge"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫に飾ろう"
+          }
         }
       }
     },
@@ -4654,6 +6850,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When it looks right, save or share it. Changes are saved automatically."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "できあがったら写真に保存するか、共有しましょう。変更は自動で保存されます。"
           }
         },
         "zh-Hant" : {
@@ -4684,6 +6886,12 @@
             "state" : "translated",
             "value" : "Lay it flat, snap a photo"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平らに置いて、1枚撮るだけ"
+          }
         }
       }
     },
@@ -4694,6 +6902,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artist for new photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい作品の作者"
           }
         }
       }
@@ -4706,6 +6920,12 @@
             "state" : "translated",
             "value" : "Add"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加"
+          }
         }
       }
     },
@@ -4716,6 +6936,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Child"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもを追加"
           }
         }
       }
@@ -4728,6 +6954,12 @@
             "state" : "translated",
             "value" : "Add Child…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもを追加…"
+          }
         }
       }
     },
@@ -4738,6 +6970,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New tag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいタグ"
           }
         }
       }
@@ -4750,6 +6988,12 @@
             "state" : "translated",
             "value" : "Newest First"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい順"
+          }
         }
       }
     },
@@ -4760,6 +7004,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Square"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正方形"
           }
         }
       }
@@ -4772,6 +7022,12 @@
             "state" : "translated",
             "value" : "Date"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日付"
+          }
         }
       }
     },
@@ -4782,6 +7038,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warm White"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暖かい白"
           }
         }
       }
@@ -4794,6 +7056,12 @@
             "state" : "translated",
             "value" : "Pause"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止"
+          }
         }
       }
     },
@@ -4804,6 +7072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can’t sync right now. It will try again later."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在同期できません。しばらくすると自動で再試行します"
           }
         }
       }
@@ -4816,6 +7090,12 @@
             "state" : "translated",
             "value" : "More"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他"
+          }
         }
       }
     },
@@ -4827,6 +7107,12 @@
             "state" : "translated",
             "value" : "Favorites"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お気に入り"
+          }
         }
       }
     },
@@ -4837,6 +7123,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recently Hung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近飾った作品"
           }
         }
       }
@@ -4861,6 +7153,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択した%lld点の作品に追加します。今のタグはそのまま残ります。"
+          }
         }
       }
     },
@@ -4880,6 +7178,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "It uses your iCloud storage. Syncing starts the next time you open the app. You can turn it off in Settings anytime, and turning it off never deletes anything on this phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloudストレージを使用します。次にAppを開いたときに同期が始まり、「設定」でいつでもオフにできます。オフにしても、このiPadの作品は削除されません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloudストレージを使用します。次にAppを開いたときに同期が始まり、「設定」でいつでもオフにできます。オフにしても、このiPhoneの作品は削除されません。"
                 }
               }
             }
@@ -4913,6 +7229,12 @@
             "state" : "translated",
             "value" : "Some artworks hadn’t reached the Family Museum yet, so a copy was saved to your museum — nothing is lost."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館にまだ届いていない作品があったため、自分の美術館にコピーしました。なくなることはありません。"
+          }
         }
       }
     },
@@ -4923,6 +7245,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It’s a bit dark. Turn on the flashlight for a clearer photo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "少し暗いです。フラッシュライトをつけるときれいに撮れます"
           }
         }
       }
@@ -4935,6 +7263,12 @@
             "state" : "translated",
             "value" : "Unsorted"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未分類"
+          }
         }
       }
     },
@@ -4945,6 +7279,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Under 1"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1歳未満"
           }
         }
       }
@@ -4957,6 +7297,12 @@
             "state" : "translated",
             "value" : "Under 1 mo"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1か月未満"
+          }
         }
       }
     },
@@ -4967,6 +7313,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフ"
           }
         }
       }
@@ -4979,6 +7331,12 @@
             "state" : "translated",
             "value" : "Soft Glow"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グラデーション"
+          }
         }
       }
     },
@@ -4989,6 +7347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準"
           }
         }
       }
@@ -5001,6 +7365,12 @@
             "state" : "translated",
             "value" : "Tags"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ"
+          }
         }
       }
     },
@@ -5011,6 +7381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saving to Photos… %1$lld of %2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に保存中… %1$lld／%2$lld"
           }
         }
       }
@@ -5023,6 +7399,12 @@
             "state" : "translated",
             "value" : "Balloon Party"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふうせんパーティー"
+          }
         }
       }
     },
@@ -5033,6 +7415,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Access to Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真へのアクセスが許可されていません"
           }
         }
       }
@@ -5045,6 +7433,12 @@
             "state" : "translated",
             "value" : "No access to Photos. Turn it on in Settings › My Fridge Museum."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真へのアクセスが許可されていません。「設定 › 冷蔵庫美術館」でオンにしてください"
+          }
         }
       }
     },
@@ -5055,6 +7449,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matching artworks"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "該当する作品がありません"
           }
         }
       }
@@ -5067,6 +7467,12 @@
             "state" : "translated",
             "value" : "No internet connection — the Family Museum is still shared. Connect and try again."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットに接続されていないため、家族の美術館はまだ共有中です。接続してからもう一度お試しください。"
+          }
         }
       }
     },
@@ -5077,6 +7483,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No internet connection. Connect and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットに接続されていません。接続してからもう一度お試しください。"
           }
         }
       }
@@ -5089,6 +7501,12 @@
             "state" : "translated",
             "value" : "No internet connection — you haven’t left the Family Museum yet. Connect and try again."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットに接続されていないため、まだ家族の美術館から退出していません。接続してからもう一度お試しください。"
+          }
         }
       }
     },
@@ -5099,6 +7517,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No microphone access. Turn it on in Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクへのアクセスが許可されていません。「設定」でオンにしてください"
           }
         }
       }
@@ -5111,6 +7535,12 @@
             "state" : "translated",
             "value" : "Keeps pale yellow crayon, watercolor, and pencil from washing out"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "薄い黄色のクレヨンや水彩、鉛筆も消えません"
+          }
         }
       }
     },
@@ -5121,6 +7551,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Light Gray"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "薄いグレー"
           }
         }
       }
@@ -5133,6 +7569,12 @@
             "state" : "translated",
             "value" : "Clear"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリア"
+          }
         }
       }
     },
@@ -5143,6 +7585,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear All Strokes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラシをすべてクリア"
           }
         }
       }
@@ -5155,6 +7603,12 @@
             "state" : "translated",
             "value" : "Clear Filters"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絞り込みを解除"
+          }
         }
       }
     },
@@ -5165,6 +7619,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Getting ready…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備中…"
           }
         }
       }
@@ -5177,6 +7637,12 @@
             "state" : "translated",
             "value" : "Create an Album for Each Child?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもごとにアルバムを作成しますか？"
+          }
         }
       }
     },
@@ -5187,6 +7653,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t play the recording."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生できませんでした"
           }
         }
       }
@@ -5199,6 +7671,12 @@
             "state" : "translated",
             "value" : "Couldn’t confirm your iCloud account, not syncing this time"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudアカウントを確認できないため、今回は同期しません"
+          }
         }
       }
     },
@@ -5209,6 +7687,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t reach the App Store. Try again later."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeに接続できません。しばらくしてからもう一度お試しください"
           }
         }
       }
@@ -5221,6 +7705,12 @@
             "state" : "translated",
             "value" : "Couldn’t start recording."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音を開始できませんでした"
+          }
         }
       }
     },
@@ -5232,6 +7722,12 @@
             "state" : "translated",
             "value" : "Untitled"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無題"
+          }
         }
       }
     },
@@ -5242,6 +7738,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真"
           }
         }
       }
@@ -5262,6 +7764,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Photos are processed on your phone"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はiPadの中だけ"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はiPhoneの中だけ"
                 }
               }
             }
@@ -5308,6 +7828,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はiPadの中だけ。作品はご自身のiCloudに保存"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はiPhoneの中だけ。作品はご自身のiCloudに保存"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -5344,6 +7882,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Photos are processed on this phone and never uploaded"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はこのiPadの中だけで処理され、アップロードされません"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はこのiPhoneの中だけで処理され、アップロードされません"
                 }
               }
             }
@@ -5390,6 +7946,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はこのiPadの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。Appは個人情報を一切収集しません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真はこのiPhoneの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。Appは個人情報を一切収集しません。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -5431,6 +8005,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はこれまでどおりこのiPadの中だけで行われます。作品はご自身のiCloudに保存され、開発者が見ることはできません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の処理はこれまでどおりこのiPhoneの中だけで行われます。作品はご自身のiCloudに保存され、開発者が見ることはできません。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -5459,6 +8051,12 @@
             "state" : "translated",
             "value" : "Version"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン"
+          }
         }
       }
     },
@@ -5469,6 +8067,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version Info"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン情報"
           }
         }
       }
@@ -5481,6 +8085,12 @@
             "state" : "translated",
             "value" : "Status"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状態"
+          }
         }
       }
     },
@@ -5491,6 +8101,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Birthday"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誕生日"
           }
         }
       }
@@ -5503,6 +8119,12 @@
             "state" : "translated",
             "value" : "Invite family with iCloud — even with different Apple Accounts, you can collect and enjoy artworks together. The curator needs the Full Version; family members don’t."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudで家族を招待すると、別のApple Accountでもいっしょに作品を集めて見られます。フル版が必要なのは館長だけで、家族は購入不要です。"
+          }
         }
       }
     },
@@ -5514,6 +8136,12 @@
             "state" : "translated",
             "value" : "Made With"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使った画材"
+          }
         }
       }
     },
@@ -5524,6 +8152,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use Their Artwork"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この子の作品を使う"
           }
         }
       }
@@ -5544,6 +8178,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "See your artworks on any iPhone or iPad signed in to the same Apple Account. Photos are processed on this phone; artworks are kept in your own iCloud, where the developer can’t see them. Changes apply the next time you open the app, and turning sync off never deletes anything on this phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "同じApple AccountのiPhoneやiPadで作品を見られます。写真はこのiPadの中だけで処理され、作品はご自身のiCloudに保存されます（開発者は見ることができません）。設定の変更は次にAppを開いたときに反映され、同期をオフにしてもこのiPadの作品は削除されません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "同じApple AccountのiPhoneやiPadで作品を見られます。写真はこのiPhoneの中だけで処理され、作品はご自身のiCloudに保存されます（開発者は見ることができません）。設定の変更は次にAppを開いたときに反映され、同期をオフにしてもこのiPhoneの作品は削除されません。"
                 }
               }
             }
@@ -5577,6 +8229,12 @@
             "state" : "translated",
             "value" : "Use Whole Photo"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真全体を使う"
+          }
         }
       }
     },
@@ -5587,6 +8245,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use a Color"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色を使う"
           }
         }
       }
@@ -5599,6 +8263,12 @@
             "state" : "translated",
             "value" : "Skip"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキップ"
+          }
         }
       }
     },
@@ -5609,6 +8279,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drawing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵"
           }
         }
       }
@@ -5621,6 +8297,12 @@
             "state" : "translated",
             "value" : "Portrait 4:5"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縦長 4:5"
+          }
         }
       }
     },
@@ -5631,6 +8313,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start Now"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すぐに始める"
           }
         }
       }
@@ -5643,6 +8331,12 @@
             "state" : "translated",
             "value" : "Just Leave"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このまま退出"
+          }
         }
       }
     },
@@ -5653,6 +8347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバム"
           }
         }
       }
@@ -5665,6 +8365,12 @@
             "state" : "translated",
             "value" : "Take a Look"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認する"
+          }
         }
       }
     },
@@ -5675,6 +8381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "See Sample"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプルを見る"
           }
         }
       }
@@ -5687,6 +8399,12 @@
             "state" : "translated",
             "value" : "See Sample"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプルを見る"
+          }
         }
       }
     },
@@ -5697,6 +8415,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Looks good? Save it to Photos or hang it up."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "よければ、写真に保存するか「飾る」をタップしてください。"
           }
         },
         "zh-Hant" : {
@@ -5727,6 +8451,12 @@
             "state" : "translated",
             "value" : "Delete this child?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この子を削除しますか？"
+          }
         }
       }
     },
@@ -5737,6 +8467,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove tag %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ「%@」を削除"
           }
         }
       }
@@ -5749,6 +8485,12 @@
             "state" : "translated",
             "value" : "Craft"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体の工作"
+          }
         }
       }
     },
@@ -5759,6 +8501,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page %1$lld of %2$lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lldページ中%1$lldページ目"
           }
         }
       }
@@ -5771,6 +8519,12 @@
             "state" : "translated",
             "value" : "Brush"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラシ"
+          }
         }
       }
     },
@@ -5781,6 +8535,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brush Size"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラシのサイズ"
           }
         }
       }
@@ -5793,6 +8553,12 @@
             "state" : "translated",
             "value" : "Waiting for a connection"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワーク接続を待っています"
+          }
         }
       }
     },
@@ -5803,6 +8569,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sample"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプル"
           }
         }
       }
@@ -5815,6 +8587,12 @@
             "state" : "translated",
             "value" : "White"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白"
+          }
         }
       }
     },
@@ -5825,6 +8603,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Work on paper"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙の作品"
           }
         }
       }
@@ -5837,6 +8621,12 @@
             "state" : "translated",
             "value" : "Whiten Paper"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙を白く"
+          }
         }
       }
     },
@@ -5847,6 +8637,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The page straightens itself and the paper turns white. Crafts get a clean background. Got a whole stack? Turn on Burst and keep snapping."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙は自動でまっすぐになり、地の色が白くなります。工作は背景を自動で切り抜きます。たくさんあるときは「連写」をオンにして、続けて撮影できます。"
           }
         }
       }
@@ -5859,6 +8655,12 @@
             "state" : "translated",
             "value" : "Edit"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集"
+          }
         }
       }
     },
@@ -5869,6 +8671,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を編集"
           }
         }
       }
@@ -5881,6 +8689,12 @@
             "state" : "translated",
             "value" : "Edit Child"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どもの情報を編集"
+          }
         }
       }
     },
@@ -5891,6 +8705,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit Label"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャプションを編集"
           }
         }
       }
@@ -5903,6 +8723,12 @@
             "state" : "translated",
             "value" : "Zoom"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拡大・縮小"
+          }
         }
       }
     },
@@ -5913,6 +8739,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resume"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続ける"
           }
         }
       }
@@ -5925,6 +8757,12 @@
             "state" : "translated",
             "value" : "Museum"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館"
+          }
         }
       }
     },
@@ -5935,6 +8773,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tags in Your Museum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館のタグ"
           }
         }
       }
@@ -5947,6 +8791,12 @@
             "state" : "translated",
             "value" : "The museum is empty"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館はまだ空っぽです"
+          }
         }
       }
     },
@@ -5957,6 +8807,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Background"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景"
           }
         }
       }
@@ -5969,6 +8825,12 @@
             "state" : "translated",
             "value" : "Auto-Remove Specks"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紙の小さな黒い点を自動で消す"
+          }
         }
       }
     },
@@ -5979,6 +8841,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep at least one part."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "少なくとも1つは残してください"
           }
         }
       }
@@ -5991,6 +8859,12 @@
             "state" : "translated",
             "value" : "Oldest First"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い順"
+          }
         }
       }
     },
@@ -6001,6 +8875,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Color Boost"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色をあざやかに"
           }
         }
       }
@@ -6013,6 +8893,12 @@
             "state" : "translated",
             "value" : "Processing…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理中…"
+          }
         }
       }
     },
@@ -6023,6 +8909,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Processing failed. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "処理できませんでした。もう一度お試しください"
           }
         }
       }
@@ -6035,6 +8927,12 @@
             "state" : "translated",
             "value" : "After"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補正後"
+          }
         }
       }
     },
@@ -6045,6 +8943,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Crop"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切り取り"
           }
         }
       }
@@ -6057,6 +8961,12 @@
             "state" : "translated",
             "value" : "Crop & Rotate"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切り取りと回転"
+          }
         }
       }
     },
@@ -6068,6 +8978,12 @@
             "state" : "translated",
             "value" : "Restore Artwork"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を戻す"
+          }
         }
       }
     },
@@ -6078,6 +8994,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Artworks to My Museum, Then Leave"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を自分の美術館にコピーして退出"
           }
         }
       }
@@ -6098,6 +9020,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Sign in to iCloud to create a Family Museum. Sign in to your Apple Account in the iPhone Settings app and try again."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族の美術館を作成するにはiCloudへのサインインが必要です。iPadの「設定」でApple Accountにサインインしてから、もう一度お試しください。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "家族の美術館を作成するにはiCloudへのサインインが必要です。iPhoneの「設定」でApple Accountにサインインしてから、もう一度お試しください。"
                 }
               }
             }
@@ -6144,6 +9084,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "先にiCloudにサインインしてください。iPadの「設定」でApple Accountにサインインしてから、もう一度お試しください。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "先にiCloudにサインインしてください。iPhoneの「設定」でApple Accountにサインインしてから、もう一度お試しください。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -6185,6 +9143,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "「冷蔵庫美術館 – はると」のようなアルバムを作るために、iPadがすべての写真へのアクセスを許可するか確認します。Appは作品を追加するだけで、写真を読み取ったりアップロードしたりすることはありません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "「冷蔵庫美術館 – はると」のようなアルバムを作るために、iPhoneがすべての写真へのアクセスを許可するか確認します。Appは作品を追加するだけで、写真を読み取ったりアップロードしたりすることはありません。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -6213,6 +9189,12 @@
             "state" : "translated",
             "value" : "Unlock Full Version"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フル版にアップグレード"
+          }
         }
       }
     },
@@ -6223,6 +9205,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
           }
         }
       }
@@ -6235,6 +9223,12 @@
             "state" : "translated",
             "value" : "Artist"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者"
+          }
         }
       }
     },
@@ -6245,6 +9239,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語"
           }
         }
       }
@@ -6257,6 +9257,12 @@
             "state" : "translated",
             "value" : "Label"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャプション"
+          }
         }
       }
     },
@@ -6267,6 +9273,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adjust"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調整"
           }
         }
       }
@@ -6279,6 +9291,12 @@
             "state" : "translated",
             "value" : "Adjust Avatar"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンを調整"
+          }
         }
       }
     },
@@ -6289,6 +9307,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回転"
           }
         }
       }
@@ -6312,6 +9336,12 @@
                 }
               }
             }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この%lld点はAppから削除され、写真には保存されません。"
           }
         },
         "zh-Hant" : {
@@ -6342,6 +9372,12 @@
             "state" : "translated",
             "value" : "No purchase found for this Apple Account"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このApple Accountには購入履歴がありません"
+          }
         }
       }
     },
@@ -6352,6 +9388,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This link isn’t a My Fridge Museum Family Museum invitation."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリンクは、冷蔵庫美術館の「家族の美術館」への招待ではありません。"
           }
         }
       }
@@ -6372,6 +9414,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "This phone can’t transcribe speech offline. The recording is kept."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPadはオフラインで音声認識ができないため、録音だけを残しました"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPhoneはオフラインで音声認識ができないため、録音だけを残しました"
                 }
               }
             }
@@ -6405,6 +9465,12 @@
             "state" : "translated",
             "value" : "The camera isn’t available on this device.\nGo back and tap “Photos” to pick from your library."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスではカメラを使えません\nキッチンに戻って「アルバム」から選べます"
+          }
         }
       }
     },
@@ -6416,6 +9482,12 @@
             "state" : "translated",
             "value" : "Looks like you kept this one already"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品はもう飾ってあるようです"
+          }
         }
       }
     },
@@ -6426,6 +9498,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It will be deleted from the app and won’t be saved to Photos."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品はAppから削除され、写真には保存されません。"
           }
         },
         "zh-Hant" : {
@@ -6468,6 +9546,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この作品では%lld個消しました"
+          }
         }
       }
     },
@@ -6479,6 +9563,12 @@
             "state" : "translated",
             "value" : "Couldn’t open this photo. Try another one."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真を開けませんでした。別の写真でお試しください。"
+          }
         }
       }
     },
@@ -6489,6 +9579,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t process this photo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この写真は処理できませんでした"
           }
         }
       }
@@ -6509,6 +9605,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "This phone has synced before, so it first checks that you’re still signed in to the same Apple Account (this protects artworks not uploaded yet). Connect to the internet and reopen the app to continue."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPadは以前に同期しているため、同じApple Accountでサインインしていることを確認してから同期します（まだアップロードされていない作品を守るためです）。インターネットに接続してAppを開き直すと再開します。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPhoneは以前に同期しているため、同じApple Accountでサインインしていることを確認してから同期します（まだアップロードされていない作品を守るためです）。インターネットに接続してAppを開き直すと再開します。"
                 }
               }
             }
@@ -6555,6 +9669,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPadにサインインしているApple Accountが、前回の同期時と異なります。このiPadの作品が削除されないよう、同期を一時停止しています。元のアカウントに戻すと再開します。新しいアカウントを使う場合は、先にiCloud同期をオフにしてから、「サポート・ご意見」からご連絡ください。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このiPhoneにサインインしているApple Accountが、前回の同期時と異なります。このiPhoneの作品が削除されないよう、同期を一時停止しています。元のアカウントに戻すと再開します。新しいアカウントを使う場合は、先にiCloud同期をオフにしてから、「サポート・ご意見」からご連絡ください。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -6596,6 +9728,24 @@
             }
           }
         },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "冷蔵庫に飾る作品のキャプションです。名前と誕生日はこのiPadにだけ記録され、次回からは入力不要です。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "冷蔵庫に飾る作品のキャプションです。名前と誕生日はこのiPhoneにだけ記録され、次回からは入力不要です。"
+                }
+              }
+            }
+          }
+        },
         "zh-Hant" : {
           "variations" : {
             "device" : {
@@ -6624,6 +9774,12 @@
             "state" : "translated",
             "value" : "This is the museum label that hangs with the artwork. The name and birthday are saved only on your devices and in your own iCloud, so you won’t have to enter them again."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫に飾る作品のキャプションです。名前と誕生日はお使いのデバイスとご自身のiCloudにだけ記録され、次回からは入力不要です。"
+          }
         }
       }
     },
@@ -6634,6 +9790,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That’s %lld so far. Tap the shutter for the next one."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld枚目です。シャッターで次を撮りましょう。"
           }
         }
       }
@@ -6646,6 +9808,12 @@
             "state" : "translated",
             "value" : "On the Fridge"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今回の作品"
+          }
         }
       }
     },
@@ -6656,6 +9824,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t turn on sync this time"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今回は同期をオンにできませんでした"
           }
         }
       }
@@ -6668,6 +9842,12 @@
             "state" : "translated",
             "value" : "Burst"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連写"
+          }
         }
       }
     },
@@ -6678,6 +9858,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Burst: snap one after another, then tap Done"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連写：1枚ずつ続けて撮り、最後に「完了」をタップ"
           }
         }
       }
@@ -6690,6 +9876,12 @@
             "state" : "translated",
             "value" : "Take several in a row, then sort them back in the kitchen"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続けてたくさん撮り、あとでキッチンで1枚ずつ整理"
+          }
         }
       }
     },
@@ -6700,6 +9892,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose an Artwork"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を選ぶ"
           }
         }
       }
@@ -6712,6 +9910,12 @@
             "state" : "translated",
             "value" : "Select"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択"
+          }
         }
       }
     },
@@ -6722,6 +9926,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selected: %1$lld. Their semester and age will follow the new date (%2$@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択した%1$lld点の日付をこの日に変更します。学期と年齢も合わせて変わります（%2$@）。"
           }
         }
       }
@@ -6734,6 +9944,12 @@
             "state" : "translated",
             "value" : "Choose"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択"
+          }
         }
       }
     },
@@ -6745,6 +9961,12 @@
             "state" : "translated",
             "value" : "Invite Family"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族を招待"
+          }
         }
       }
     },
@@ -6755,6 +9977,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invite Family / Manage Members"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族を招待／メンバーを管理"
           }
         }
       }
@@ -6779,6 +10007,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld点の作品がAppの中にしかありません"
+          }
         }
       }
     },
@@ -6801,6 +10035,12 @@
                 }
               }
             }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ飾っていない作品が%lld点あります"
           }
         }
       }
@@ -6825,6 +10065,12 @@
               }
             }
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残り%lld点。次の作品です。"
+          }
         }
       }
     },
@@ -6835,6 +10081,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No birthday yet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誕生日が未入力"
           }
         }
       }
@@ -6847,6 +10099,12 @@
             "state" : "translated",
             "value" : "Artwork not hung up yet"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ飾っていない作品"
+          }
         }
       }
     },
@@ -6857,6 +10115,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retake"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮り直す"
           }
         }
       }
@@ -6869,6 +10133,12 @@
             "state" : "translated",
             "value" : "Your own museum returns the next time you open the app"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appを開き直すと、自分の美術館に戻ります"
+          }
         }
       }
     },
@@ -6879,6 +10149,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the next time you open the app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appを開き直すと、家族の美術館に入ります"
           }
         }
       }
@@ -6891,6 +10167,12 @@
             "state" : "translated",
             "value" : "Auto-Detect Corners"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四隅を自動で検出し直す"
+          }
         }
       }
     },
@@ -6901,6 +10183,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record Your Child"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子どものお話を録音"
           }
         }
       }
@@ -6913,6 +10201,12 @@
             "state" : "translated",
             "value" : "Voice Note"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音"
+          }
         }
       }
     },
@@ -6923,6 +10217,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オン"
           }
         }
       }
@@ -6935,6 +10235,12 @@
             "state" : "translated",
             "value" : "Turn On iCloud Sync"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud同期をオンにする"
+          }
         }
       }
     },
@@ -6945,6 +10251,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフ"
           }
         }
       }
@@ -6957,6 +10269,12 @@
             "state" : "translated",
             "value" : "About"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このAppについて"
+          }
         }
       }
     },
@@ -6967,6 +10285,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
           }
         }
       }
@@ -6979,6 +10303,12 @@
             "state" : "translated",
             "value" : "Privacy Policy"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライバシーポリシー"
+          }
         }
       }
     },
@@ -6989,6 +10319,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leave Family Museum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館から退出"
           }
         }
       }
@@ -7001,6 +10337,12 @@
             "state" : "translated",
             "value" : "Leave the Family Museum?"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家族の美術館から退出しますか？"
+          }
         }
       }
     },
@@ -7011,6 +10353,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’ll go back to your own museum (the next time you open the app). You can copy the Family Museum’s artworks into your museum first."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出すると、自分の美術館に戻ります（Appを開き直すと反映）。家族の美術館の作品は、先に自分の美術館にコピーできます。"
           }
         }
       }
@@ -7023,6 +10371,12 @@
             "state" : "translated",
             "value" : "Albums like “My Fridge Museum – Mia” need Full Photo Access. With add-only access, artworks go to Recents."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「冷蔵庫美術館 – はると」のようなアルバムを作るには、写真への「フルアクセス」が必要です。「追加のみ」の場合は「最近の項目」に保存されます。"
+          }
         }
       }
     },
@@ -7033,6 +10387,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Camera access is needed to photograph artwork"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作品を撮影するにはカメラへのアクセスが必要です"
           }
         }
       }
@@ -7045,6 +10405,12 @@
             "state" : "translated",
             "value" : "Avatar"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコン"
+          }
         }
       }
     },
@@ -7055,6 +10421,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The avatar stays on your devices and in your own iCloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンはお使いのデバイスとご自身のiCloudにだけ保存されます。"
           }
         }
       }
@@ -7075,6 +10447,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "The avatar stays on this phone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "アイコンはこのiPadにだけ保存されます。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "アイコンはこのiPhoneにだけ保存されます。"
                 }
               }
             }
@@ -7108,6 +10498,12 @@
             "state" : "translated",
             "value" : "Paint covers most of the paper, so only the lighting was adjusted."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵の具が紙をほぼ覆っているため、明るさだけを軽く整えました"
+          }
         }
       }
     },
@@ -7118,6 +10514,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "View"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
           }
         }
       }
@@ -7130,6 +10532,12 @@
             "state" : "translated",
             "value" : "Curator"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "館長"
+          }
         }
       }
     },
@@ -7140,6 +10548,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Curator’s iCloud storage is full"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "館長のiCloudストレージがいっぱいです"
           }
         }
       }
@@ -7152,6 +10566,12 @@
             "state" : "translated",
             "value" : "Tap a part to keep or remove it. At least one has to stay."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残す部分・消す部分をタップしてください。少なくとも1つは残します。"
+          }
         }
       }
     },
@@ -7162,6 +10582,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tap What to Keep"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残す部分をタップ"
           }
         }
       }
