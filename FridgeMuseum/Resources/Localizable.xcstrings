@@ -232,7 +232,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appは個人情報を一切収集しません。アカウント登録も不要です。"
+            "value" : "このAppは個人情報を一切収集しません。アカウント登録も不要です。"
           }
         }
       }
@@ -249,7 +249,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appは個人情報を一切収集しません。アカウント登録も不要です。iCloud同期をオンにすると、作品はご自身のiCloudにだけ保存されます。"
+            "value" : "このAppは個人情報を一切収集しません。アカウント登録も不要です。iCloud同期をオンにすると、作品はご自身のiCloudにだけ保存されます。"
           }
         }
       }
@@ -266,7 +266,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App内課金（StoreKit）、カメラ、写真、Vision、音声認識はすべてAppleのシステム機能です。他社製のライブラリは使用していません。"
+            "value" : "App内課金（StoreKit）、カメラ、写真、Vision、音声認識はすべてAppleのシステム機能です。サードパーティ製のライブラリは使用していません。"
           }
         }
       }
@@ -315,13 +315,13 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Appは繁体字中国語・英語・日本語に対応しています。最初はiPadの言語設定に合わせて表示されます。"
+                  "value" : "このAppは繁体字中国語・英語・日本語に対応しています。通常はiPadの言語設定に合わせて表示されます。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Appは繁体字中国語・英語・日本語に対応しています。最初はiPhoneの言語設定に合わせて表示されます。"
+                  "value" : "このAppは繁体字中国語・英語・日本語に対応しています。通常はiPhoneの言語設定に合わせて表示されます。"
                 }
               }
             }
@@ -1184,7 +1184,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カラー"
+            "value" : "イメージカラー"
           }
         }
       }
@@ -4354,7 +4354,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "白い線を左右にドラッグして、補正前と後を比べられます"
+            "value" : "白い線を左右にドラッグして、補正前と補正後を比べられます"
           }
         }
       }
@@ -5351,7 +5351,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Looks like a flat drawing, so it’s switched to Drawing."
+            "value" : "Looks like a flat drawing. Switched to Drawing."
           }
         },
         "ja" : {
@@ -5368,7 +5368,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Looks like a 3D craft, so it’s switched to Craft."
+            "value" : "Looks like a 3D craft. Switched to Craft."
           }
         },
         "ja" : {
@@ -5646,7 +5646,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "平面の絵ですか？"
+            "value" : "もしかして平面の絵ですか？"
           }
         }
       }
@@ -5663,7 +5663,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "立体の工作ですか？"
+            "value" : "もしかして立体の工作ですか？"
           }
         }
       }
@@ -6443,13 +6443,13 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はすべてこのiPadの中だけで処理され、アップロードされません。Appは個人情報を一切収集しません。"
+                  "value" : "写真はすべてこのiPadの中だけで処理され、アップロードされません。このAppは個人情報を一切収集しません。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はすべてこのiPhoneの中だけで処理され、アップロードされません。Appは個人情報を一切収集しません。"
+                  "value" : "写真はすべてこのiPhoneの中だけで処理され、アップロードされません。このAppは個人情報を一切収集しません。"
                 }
               }
             }
@@ -8190,13 +8190,13 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はこのiPadの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。Appは個人情報を一切収集しません。"
+                  "value" : "写真はこのiPadの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。このAppは個人情報を一切収集しません。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "写真はこのiPhoneの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。Appは個人情報を一切収集しません。"
+                  "value" : "写真はこのiPhoneの中だけで処理されます。iCloud同期をオンにすると、作品はご自身のiCloudに保存され、開発者が見ることはできません。このAppは個人情報を一切収集しません。"
                 }
               }
             }
@@ -8658,7 +8658,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "よければ、写真に保存するか「飾る」をタップしてください。"
+            "value" : "よければ「写真に保存」か「飾る」をタップしてください。"
           }
         },
         "zh-Hant" : {
