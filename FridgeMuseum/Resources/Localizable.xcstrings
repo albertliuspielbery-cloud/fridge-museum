@@ -10112,7 +10112,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1×"
+            "value" : "1x"
           }
         },
         "ja" : {
@@ -10129,7 +10129,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0.5× Ultra Wide"
+            "value" : "0.5x Ultra Wide"
           }
         },
         "ja" : {
@@ -10163,13 +10163,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For a big sheet that doesn't fit."
+            "value" : "For a big sheet that doesn’t fit."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "大きな絵が入りきらないときに"
+          }
+        }
+      }
+    },
+    "畫太大放不進來？點「.5」拍寬一點" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too big to fit? Tap “.5” for a wider view"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵が入りきらないときは「.5」で広く撮れます"
           }
         }
       }
