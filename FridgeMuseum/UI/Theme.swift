@@ -173,6 +173,12 @@ enum FMFont {
     static var display: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "Huninn-Regular" }
     static var regular: String { AppLanguage.isJapanese ? "HiraMaruProN-W4" : "ChironGoRoundTC-Regular" }
     static var bold: String { AppLanguage.isJapanese ? "HiraginoSans-W6" : "ChironGoRoundTC-Bold" }
+
+    /// Extra space between wrapped lines, set once at the root (environment `lineSpacing`; a view's own wins).
+    /// Hiragino's line height on iOS is only its em box (its glyphs even reach past it), about 15 % tighter than the
+    /// bundled fonts' 1.12–1.18 em, so wrapped Japanese lines would nearly touch. Single lines are unaffected, so
+    /// fixed-height pills and the magnet letters keep their size. Chinese and English: 0, exactly as before.
+    static var wrappedLineSpacing: CGFloat { AppLanguage.isJapanese ? 4 : 0 }
 }
 
 extension Font {
