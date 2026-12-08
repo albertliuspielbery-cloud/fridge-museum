@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# 選用 Xcode 26（App Store 規定要用 iOS 26 SDK 打包）。找不到就直接失敗並說明。
+# 選用 Xcode 27（iOS 27 SDK）打包與測試；Albert 2026-12-08 指定。雲端電腦用 GitHub 的 xcode-27 映像。找不到就直接失敗並說明。
 set -euo pipefail
+WANT="${XCODE_MAJOR:-27}"
 ls -d /Applications/Xcode*.app || true
-X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+X=$(ls -d /Applications/Xcode_${WANT}*.app 2>/dev/null | sort -V | tail -1 || true)
+if [ -z "$X" ] && [ -d /Applications/Xcode.app ] \
+   && /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -version | head -1 | grep -q "^Xcode ${WANT}\."; then
+  X=/Applications/Xcode.app
+fi
 if [ -z "$X" ]; then
-  echo "::error::這台雲端電腦沒有 Xcode 26（App Store 規定要用 iOS 26 SDK），請把 runs-on 換成有 Xcode 26 的 macOS 映像"
+  echo "::error::這台雲端電腦沒有 Xcode ${WANT}，請把 runs-on 換成 xcode-${WANT} 映像"
   exit 1
 fi
 sudo xcode-select -s "$X/Contents/Developer"

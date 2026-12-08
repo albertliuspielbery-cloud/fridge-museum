@@ -27,11 +27,11 @@ env:
 jobs:
   test:
     name: 模擬器編譯＋單元測試
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: 用 Xcode 26（App Store 規定要用 iOS 26 SDK 打包）
+      - name: 用 Xcode 27（iOS 27 SDK）
         run: ci/select_xcode.sh
       - name: 產生 Xcode 專案（XcodeGen）
         run: |
@@ -67,11 +67,11 @@ jobs:
     name: 簽名、打包、上傳
     needs: test
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: 用 Xcode 26（App Store 規定要用 iOS 26 SDK 打包）
+      - name: 用 Xcode 27（iOS 27 SDK）
         run: ci/select_xcode.sh
       - name: 產生 Xcode 專案（XcodeGen）
         run: |

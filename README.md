@@ -57,10 +57,10 @@ App 識別碼預設是 `tw.starlight.fridgemuseum`。要換的話，在同一頁
 
 ### 需求
 
-- 雲端：GitHub Actions `macos-15` runner，**Xcode 26**（App Store 規定 iOS 26 SDK；`ci/select_xcode.sh` 挑最新的 Xcode_26*.app，沒有就報錯，並補裝 Metal Toolchain），XcodeGen。
+- 雲端：GitHub Actions `xcode-27` runner，**Xcode 27**（iOS 27 SDK；`ci/select_xcode.sh` 挑最新的 Xcode_27*.app，沒有就報錯，並補裝 Metal Toolchain），XcodeGen。
 - 簽名：`ci/ci_sign.py` 用 API 金鑰建立／重用 Apple Distribution 憑證和 `IOS_APP_STORE` 描述檔「FridgeMuseum AppStore CI」，
   App 識別碼不存在會用 `POST /bundleIds` 自動登記；手動簽名設定以 xcodebuild 參數帶入（不改專案檔）。
-- 本機（如果有 Mac）：Xcode 26，`brew install xcodegen && xcodegen generate`，打開 `FridgeMuseum.xcodeproj`。
+- 本機（如果有 Mac）：Xcode 27，`brew install xcodegen && xcodegen generate`，打開 `FridgeMuseum.xcodeproj`。
   在 Xcode 的 Signing 選自己的 Team 就能免費裝到自己的 iPhone（免費帳號 7 天後要重裝）。
 - 最低支援 iOS 18，Swift 6（strict concurrency: complete；明確固定 `SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated`，不用 Xcode 26 新專案的 MainActor 預設），iPhone only，直式。
 - 版權字串只定義在 `project.yml` 的 `APP_COPYRIGHT`（目前「© 星光工作室 Starlight Studio」，待確認）。
@@ -73,7 +73,7 @@ MV + `@Observable`。三個模組以資料夾區分（之後可以拆成 Swift P
 project.yml                     XcodeGen 設定（Info.plist 權限說明、Metal CI kernel 旗標、Bundle ID 變數）
 .github/workflows/ios.yml       推到 main：模擬器編譯＋單元測試；手動勾「上傳」：簽名＋上傳 TestFlight
 .github/workflows/bundle-id.yml 「準備 App 識別碼」：只登記 Bundle ID
-ci/                             CI 小工具（選 Xcode 26、挑模擬器、整理紀錄並列成註記、ci_sign.py 簽名）
+ci/                             CI 小工具（選 Xcode 27、挑模擬器、整理紀錄並列成註記、ci_sign.py 簽名）
 FridgeMuseum/
   App/          FridgeMuseumApp、AppModel（拍照→處理→存檔流程、Toast）、RootView（導覽）
   CaptureKit/   CameraController（AVCaptureSession、即時 Vision 紙張偵測、拍照）

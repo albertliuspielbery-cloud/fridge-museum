@@ -76,7 +76,7 @@
 
 ## 4. iOS App（`/`）
 
-- Bundle ID `tw.starlight.fridgemuseum`，iOS 18+，Swift 6，Xcode 26（App Store 規定 iOS 26 SDK）。XcodeGen：`project.yml`。
+- Bundle ID `tw.starlight.fridgemuseum`，iOS 18+，Swift 6，Xcode 27（iOS 27 SDK，Albert 12/8 指定；雲端用 GitHub 的 `xcode-27` 映像）。XcodeGen：`project.yml`。
 - 結構：`FridgeMuseum/App`（AppModel、RootView、DemoMode 只在 Debug）、`UI/`、`ArchiveKit/`（SwiftData：Child、Artwork；1.2.0 起完整版可開 iCloud 同步，見「1.2.0 iCloud 同步」）、`CaptureKit/`、`ProcessingKit/`（API 見 `ProcessingKit/API.md`）、`StoreKit/`（API 見 `StoreKit/API.md`）、`Resources/`（素材、字型 Huninn + Chiron GoRound TC 子集，OFL）。
 - 字串：`Localizable.xcstrings`、`InfoPlist.xcstrings`、`StoreKit/Paywall.xcstrings`、小工具的 `Localizable.xcstrings`（zh-Hant + en + ja；ja 是 1.5 加的）。工具：`tools/make_strings.py`、`tools/l10n_scan.py`、`tools/sprite_to_assets.py`、`tools/subset_fonts.py`。
 - 日文（1.5）：不在字串目錄裡的文字（示範資料、學期、年級、建議標籤、語言名稱）用 `AppLanguage.pick(zh:en:ja:)` 或 `isJapanese`；標點、「」引號、不空格這類排版用 `AppLanguage.isCJK`（中日都算）。內附的 Huninn／Chiron 是繁中子集、沒有假名，所以日文介面改用系統的 Hiragino Maru Gothic（粗體 Hiragino Sans W6），在 `FMFont`。Hiragino 的行高比較擠，日文換行的文字多 4 pt 行距（`FMFont.wrappedLineSpacing`，在 App 最外層設一次；中英文是 0，和以前一樣）。

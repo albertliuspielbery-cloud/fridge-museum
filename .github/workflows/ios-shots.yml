@@ -33,11 +33,11 @@ concurrency:
 jobs:
   shots:
     name: 模擬器截圖
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-      - name: 用 Xcode 26
+      - name: 用 Xcode 27
         run: ci/select_xcode.sh
       - name: 產生 Xcode 專案（XcodeGen）
         run: |
@@ -50,9 +50,9 @@ jobs:
             UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py --ipad "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M4)" "iPad Air 13-inch (M3)")
           elif [[ "$GITHUB_REF_NAME" == store/* ]]; then
             # App Store 截圖要 6.9 吋（1320×2868）
-            UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 17 Pro Max" "iPhone 16 Pro Max")
+            UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 18 Pro Max" "iPhone 17 Pro Max" "iPhone 16 Pro Max")
           else
-            UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 17 Pro" "iPhone 16 Pro" "iPhone 17" "iPhone 16")
+            UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 18 Pro" "iPhone 17 Pro" "iPhone 16 Pro" "iPhone 17" "iPhone 16")
           fi
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true

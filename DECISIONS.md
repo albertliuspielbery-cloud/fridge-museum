@@ -57,7 +57,7 @@
 **技術選擇：**
 - 網頁版勞作去背用 U²-Netp（可商用）；刻意避開 BRIA RMBG（非商用授權）與來源不明的模型。App 改用 Apple Vision 主體去背，不用第三方模型。
 - 匯出解析度：畫作 4096px、勞作 3072px（為作品書印刷），處理用 2400px。
-- 沒有 Mac：用 GitHub Actions 雲端 Mac（Xcode 26）打包，簽名流程沿用星光的 ci_sign.py。
+- 沒有 Mac：用 GitHub Actions 雲端 Mac 打包（1.5 起 Xcode 27，Albert 12/8 指定），簽名流程沿用星光的 ci_sign.py。
 
 **範例照片隱私：** 孩子的畫作與國旗勞作照片已在公開 repo 與 App 內；Claude 提醒後擁有者選 C「照現在這樣」。其餘 4 張實拍測試照片沒有放上公開 repo。
 

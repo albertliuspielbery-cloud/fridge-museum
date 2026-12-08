@@ -18,13 +18,13 @@ on:
 jobs:
   schema:
     name: 匯入 CloudKit schema 到開發環境
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       CONTAINER: iCloud.tw.starlight.fridgemuseum
     steps:
       - uses: actions/checkout@v5
-      - name: 用 Xcode 26
+      - name: 用 Xcode 27
         run: ci/select_xcode.sh
       - name: 匯入並核對
         env:

@@ -1,4 +1,4 @@
-"""印出一台可用 iPhone 模擬器的 UDID（選最新的 iOS 版本；Xcode 26 會是 iOS 26）。
+"""印出一台可用 iPhone 模擬器的 UDID（選最新的 iOS 版本；Xcode 27 會是 iOS 27）。
 
 Usage: xcrun simctl list devices available -j | python3 ci/pick_simulator.py
 """
