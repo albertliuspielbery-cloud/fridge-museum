@@ -1,6 +1,7 @@
 # 離線測試 ci_metadata.py 的流程（假的 App Store Connect，不連網）：python3 ci/test_ci_metadata.py
 # 測：--dry-run 不寫入、第一次填好、重跑不再寫入、截圖組滿 10 張時的替換與排序、第一版不送 whatsNew、審查中不動、
-#     iPad 13 吋截圖組（新增時 iPhone 那組不動）、check() 的截圖檢查、listing.json 舊的截圖格式
+#     iPad 13 吋截圖組（新增時 iPhone 那組不動）、check() 的截圖檢查、listing.json 舊的截圖格式、
+#     SHOTS_OPTIONAL 的語言（ja）還沒有截圖時跳過（不算錯、不上傳），只放一部分時要放齊
 # 截圖用暫存資料夾裡的假 PNG（只有檔頭），不讀 appstore/screenshots/
 import sys, os, re, json, struct, shutil, atexit, tempfile, itertools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -190,10 +191,10 @@ print('--- iPad group added: iPad sets created and filled, iPhone sets untouched
 SHOTS['v'] = GROUPS
 iphone_sets = {k: list(S['order'][k]) for k, v in S['sets'].items() if v['t'] == 'APP_IPHONE_67'}
 iphone_shots = {i: dict(S['shots'][i]) for o in iphone_sets.values() for i in o}
-assert len(iphone_sets) == 2, S['sets']
+assert len(iphone_sets) == len(M.LOCALES), S['sets']
 w = run(); print(w)
 ipad_sets = {k: v for k, v in S['sets'].items() if v['t'] == 'APP_IPAD_PRO_3GEN_129'}
-assert len(ipad_sets) == 2, S['sets']
+assert len(ipad_sets) == len(M.LOCALES), S['sets']
 for k, v in ipad_sets.items():
     loc = S['vlocs'][v['loc']]['locale']
     names = [S['shots'][i]['fileName'] for i in S['order'][k]]
@@ -203,7 +204,7 @@ for k, o in iphone_sets.items():
 assert all(S['shots'][i]['fileName'] == a['fileName'] for i, a in iphone_shots.items())
 assert not [x for x in w if x[0] == 'DELETE'], w
 assert not [x for x in w if any(k in x[1] for k in iphone_sets)], w
-assert len([x for x in w if x == ('POST', '/v1/appScreenshots')]) == 2 * IPAD_COUNT, w
+assert len([x for x in w if x == ('POST', '/v1/appScreenshots')]) == len(M.LOCALES) * IPAD_COUNT, w
 assert any('iPad 13 吋' in r for r in M.report), M.report
 print('--- rerun with both groups: no writes'); w = run(); assert not w, w
 print('--- changed iPad file: only that one re-uploaded in the iPad set')
@@ -237,6 +238,26 @@ assert not shot_errs(), shot_errs()
 assert M.shot_name('zh-Hant', g[0], 1, 'abcdef0123456789') == 'zh-Hant-01-abcdef0123.png'
 assert M.shot_name('zh-Hant', M.shot_groups({'screenshots': GROUPS})[1], 1, 'abcdef0123456789') == 'zh-Hant-ipad-01-abcdef0123.png'
 print('--- old format rerun: no writes, iPad sets left alone'); w = run(); assert not w, w
+print('--- optional locale (ja) without screenshots: no check error, nothing uploaded, its sets left alone')
+assert 'ja' in M.SHOTS_OPTIONAL and 'ja' in M.LOCALES
+SHOTS['v'] = GROUPS
+fake_png(p_ipad, (2064, 2752), 'zh-Hant-ipad-3')  # removed above for the old-format case; same bytes as uploaded
+ja_dir = os.path.join(TMP, 'ja')
+shutil.move(ja_dir, ja_dir + '.away')
+assert not shot_errs(), shot_errs()
+ja_sets = {k: list(S['order'][k]) for k, v in S['sets'].items() if S['vlocs'][v['loc']]['locale'] == 'ja'}
+w = run(); print(w)
+assert not w, w
+assert {k: S['order'][k] for k in ja_sets} == ja_sets
+assert any('截圖 ja' in r and '沿用主要語言' in r for r in M.report), M.report
+print('--- optional locale with only some screenshots: check() asks for the rest')
+os.makedirs(ja_dir)
+fake_png(os.path.join(ja_dir, '01.png'), (1320, 2868), 'ja-iphone-1')
+e = shot_errs(); assert len(e) == M.SHOT_COUNT - 1 and all('ja' in x for x in e), e
+shutil.rmtree(ja_dir)
+shutil.move(ja_dir + '.away', ja_dir)
+assert not shot_errs(), shot_errs()
+SHOTS['v'] = IPHONE_OLD
 print('--- released app: whatsNew sent')
 S['versions']['v0'] = {'versionString': '1.0.5', 'appStoreState': 'READY_FOR_SALE', 'appVersionState': 'READY_FOR_DISTRIBUTION'}
 w = run('--no-screenshots', '--version', M.parse_metadata_md()['whatsNewVersion']); print(w); assert any('whatsNew' in v for v in S['vlocs'].values())

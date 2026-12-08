@@ -5,6 +5,7 @@
 #   App 資料（每個語言）：名稱、副標題、隱私權政策網址；主要／次要類別；年齡分級問卷
 #   版權、App 審查備註（不填聯絡人姓名電話：缺的話提醒擁有者到 ASC 填）
 #   截圖：iPhone 6.9 吋（1320×2868）、iPad 13 吋（2064×2752）各一組，每個語言照順序，新的全部上傳成功才刪舊的
+#     SHOTS_OPTIONAL 的語言（ja）某一組一張截圖都還沒有時，那一組先跳過：App Store 會沿用主要語言（zh-Hant）的截圖
 #     listing.json 的 screenshots 是一串截圖組：{dir, displayTypes, size, count}；檔案在 appstore/screenshots/<語言>/<dir>/NN.png
 #     （dir 空字串 = 直接放在語言資料夾，iPhone 用這個）。舊格式（單一個 {displayTypes}）當成一組 iPhone。
 # **永遠不會送審**：不碰 reviewSubmissions／appStoreVersionSubmissions（call() 也會擋）。也不選建置版本、
@@ -29,7 +30,10 @@ TITLE = 'App Store 上架資料'
 # Apple 的字數上限（字元）
 LIMITS = {'name': 30, 'subtitle': 30, 'promotionalText': 170, 'description': 4000, 'keywords': 100,
           'whatsNew': 4000, 'reviewNotes': 4000}
-LOCALES = ('zh-Hant', 'en-US')
+LOCALES = ('zh-Hant', 'en-US', 'ja')
+# 可以暫時沒有截圖的語言：某一組（iPhone／iPad）一張都沒有時不算錯，也不上傳，App Store 沿用主要語言的截圖；
+# 只要放了一張，那一組就要放齊。
+SHOTS_OPTIONAL = ('ja',)
 SHOT_SIZE = (1320, 2868)
 SHOT_COUNT = 7
 MAX_SHOTS_PER_SET = 10
@@ -143,6 +147,11 @@ def shot_files(locale, group=None):
     return [os.path.join(d, f'{i:02d}.png') for i in range(1, n + 1)]
 
 
+def shots_skipped(locale, group):
+    """True when an optional locale has no screenshot of this group yet (App Store shows the primary language's)."""
+    return locale in SHOTS_OPTIONAL and not any(os.path.isfile(p) for p in shot_files(locale, group))
+
+
 def shot_name(locale, group, i, md5):
     # iPhone（dir 空）維持原本的檔名，已經傳過的才認得出來；其他組加上 dir，各組檔名不會撞在一起
     prefix = f'{locale}-{group["dir"]}' if group['dir'] else locale
@@ -193,6 +202,8 @@ def check(listing):
         if not 1 <= g['count'] <= MAX_SHOTS_PER_SET:
             errs.append(f'{dev} 截圖張數 {g["count"]} 不對（1～{MAX_SHOTS_PER_SET}）')
         for loc in LOCALES:
+            if shots_skipped(loc, g):
+                continue
             for p in shot_files(loc, g):
                 try:
                     rel = os.path.relpath(p, ROOT)
@@ -555,6 +566,9 @@ def shot_state(s):
 def screenshots(loc_ids, listing):
     for g in shot_groups(listing):
         for loc in LOCALES:
+            if shots_skipped(loc, g):
+                report.append(f'截圖 {loc} {g["device"]}：還沒有，App Store 沿用主要語言的截圖')
+                continue
             screenshot_set(loc_ids.get(loc), loc, g)
 
 
