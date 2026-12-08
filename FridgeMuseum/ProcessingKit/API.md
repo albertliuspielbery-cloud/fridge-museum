@@ -194,6 +194,13 @@ Depth travels inside the original photo, never in the data model: the camera emb
 `embedsDepthDataInPhoto`) where the device can deliver it at the current lens; library Portrait photos may already have
 it. `ingest` stores the original bytes unchanged, so ImageIO reads it back on every render (deterministic).
 
+Camera (`fix/camera-1x`, `CaptureKit/DepthCapture.swift`): iPhones whose camera is a dual-wide / triple virtual device
+and that deliver depth at the first switch-over zoom (`DepthCapturePolicy.lensChoice`) open on that 1× main lens (zoom
+2.0 today) with depth on, and show a 0.5× / 1× toggle (`CameraLens`); 0.5× (zoom 1.0) turns depth off first — with depth
+on, a virtual device throws on zoom factors outside fixed depth ranges. The virtual device is kept, so iOS still moves to
+the ultra-wide for close-ups; such a photo may come without depth, and the check then falls back to the image cues.
+iPads, single-lens phones and devices without depth at 1× keep zoom 1.0 and no toggle, as before.
+
 ```swift
 struct DepthMap: Sendable, Equatable        // disparity (bigger = closer), upright, row 0 = top; 0/NaN = hole
 enum DepthReader { static func read(from: Data, maxEdge: Int = 1024) -> DepthMap? }   // aux disparity/depth → AVDepthData
@@ -204,7 +211,11 @@ enum TablePlane {                            // disparity of a plane is affine i
 enum KindClassifier {
     static func classify(depth: DepthMap, paperQuad: Quad?) -> KindSuggestion          // depth verdict
     static func imageCues(current:paper:foreground:scores:) -> KindSuggestion          // no depth: ≤ 0.6, asks only
+    static func looksLikeObjectOnTable(paper:foreground:) -> Bool                      // flat, detector outline (below)
 }
+struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument? }
+// PaperDetection (1.5, kind check only): document: Quad? (Vision's ≥ 0.5 outline, also when its faint edge sent the
+// decision to the detector), detectorScore: Double? (diagnostics). Neither changes the outline or the render.
 struct KindSuggestion { var kind: ArtworkKind?; var confidence: Double; var basis: Basis; var reason: String
                         var scores: KindScores; func action(current: ArtworkKind) -> KindAction }
 enum KindAction { case keep, switchTo(ArtworkKind), suggest(ArtworkKind) }   // switch: depth only, ≥ 0.75; ask: ≥ 0.55
@@ -225,8 +236,12 @@ pixels sit on the outer band (curled edges → 0.65) or the object is a long cre
 big flat-topped block → craft 0.7 (ask). High objects running off the photo edge (a hand) → no opinion. Low relief only
 (stickers, cotton) → flat 0.8 on an outline, 0.6 without. Noise > 1 % or a low-quality map caps at 0.7; > 2 % noise,
 < 50 % readings or < 45 % plane inliers → no opinion. Without depth (`imageCues`): flat capture, no sheet found, Vision
-sees a compact non-rectangular object → ask craft; craft capture, Vision found the sheet and the foreground is that
-sheet (IoU ≥ 0.8) → ask flat.
+sees a compact non-rectangular object → ask craft; flat capture, the outline came from the brightness detector only and
+Vision's foreground is one compact object (1–35 % of the photo, ≤ 3 instances, ≤ 1 photo side) that is not the outline
+(IoU < 0.3, outline ≥ 3× its area), not in its middle (< 90 % inside the outline shrunk to 75 %) and not matched by a
+≥ 0.5 Vision document outline (IoU < 0.5: white paper on a white table) → ask craft (`objectOnTable`: a box on a white
+marble table taken for the sheet); craft capture, Vision found the sheet and the foreground is that sheet (IoU ≥ 0.8) →
+ask flat. The diagnostics card prints `paper <method> area <outline share> det <detector score>` and `fg … iou mid doc`.
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
 before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
