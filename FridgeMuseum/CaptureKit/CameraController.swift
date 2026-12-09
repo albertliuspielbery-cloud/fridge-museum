@@ -59,6 +59,9 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// 0.5× / 1× when the camera offers the choice (phones with a dual-wide / triple camera and depth at 1×).
     private var lensZooms: LensZooms?
     private var lens: CameraLens = .ultraWide
+    /// Tap to focus: the tapped point is in use (iOS's own focus comes back when the scene changes).
+    private var tapFocused = false
+    private var subjectAreaObserver: (any NSObjectProtocol)?
     // videoQueue only
     private var lastDetection: CFAbsoluteTime = 0
     private var smoothed: [CGPoint]?
@@ -87,6 +90,53 @@ final class CameraController: NSObject, @unchecked Sendable {
 
     /// Whether this camera has a flashlight (after `start()`).
     var hasTorch: Bool { device?.hasTorch ?? false }
+
+    /// Whether a tap on the preview can move the focus (after `start()`).
+    var canTapToFocus: Bool {
+        guard let device else { return false }
+        return device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)
+    }
+
+    deinit {
+        if let subjectAreaObserver { NotificationCenter.default.removeObserver(subjectAreaObserver) }
+    }
+
+    /// Tap to focus (fix/tap-focus): focus once on `devicePoint` (capture-device coordinates, like `LiveQuad`) and keep
+    /// it there until the scene changes (subject area change), then iOS's own continuous focus again. Only the focus
+    /// moves: exposure stays automatic, since metering on a tapped white sheet would darken the whole photo. The
+    /// 「太近了」 watch keeps working (it reads the lens, whatever the focus mode).
+    func focus(at devicePoint: CGPoint) {
+        sessionQueue.async {
+            guard self.isConfigured, self.session.isRunning, let device = self.device,
+                  device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) else { return }
+            do {
+                try device.lockForConfiguration()
+            } catch {
+                return
+            }
+            // The point first, then the mode: the point only takes effect when a focus mode is set.
+            device.focusPointOfInterest = CGPoint(x: min(max(devicePoint.x, 0), 1), y: min(max(devicePoint.y, 0), 1))
+            device.focusMode = .autoFocus
+            device.isSubjectAreaChangeMonitoringEnabled = true
+            device.unlockForConfiguration()
+            self.tapFocused = true
+        }
+    }
+
+    /// sessionQueue only. After a tap to focus: back to the camera's own focus (continuous, in the middle, no scene watch).
+    private func resetTapFocus() {
+        guard tapFocused, let device else { return }
+        tapFocused = false
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            return
+        }
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        device.isSubjectAreaChangeMonitoringEnabled = false
+        device.unlockForConfiguration()
+    }
 
     /// 1.5: depth with each photo — on, or why not (after `start()`; the diagnostics line shows it).
     func depthStatus() -> CameraDepthStatus {
@@ -117,6 +167,7 @@ final class CameraController: NSObject, @unchecked Sendable {
     func stop() {
         sessionQueue.async {
             self.applyTorch(false)
+            self.resetTapFocus()    // the device is shared and keeps its focus settings
             if self.session.isRunning { self.session.stopRunning() }
             // The device (shared, it keeps its zoom) must be free to zoom in the next camera session: with depth on, a
             // virtual device only allows its depth zoom factors.
@@ -243,6 +294,13 @@ final class CameraController: NSObject, @unchecked Sendable {
             session.addOutput(videoOutput)
         }
         self.device = device
+        // Tap to focus: when the scene changes after a tap, iOS's own focus again (like the Camera app).
+        subjectAreaObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: device, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.sessionQueue.async { self.resetTapFocus() }
+        }
         let iso = Double(device.activeFormat.maxISO)
         lock.withLock { maxISO = iso }
         isConfigured = true
@@ -306,6 +364,7 @@ final class CameraController: NSObject, @unchecked Sendable {
         }
         if setZoom(zooms.zoom(for: want), on: device) {
             lens = want
+            resetTapFocus()     // the tapped point was on the other view
             // The outline smoothing would blend frames of the two views for a moment: start it afresh.
             videoQueue.async {
                 self.smoothed = nil
@@ -374,6 +433,7 @@ final class CameraController: NSObject, @unchecked Sendable {
         r.lensPosition = Double(optics.lensPosition)
         r.focusMode = Self.focusModeName(optics.focusMode)
         r.adjustingFocus = optics.isAdjustingFocus
+        r.tapFocus = tapFocused ? true : nil
         r.minimumFocusDistanceMM = optics.minimumFocusDistance
         r.iso = Double(optics.iso)
         let t = optics.exposureDuration.seconds

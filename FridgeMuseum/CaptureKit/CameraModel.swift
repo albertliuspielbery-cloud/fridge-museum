@@ -104,6 +104,13 @@ final class CameraModel {
         liveQuad = nil
     }
 
+    /// Tap to focus (the preview): true when the camera focuses there — the preview then shows its focus square.
+    func focus(at devicePoint: CGPoint) -> Bool {
+        guard state == .running, !isInterrupted, !isCapturing, !isSwitchingLens, controller.canTapToFocus else { return false }
+        controller.focus(at: devicePoint)
+        return true
+    }
+
     /// The flashlight button.
     func toggleTorch() {
         guard state == .running, hasTorch else { return }

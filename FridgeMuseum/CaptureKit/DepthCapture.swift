@@ -228,6 +228,8 @@ struct CaptureRecord: Sendable, Equatable, Codable {
     var focusMode: String?
     var adjustingFocus: Bool?
     var minimumFocusDistanceMM: Int?
+    /// fix/tap-focus: the parent tapped the preview to focus (nil: the camera's own focus; optional so older logs decode).
+    var tapFocus: Bool?
     var iso: Double?
     var exposureSeconds: Double?
     var torchOn = false
@@ -245,6 +247,7 @@ struct CaptureRecord: Sendable, Equatable, Codable {
         parts.append("depth \(depthRequested ? "on" : "off")→\(depthInPhoto ? "WITH" : "NO")")
         if let lensPosition { parts.append(String(format: "lensPos %.2f", lensPosition)) }
         if let minimumFocusDistanceMM, minimumFocusDistanceMM > 0 { parts.append("minFocus \(minimumFocusDistanceMM)mm") }
+        if tapFocus == true { parts.append("tap focus") }
         if tooCloseHint { parts.append("TOO CLOSE") }
         return parts.joined(separator: " · ")
     }
