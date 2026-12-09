@@ -16,9 +16,10 @@ struct RaisedRegion: Sendable, Equatable {
 
 /// 1.5: depth helps the craft cut-out (recipes made by 1.5 or later, `ProcessingRecipe.usesDepthAssist`).
 /// Whatever stands clearly above the table belongs to the craft even when it is the table's own colour (a white craft
-/// on a white table), so raised pieces that lie on the Vision mask (or the colour method's) are added to it. Union
-/// only: depth never removes what the mask kept (the paper under clay, a flat part). Everything is deterministic, so
-/// re-rendering the same original gives the same mask.
+/// on a white table), so raised pieces that lie on the Vision mask (or the colour method's) are added to it (`union`:
+/// it never removes what the mask kept — the paper under clay, a flat part). Since 12/9 round 4, `trimBackground` runs
+/// first and does remove from the mask what stands behind the craft (a wall socket, a lamp), never the craft's own
+/// parts. Everything is deterministic, so re-rendering the same original gives the same mask.
 ///
 /// 12/9 third round (an iPad in its case, a transparent cup, on the device): things standing further back on the same
 /// table — a pouch, a wooden tray, a plant — were pasted into the cut-out: they touched the craft in the photo, so the
@@ -50,14 +51,15 @@ enum DepthCutout {
     /// `trimBackground` (12/9 round 4): the subject is the NEAREST raised piece that stays inside the photo, lies at
     /// least `minOverlapShare` on the mask and is at least `mainMinShare` of the map and `mainMinOfBiggest` of the
     /// biggest such piece. A piece on the mask is background when it runs off the photo — itself or joined to something
-    /// that does, before the depth split — and stands farther than the subject's middle (median, by `edgeBehind`), or
-    /// when it stands `farBehind` farther (disparity) than the subject's far side (`farLimit`). A subject whose
+    /// that does, before the depth split — and stands `edgeBehind` farther (disparity) than the subject's far side (its
+    /// 10th percentile; review: against its middle, two clay pieces or a big low craft cut by the frame beside a taller
+    /// piece were removed), or when it stands `farBehind` farther than that far side. A subject whose
     /// surroundings (2 cells around it) are at least `ringRaised` raised sits on or in something raised (a pompom on a
     /// plate running off the photo): no change. Less than `minTrim` of the mask to remove: no change.
     static let mainMinShare = 0.003
     static let mainMinOfBiggest = 0.1
     static let farBehind = 0.2
-    static let edgeBehind = 0.02
+    static let edgeBehind = 0.08
     static let ringRaised = 0.5
     static let minTrim = 0.005
     /// Never add more than this many times the mask's own area (a wrong table plane would add the table) …
@@ -171,8 +173,8 @@ enum DepthCutout {
     /// 12/9 round 4 (a MagSafe puck on a mat; its cut-out also held the wall socket and plug, the cable, a lamp's pole and
     /// base and part of the wall — Vision's mask itself had them, joined by the cable): with depth, the mask loses what
     /// stands behind the craft. The subject is the nearest raised piece inside the photo on the mask (see `mainMinShare`);
-    /// raised pieces on the mask that run off the photo (or are joined to something that does) and stand behind its
-    /// middle, or stand far behind it, and mask readings of the far background or past the table's horizon, are removed.
+    /// raised pieces on the mask that run off the photo (or are joined to something that does) and stand behind its far
+    /// side, or stand far behind it, and mask readings of the far background or past the table's horizon, are removed.
     /// What they leave glued to the subject only through thin parts (the cable on the mat, a lamp's flat base) goes too: a piece of
     /// the mask that touched the removed parts keeps only its non-background raised cells and what joins them more than
     /// one cell thick. The rest of the mask is untouched. nil = nothing to remove (no subject inside the photo — a craft
@@ -234,12 +236,8 @@ enum DepthCutout {
         }
         guard main > 0 else { return nil }
         var mainCells = [UInt8](repeating: 0, count: n)
-        var mainReadings: [Float] = []
-        for i in 0..<n where Int(cc.labels[i]) == main {
-            mainCells[i] = 1
-            mainReadings.append(d[i])
-        }
-        guard let far = farLimit(region, of: mainCells), !mainReadings.isEmpty else { return nil }
+        for i in 0..<n where Int(cc.labels[i]) == main { mainCells[i] = 1 }
+        guard let far = farLimit(region, of: mainCells) else { return nil }
         // Sitting on or in something raised (its surroundings mostly raised): that is the craft's body — leave it all.
         let around = ImageOps.morph(mainCells, w, h, 2, dilate: true)
         var ring = 0, ringUp = 0
@@ -248,12 +246,11 @@ enum DepthCutout {
             if bin[i] != 0 { ringUp += 1 }
         }
         guard Double(ringUp) < ringRaised * Double(max(1, ring)) else { return nil }
-        mainReadings.sort()
-        let median = Double(mainReadings[mainReadings.count / 2])
-        let farBehindLimit = Double(far) / (1 - depthMargin) * (1 - farBehind)
+        let farSide = Double(far) / (1 - depthMargin)
+        let edgeBehindLimit = farSide * (1 - edgeBehind), farBehindLimit = farSide * (1 - farBehind)
         var background = [Bool](repeating: false, count: cc.count + 1)
         for k in 1..<(cc.count + 1) where k != main && over[k] > 0 {
-            background[k] = (edgeLinked[k] && mean[k] < median * (1 - edgeBehind)) || mean[k] < farBehindLimit
+            background[k] = (edgeLinked[k] && mean[k] < edgeBehindLimit) || mean[k] < farBehindLimit
         }
         var back = [UInt8](repeating: 0, count: n)
         for i in 0..<n where cc.labels[i] != 0 && background[Int(cc.labels[i])] { back[i] = 1 }

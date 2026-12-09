@@ -183,8 +183,8 @@ final class EditModel {
     /// hint says so): the detector's best weak outline, else an inset frame. nil = show the real corners.
     func suggestedCropCorners() async -> Quad? {
         guard recipe.kind == .flat, (recipe.corners ?? .full) == .full, notes.contains(.paperNotFound) else { return nil }
-        let detection = await processor.cachedDetection(id: artworkID)
-        return PaperCandidateScoring.startingCorners(suggestion: detection?.suggestion)
+        let suggestion = await processor.cachedCropSuggestion(id: artworkID)
+        return PaperCandidateScoring.startingCorners(suggestion: suggestion)
     }
 
     func useWholePhoto() {

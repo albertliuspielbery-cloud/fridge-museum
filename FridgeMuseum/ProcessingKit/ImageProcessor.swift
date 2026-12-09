@@ -373,13 +373,23 @@ actor ImageProcessor {
         return result
     }
 
-    /// The paper as last detected (cached), without running detection. For the editor's crop tool.
+    /// The paper as last detected (cached), without running detection (the diagnostics export).
     func cachedDetection(id: UUID) -> PaperDetection? { detections[id.uuidString] }
 
+    /// Where the crop tool's corners start when the whole photo is used (cached, no detection run): the best weak
+    /// outline — or, 12/9 round 4, the detector's outline the render didn't warp to because it is an object's top.
+    func cachedCropSuggestion(id: UUID) -> Quad? {
+        let key = id.uuidString
+        guard let detection = detections[key] else { return nil }
+        if objectTopCache[key] == true, !detection.isGuess { return detection.quad }
+        return detection.suggestion
+    }
+
     /// The outline a flat render warps to (`detectPaper`, `detectCorners`, a flat render without corners). 12/9 round 4:
-    /// a brightness-detector outline whose inside floats wholesale above the table in the depth map
-    /// (`KindScores.outlineOnObject`: the top of a stuffed heart) is no sheet — the whole photo is used instead, the
-    /// outline only becomes the crop tool's suggestion. Vision outlines, guesses and photos without depth: unchanged.
+    /// a brightness-detector outline that depth judges a confident craft as an object's top
+    /// (`KindClassifier.outlineIsObjectTop`: the top of a stuffed heart) is no sheet — the whole photo is used instead, the
+    /// outline becomes the crop tool's starting corners (`cachedCropSuggestion`). A hand-held drawing (no verdict),
+    /// Vision outlines, guesses and photos without depth: unchanged.
     /// The kind check keeps reading the detection itself (`detectPaperSync`).
     private func renderDetection(id: UUID, data: Data) -> PaperDetection {
         let detection = detectPaperSync(id: id, data: data)
@@ -389,8 +399,10 @@ actor ImageProcessor {
         if let known = objectTopCache[key] {
             floats = known
         } else {
+            let photo = PhotoInfo.read(from: data)
             floats = depthMap(id: id, originalData: data).map {
-                KindClassifier.classify(depth: $0, paperQuad: detection.quad, outlineTrusted: false).scores.outlineOnObject
+                KindClassifier.outlineIsObjectTop(KindClassifier.classify(depth: $0, paperQuad: detection.quad,
+                                                                          outlineTrusted: false, photo: photo))
             } ?? false
             if objectTopCache.count >= 24 { objectTopCache.removeAll() }
             objectTopCache[key] = floats

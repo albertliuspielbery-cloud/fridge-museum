@@ -42,6 +42,9 @@ CURL_P90 = 0.05
 # ring's table (p50 >= 10 % of the distance, >= 80 % raised) is the top of an object, not a sheet
 OBJTOP_P50 = 0.10
 OBJTOP_RAISED = 0.8
+# review: the route needs a real height — p50 x the table's distance under the subject >= 3.5 cm (the heart ~4.5 cm);
+# without a metric distance the relative 10 % stands but only asks (UNCERTAIN)
+OBJTOP_HEIGHT = 0.035
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -224,7 +227,9 @@ def evaluate(m, quad, base, trusted=True):
     xs_ = ((ii % w) + 0.5) / w; ys_ = ((ii // w) + 0.5) / h
     dpl = pdisp(f['plane'], xs_, ys_)
     sub0 = subject != 0
-    dtab = float(np.median(dpl[sub0])) if sub0.any() else f['plane'][2]
+    # the table under the subject: the upper median of the plane's disparity there (Swift: under[under.count / 2])
+    srt_under = np.sort(dpl[sub0])
+    dtab = float(srt_under[len(srt_under) // 2]) if len(srt_under) else 0.0
     bg = valid(m.d) & ((m.d < dtab / FAR_FACTOR) | (dpl <= dtab * HORIZON))
     s['bg'] = float(np.sum(bg & sub0)) / sc0
     rel = np.where(bg, np.nan, rel).astype(np.float32)
@@ -356,11 +361,21 @@ def evaluate(m, quad, base, trusted=True):
         return verdict('flat', 0.9, 'level')
     tallArea = ownHigh >= 0.04 and s['obj'] >= 0.02
     tallPeak = s['peak'] >= 0.10 and s['obj'] >= 0.008
-    s['objectTop'] = quad is not None and not trusted and s['p50'] >= OBJTOP_P50 and s['raised'] >= OBJTOP_RAISED
+    s['objectTop'] = False
+    objtop_unsure = False
+    if quad is not None and not trusted and s['raised'] >= OBJTOP_RAISED:
+        z = 1 / dtab if dtab > 0 else None
+        if z is not None and 0.05 <= z <= 10:
+            s['objectTopHeight'] = s['p50'] * z
+            s['objectTop'] = s['p50'] * z >= OBJTOP_HEIGHT
+        elif s['p50'] >= OBJTOP_P50:
+            s['objectTop'] = True
+            objtop_unsure = True
     if tallArea or tallPeak:
         if quad is not None and s['objectTop']:
             # the outline is the top of an object (round 4): judged as that object, no sheet checks
-            return verdict('craft', 0.92 if (ownHigh >= 0.10 or s['peak'] >= 0.10) else 0.8, 'tall')
+            c = 0.92 if (ownHigh >= 0.10 or s['peak'] >= 0.10) else 0.8
+            return verdict('craft', min(c, UNCERTAIN) if objtop_unsure else c, 'tall')
         if quad is not None:
             sr, sp = s['sheetRaised'], s['sheetP98']
             if sr is not None and sp is not None and sr < 0.01 and sp < float(tR):

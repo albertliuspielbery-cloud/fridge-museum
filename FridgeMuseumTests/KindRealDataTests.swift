@@ -714,6 +714,24 @@ enum Round4Scene {
     }
     static var charger: DepthMap { S.map(columns: 120, rows: 160, table: chargerTable, height: chargerHeight) }
 
+    /// Review of 654c6d4: a drawing lying on a book or box the same size as the paper (the ring is the table), under a
+    /// detector outline, at 1× distances — `box` metres thick at `dist`.
+    static func drawingOnABox(dist: Double, box: Double) -> DepthMap {
+        S.map(columns: 120, rows: 160, table: { _, y in 1 / dist + 2.0 * (y - 0.5) }, height: { x, y in
+            (0.2...0.8).contains(x) && (0.25...0.75).contains(y) ? box : 0
+        })
+    }
+    static let boxSheet = S.quad(0.2, 0.25, 0.8, 0.75)
+
+    /// A drawing held ~6 cm above a table at 0.3 m, the arm running from its left edge to the photo's edge.
+    static var handHeld: DepthMap {
+        S.map(columns: 120, rows: 160, table: { _, y in 1 / 0.3 + 2.0 * (y - 0.5) }, height: { x, y in
+            if (0.25...0.75).contains(x) && (0.25...0.75).contains(y) { return 0.06 }
+            return x < 0.25 && (0.45...0.6).contains(y) ? 0.06 : 0
+        })
+    }
+    static let handHeldSheet = S.quad(0.25, 0.25, 0.75, 0.75)
+
     static func inEllipse(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ ax: Double, _ ay: Double) -> Bool {
         let dx = (x - cx) / ax, dy = (y - cy) / ay
         return dx * dx + dy * dy < 1
@@ -769,6 +787,41 @@ struct KindRound4Tests {
         paper.detectorScore = 0.49
         let fg = ForegroundCues(area: 0.088, fill: 0.57, touchedSides: 0, instances: 1, iouWithQuad: 0.85, centralShare: 0.51)
         #expect(KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg).kind == nil)
+    }
+
+    /// Review of 654c6d4: the route needs a real height (p50 × the table's distance ≥ 3.5 cm), not 10 % of the distance —
+    /// at 1× a drawing on a 2.5 cm book at 0.22 m is 11.4 %, on a 3 cm box at 0.25 m 12 %: no switch (as before round 4).
+    /// The heart is ~4.5 cm and still switches; with a disparity that isn't metric (no distance) it only asks.
+    @Test func objectTopNeedsARealHeight() {
+        for (dist, box) in [(0.22, 0.025), (0.25, 0.03), (0.20, 0.02)] {
+            let s = KindClassifier.classify(depth: Round4Scene.drawingOnABox(dist: dist, box: box),
+                                            paperQuad: Round4Scene.boxSheet, outlineTrusted: false)
+            #expect(!s.scores.outlineOnObject, "\(dist) m, \(box) m")
+            #expect(s.scores.objectTopHeight.map { abs($0 - box) < 0.002 } == true, "\(dist) m, \(box) m")
+            #expect(s.action(current: .flat) != .switchTo(.craft), "\(dist) m, \(box) m")
+        }
+        let heart = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect((heart.scores.objectTopHeight ?? 0) >= KindClassifier.objectTopHeight)
+        #expect(heart.scores.lines.contains { $0.contains("cm → an object's top") })
+        let m = Round4Scene.heart
+        let relative = DepthMap(width: m.width, height: m.height, disparity: m.disparity.map { $0 * 100 })
+        let unsure = KindClassifier.classify(depth: relative, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect(unsure.kind == .craft && unsure.scores.outlineOnObject && unsure.scores.objectTopHeight == nil)
+        #expect(unsure.confidence <= KindClassifier.uncertainCap && unsure.action(current: .flat) == .suggest(.craft))
+    }
+
+    /// Review of 654c6d4: only a confident object-top verdict keeps the flat render off the outline. A drawing held
+    /// above the table floats too (the flag is set), but the hand runs to the photo's edge and depth has no verdict: it
+    /// is still straightened to its outline. The heart's outline is not.
+    @Test func handHeldDrawingKeepsItsOutline() {
+        let held = KindClassifier.classify(depth: Round4Scene.handHeld, paperQuad: Round4Scene.handHeldSheet, outlineTrusted: false)
+        #expect(held.kind == nil && held.reason == "edgeObject" && held.scores.outlineOnObject)
+        #expect(!KindClassifier.outlineIsObjectTop(held))
+        let heart = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect(KindClassifier.outlineIsObjectTop(heart))
+        var unsure = heart
+        unsure.confidence = KindClassifier.uncertainCap
+        #expect(!KindClassifier.outlineIsObjectTop(unsure))
     }
 
     /// Lifted paper is never an object's top: the contact book, both collages, a 1 cm notebook, a drawing on a 2.5 cm
@@ -854,6 +907,23 @@ struct KindRound4Tests {
             let mask = Round4Scene.mask(400, 300, Round4Scene.rects(rs))
             #expect(DepthCutout.trimBackground(alpha: mask, width: 400, height: 300, region: region) == nil, "\(name)")
         }
+    }
+
+    /// Review of 654c6d4: pieces of the craft that the frame cuts are no background — two clay pieces, the left one (3 cm)
+    /// running off the photo beside a taller right one (4 cm); a big 2 cm craft running off the edge beside a 5 cm small
+    /// piece. Compared with the subject's middle they were removed; with its far side (8 %) they stay.
+    @Test func trimKeepsCraftPiecesCutByTheFrame() throws {
+        let table: (Double, Double) -> Double = { _, y in 1 / 0.35 + 1.5 * (y - 0.5) }
+        let left = S.dome(0.1, 0.5, 0.18, 0.03), right = S.dome(0.65, 0.5, 0.12, 0.04)
+        let clay = S.map(table: table, height: { x, y in max(left(x, y), right(x, y)) })
+        let clayRegion = try #require(DepthCutout.raisedRegion(clay))
+        let clayMask = Round4Scene.mask(400, 300) { fx, fy in left(fx, fy) > 0 || right(fx, fy) > 0 }
+        #expect(DepthCutout.trimBackground(alpha: clayMask, width: 400, height: 300, region: clayRegion) == nil)
+        let piece = S.dome(0.7, 0.5, 0.06, 0.05)
+        let low = S.map(table: table, height: { x, y in x <= 0.5 && (0.25...0.75).contains(y) ? 0.02 : max(0, piece(x, y)) })
+        let lowRegion = try #require(DepthCutout.raisedRegion(low))
+        let lowMask = Round4Scene.mask(400, 300) { fx, fy in (fx <= 0.5 && (0.25...0.75).contains(fy)) || piece(fx, fy) > 0 }
+        #expect(DepthCutout.trimBackground(alpha: lowMask, width: 400, height: 300, region: lowRegion) == nil)
     }
 }
 

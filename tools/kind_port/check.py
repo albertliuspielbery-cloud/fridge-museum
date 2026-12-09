@@ -544,10 +544,10 @@ def heart_height(x, y):
 
 HEART_Q = quad(0.365, 0.35, 0.635, 0.65)          # the detector's 8.1 % outline on its top
 heart = smap(columns=120, rows=160, table=heart_table, height=heart_height)
-saved = K.OBJTOP_P50
-K.OBJTOP_P50 = 9.0
+saved = K.OBJTOP_P50, K.OBJTOP_HEIGHT
+K.OBJTOP_P50, K.OBJTOP_HEIGHT = 9.0, 9.0
 r_old = K.classify(heart, HEART_Q, trusted=False)
-K.OBJTOP_P50 = saved
+K.OBJTOP_P50, K.OBJTOP_HEIGHT = saved
 expect("heart (before): raisedSheet vetoed by the middle → outlineDisagrees, nothing asked",
        r_old['reason'] == 'outlineDisagrees' and K.action(r_old, 'flat') == 'keep')
 r = K.classify(heart, HEART_Q, trusted=False)
@@ -680,6 +680,48 @@ for name, m, rs in [("a craft running off both sides", smap(height=lambda x, y: 
                      pouch, [(0.35, 0.45, 0.65, 0.8), (0.38, 0.25, 0.62, 0.45)])]:
     reg = C.raised_region(m)
     expect(f"no trim: {name}", reg is not None and C.trim_keep(mask_alpha(400, 300, rects(*rs)), 400, 300, reg) is None)
+
+
+
+# ---- review of 654c6d4 (round 4 fixes) ----
+def drawing_on_a_box(dist, box):
+    return smap(columns=120, rows=160, table=lambda x, y: 1 / dist + 2.0 * (y - 0.5),
+                height=lambda x, y: box if 0.2 <= x <= 0.8 and 0.25 <= y <= 0.75 else 0.0)
+
+
+for dist, box in ((0.22, 0.025), (0.25, 0.03), (0.20, 0.02)):
+    r = K.classify(drawing_on_a_box(dist, box), quad(0.2, 0.25, 0.8, 0.75), trusted=False)
+    expect(f"drawing on a {box * 100:.1f} cm box at {dist} m (detector, p50 {r['s']['p50'] * 100:.1f} %): no object top, no switch",
+           not r['s']['objectTop'] and abs(r['s']['objectTopHeight'] - box) < 0.002 and K.action(r, 'flat') != 'switch')
+r = K.classify(heart, HEART_Q, trusted=False)
+expect(f"heart: ~{r['s']['objectTopHeight'] * 100:.1f} cm >= 3.5 cm, still switches",
+       r['s']['objectTopHeight'] >= K.OBJTOP_HEIGHT and K.action(r, 'flat') == 'switch')
+r = K.classify(DepthMap(heart.w, heart.h, heart.d * 100), HEART_Q, trusted=False)
+expect("heart with a non-metric disparity: object top by the relative 10 %, only asks",
+       r['s']['objectTop'] and r['s'].get('objectTopHeight') is None and r['conf'] <= K.UNCERTAIN and K.action(r, 'flat') == 'suggest')
+
+
+def object_top_outline(r):
+    """KindClassifier.outlineIsObjectTop: the flat render doesn't warp to this outline."""
+    return r['kind'] == 'craft' and r['reason'] == 'tall' and r['s'].get('objectTop') and r['conf'] >= 0.75
+
+
+held = smap(columns=120, rows=160, table=lambda x, y: 1 / 0.3 + 2.0 * (y - 0.5),
+            height=lambda x, y: 0.06 if (0.25 <= x <= 0.75 and 0.25 <= y <= 0.75) or (x < 0.25 and 0.45 <= y <= 0.6) else 0.0)
+r = K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)
+expect("hand-held drawing: floats (flag set) but no verdict (edgeObject) → still straightened to its outline",
+       r['kind'] is None and r['reason'] == 'edgeObject' and r['s']['objectTop'] and not object_top_outline(r))
+expect("heart: its outline is not warped to", object_top_outline(K.classify(heart, HEART_Q, trusted=False)))
+T35 = lambda x, y: 1 / 0.35 + 1.5 * (y - 0.5)
+left, right = dome(0.1, 0.5, 0.18, 0.03), dome(0.65, 0.5, 0.12, 0.04)
+reg = C.raised_region(smap(table=T35, height=lambda x, y: max(left(x, y), right(x, y))))
+expect("no trim: two clay pieces, the left one (3 cm) cut by the frame beside a 4 cm one",
+       reg is not None and C.trim_keep(mask_alpha(400, 300, lambda fx, fy: left(fx, fy) > 0 or right(fx, fy) > 0), 400, 300, reg) is None)
+piece = dome(0.7, 0.5, 0.06, 0.05)
+reg = C.raised_region(smap(table=T35, height=lambda x, y: 0.02 if x <= 0.5 and 0.25 <= y <= 0.75 else max(0.0, piece(x, y))))
+expect("no trim: a big 2 cm craft off the edge beside a 5 cm small piece",
+       reg is not None and C.trim_keep(mask_alpha(400, 300, lambda fx, fy: (fx <= 0.5 and 0.25 <= fy <= 0.75) or piece(fx, fy) > 0),
+                                       400, 300, reg) is None)
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

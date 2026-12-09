@@ -291,13 +291,17 @@ and the iPad in its case switched correctly at craft 0.92.
   pasted in): see the cut-out paragraph below.
 
 12/9 fourth round (cards from 3c4fb75 / d69ad8d; `KindRealDataTests.Round4Scene` / `KindRound4Tests`, `check.py`):
-- Object top: on an untrusted (detector) outline whose inside stands p50 ≥ `objectTopP50` 10 % of the distance above
-  the ring's table over ≥ `objectTopRaised` 80 % (`KindScores.outlineOnObject`, card "outline floats above the table"),
-  the sheet checks (`raisedSheet`, `bentSheet`, …) are skipped: judged as the object (`tall`). A stuffed heart (p50
-  14 %, raised 97 %, ring 87.7 %) was `raisedSheet` → `outlineDisagrees` → no question; now craft 0.92 (switch). Flat
-  renders don't warp to such an outline: `ImageProcessor.renderDetection` (used by `detectPaper` / `detectCorners`,
-  `estimateOrientation` and a flat render without corners) returns a guess with the outline as `suggestion`; the kind
-  check keeps the raw detection. The photo cues can't tell the heart (IoU 0.85, fill 0.57) from a tilted sheet: unchanged.
+- Object top: on an untrusted (detector) outline raised over ≥ `objectTopRaised` 80 % whose p50 × the table's distance
+  under it is ≥ `objectTopHeight` 3.5 cm (`KindScores.outlineOnObject`, `objectTopHeight`, card "outline floats above
+  the table ~4.5cm"), the sheet checks (`raisedSheet`, `bentSheet`, …) are skipped: judged as the object (`tall`). No
+  metric distance: p50 ≥ `objectTopP50` 10 % instead, capped at `uncertainCap` (ask). A stuffed heart (p50 14 %, ~4.5 cm,
+  raised 97 %, ring 87.7 %) was `raisedSheet` → `outlineDisagrees` → no question; now craft 0.92 (switch). (654c6d4 used
+  10 % of the distance: at 1× a drawing on a 2.5–3 cm book reads 10–12 % — review.) Flat renders don't warp to such an
+  outline when depth's verdict on it is a confident object top (`KindClassifier.outlineIsObjectTop`: craft, "tall",
+  flag, ≥ 0.75 — a hand-held drawing, flag set but no verdict, is still straightened): `ImageProcessor.renderDetection`
+  (used by `detectPaper` / `detectCorners`, `estimateOrientation` and a flat render without corners, classified with the
+  photo's `PhotoInfo`) returns a guess with the outline as `suggestion`, and `cachedCropSuggestion` starts the crop tool
+  there; the kind check keeps the raw detection. The photo cues can't tell the heart (IoU 0.85, fill 0.57) from a tilted sheet: unchanged.
 - Cut-out: `DepthCutout.trimBackground` (before `union`, Vision and colour masks, depth-assisted recipes) removes what
   stands behind the craft from the mask — see the cut-out paragraph.
 
@@ -336,8 +340,8 @@ the largest plus any ≥ 15 % of it that doesn't stand further back than it (`re
 Before the union, `trimBackground` (12/9 round 4, a MagSafe puck whose Vision mask also held the wall socket, plug,
 cable, a lamp and part of the wall): the subject is the nearest raised piece not touching the photo's edge with
 ≥ 25 % on the mask (≥ 0.3 % of the map, ≥ 10 % of the biggest such piece); raised pieces on the mask that touch the
-edge (or are plain-joined to something that does) and stand behind its median (by 2 %), or stand ≥ 20 % (disparity)
-behind its far side, and mask readings of the far background / past the horizon are removed; parts of the mask glued
+edge (or are plain-joined to something that does) and stand ≥ 8 % (disparity) behind its far side (10th percentile;
+654c6d4 compared with its median, which removed craft pieces cut by the frame — review), or stand ≥ 20 % behind it, and mask readings of the far background / past the horizon are removed; parts of the mask glued
 to them keep only non-background raised cells and what joins those more than one cell thick (an erosion by one cell
 cuts a cable). No subject inside the photo, a subject whose 2-cell surroundings are ≥ 50 % raised (it sits on the
 craft), or < 0.5 % of the mask to remove → unchanged.

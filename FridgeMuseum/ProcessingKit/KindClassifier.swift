@@ -28,7 +28,8 @@ import Foundation
 // that the sheet's own smooth surface explains is paper now (`liftedPaper`). The automatic switch stays (depth ≥ 0.75).
 //
 // 12/9 fourth round: a stuffed heart under the brightness detector's outline floated wholesale above the table and was
-// read as a sheet on a book, vetoed, and nothing was asked: such an outline is an object's top now (`objectTopP50`).
+// read as a sheet on a book, vetoed, and nothing was asked: such an outline is an object's top now (`objectTopHeight`:
+// at least 3.5 cm, a real height — review: 10 % of the distance let drawings on a book switch at 1×).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -114,8 +115,10 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// A flat verdict on the outline that the middle of the photo contradicted (its verdict).
     var crossCheck = ""
     /// 12/9 round 4: the (brightness detector's) outline floats wholesale above the table — the top of an object, not a
-    /// sheet (`KindClassifier.objectTopP50`). The render doesn't warp to it (`ImageProcessor.renderDetection`).
+    /// sheet (`KindClassifier.objectTopHeight`). The render doesn't warp to a confident one (`outlineIsObjectTop`).
     var outlineOnObject = false
+    /// …and how high it floats (metres: p50 × the table's distance under it), when the disparity looks metric.
+    var objectTopHeight: Double?
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -176,7 +179,10 @@ struct KindScores: Sendable, Equatable, Encodable {
             }
             if !fallback.isEmpty { out.append("outline rejected (\(fallback)) → middle of photo, ask only") }
             if !crossCheck.isEmpty { out.append("middle of photo says \(crossCheck) → no flat verdict") }
-            if outlineOnObject { out.append("outline floats above the table → an object's top, not a sheet") }
+            if outlineOnObject {
+                let cm = objectTopHeight.map { String(format: " ~%.1fcm", $0 * 100) } ?? ""
+                out.append("outline floats above the table\(cm) → an object's top, not a sheet")
+            }
         } else {
             out.append("depth none")
         }
@@ -403,9 +409,12 @@ enum KindClassifier {
     /// 12/9 round 4 (a stuffed fabric heart, ~4.5 cm, on a black table; the brightness detector's outline on its top): the
     /// whole outline floated above a well-fitted table ring (p50 14 %, raised 97 %, ring 87.7 %), its smooth top read as
     /// a sheet lifted on a book (`raisedSheet`), the middle of the photo disagreed, and nothing was asked. An untrusted
-    /// outline whose inside stands at least `objectTopP50` of the distance above the table (≈ 3.5 cm at 35 cm; a drawing on
-    /// a 2.5 cm book is 7 %, a contact book 1.9 %) over at least `objectTopRaised` of it is an object's top: no sheet
-    /// checks, judged as the object (`tall`). Vision outlines keep the sheet checks (a drawing lying on a box: only asks).
+    /// outline whose inside floats at least `objectTopHeight` above the table — p50 × the table's distance under it — over
+    /// at least `objectTopRaised` of it is an object's top: no sheet checks, judged as the object (`tall`). A real height,
+    /// not a share of the distance (review): at 1× (0.20–0.26 m) a drawing on a 2.5–3 cm book is 10–12 % of the
+    /// distance, yet only 2.5–3 cm. When the disparity isn't metric, the relative `objectTopP50` stands in, and such a
+    /// verdict only asks (`uncertainCap`). Vision outlines keep the sheet checks (a drawing lying on a box: only asks).
+    static let objectTopHeight = 0.035
     static let objectTopP50 = 0.10
     static let objectTopRaised = 0.8
     /// Without a paper outline the subject is the photo minus this margin; the margin is where the table is fitted.
@@ -492,6 +501,13 @@ enum KindClassifier {
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
         // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
         return result
+    }
+
+    /// 12/9 round 4 (review): the flat render must not warp to this (detector) outline — depth's verdict on it is a
+    /// confident craft judged as an object's top. A hand-held drawing floats too, but the hand runs to the photo's edge
+    /// and depth has no verdict: its outline is kept and straightened (`ImageProcessor.renderDetection`).
+    static func outlineIsObjectTop(_ s: KindSuggestion) -> Bool {
+        s.kind == .craft && s.reason == "tall" && s.scores.outlineOnObject && s.confidence >= KindSuggestion.switchConfidence
     }
 
     /// Metres for a disparity that looks like 1/metres (5 cm … 10 m); nil otherwise.
@@ -784,13 +800,22 @@ enum KindClassifier {
         // 2. Something clearly stands up inside the photo.
         let tallArea = ownHigh >= 0.04 && s.largestHigh >= 0.02
         let tallPeak = s.peak >= 0.10 && s.largestHigh >= 0.008
-        s.outlineOnObject = quad != nil && !outlineTrusted && s.p50 >= objectTopP50 && s.raised >= objectTopRaised
+        var objectTopUnsure = false
+        if quad != nil, !outlineTrusted, s.raised >= objectTopRaised {
+            if let z = metricDistance(tableUnder) {
+                s.objectTopHeight = s.p50 * z
+                s.outlineOnObject = s.p50 * z >= objectTopHeight
+            } else if s.p50 >= objectTopP50 {
+                s.outlineOnObject = true
+                objectTopUnsure = true
+            }
+        }
         if tallArea || tallPeak {
             if quad != nil {
                 // The outline is the top of an object (round 4): judged as that object, no sheet checks.
                 if s.outlineOnObject {
                     let strong = ownHigh >= 0.10 || s.peak >= 0.10
-                    return verdict(.craft, strong ? 0.92 : 0.8, "tall")
+                    return verdict(.craft, min(strong ? 0.92 : 0.8, objectTopUnsure ? uncertainCap : 1), "tall")
                 }
                 // The sheet's own surface explains the height: bent paper, or a whole sheet lying on a book (or a box
                 // top that looks like a sheet — hence only a question).

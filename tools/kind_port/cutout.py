@@ -144,7 +144,7 @@ def at(mask, w, h, fx, fy):
 MAIN_MIN_SHARE = 0.003      # of the grid
 MAIN_MIN_OF_BIGGEST = 0.1   # of the biggest candidate
 FAR_BEHIND = 0.2            # a central piece this much farther (disparity) than the main's far side is background
-EDGE_BEHIND = 0.02          # a piece running off the photo this much farther than the main's middle is background
+EDGE_BEHIND = 0.08          # a piece running off the photo this much farther than the main's FAR SIDE is background
 RING_RAISED = 0.5           # the main's surroundings this raised: it sits on / in something raised → no trim
 MIN_TRIM = 0.005            # of the mask: less than this removed → no change
 
@@ -191,14 +191,14 @@ def trim_keep(alpha, W, H, region):
     ring = (morph(main_cells, w, h, 2, True) != 0) & (main_cells == 0)
     if int(np.sum(ring & (bin_ != 0))) >= RING_RAISED * max(1, int(ring.sum())):
         return None
-    md = np.sort(d[(main_cells != 0) & valid(d)])
-    median = float(md[len(md) // 2])
-    far_behind = float(far) / (1 - DEPTH_MARGIN) * (1 - FAR_BEHIND)
+    far_side = float(far) / (1 - DEPTH_MARGIN)          # the main's far side (its 10th percentile)
+    edge_behind = far_side * (1 - EDGE_BEHIND)
+    far_behind = far_side * (1 - FAR_BEHIND)
     background = [False] * (cnt + 1)
     for k in range(1, cnt + 1):
         if k == main or over[k] == 0:
             continue
-        if (edge_linked[k] and mean[k] < median * (1 - EDGE_BEHIND)) or mean[k] < far_behind:
+        if (edge_linked[k] and mean[k] < edge_behind) or mean[k] < far_behind:
             background[k] = True
     back = np.array([1 if lab[i] != 0 and background[lab[i]] else 0 for i in range(n)], dtype=np.uint8)
     ii = np.arange(n)
