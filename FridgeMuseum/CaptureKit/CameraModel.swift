@@ -104,6 +104,13 @@ final class CameraModel {
         liveQuad = nil
     }
 
+    /// Tap to focus (the preview): true when the camera focuses there — the preview then shows its focus square.
+    func focus(at devicePoint: CGPoint) -> Bool {
+        guard state == .running, !isInterrupted, !isCapturing, !isSwitchingLens, controller.canTapToFocus else { return false }
+        controller.focus(at: devicePoint)
+        return true
+    }
+
     /// The flashlight button.
     func toggleTorch() {
         guard state == .running, hasTorch else { return }
@@ -216,7 +223,10 @@ final class CameraModel {
         let session = controller.session
         interruptionObservers = [
             center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isInterrupted = true }
+                MainActor.assumeIsolated {
+                    self?.isInterrupted = true
+                    self?.controller.resetFocus()   // a tapped focus would still hold the old scene when it comes back
+                }
             },
             center.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isInterrupted = false }

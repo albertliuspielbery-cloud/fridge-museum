@@ -40,7 +40,7 @@ struct CameraScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            CameraPreview(model: camera, quad: camera.liveQuad)
+            CameraPreview(model: camera, quad: camera.liveQuad, lens: camera.lens)
                 .ignoresSafeArea()
             statusOverlay
             if flash {
@@ -154,6 +154,7 @@ struct CameraScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
+        .contentShape(Rectangle())   // a near-miss on a button doesn't focus the camera there (fix/tap-focus)
     }
 
     /// 1.2.2 flashlight (torch, not the photo flash). Highlighted in yellow when the scene is dim and it is off.
@@ -388,6 +389,7 @@ struct CameraScreen: View {
         .frame(maxHeight: .infinity)
         .padding(.trailing, 28)
         .padding(.leading, 12)
+        .contentShape(Rectangle())   // the control column takes its own taps (no focus behind the shutter)
     }
 
     private var bottomBar: some View {
@@ -401,6 +403,7 @@ struct CameraScreen: View {
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 18)
+        .contentShape(Rectangle())   // a near-miss on the shutter doesn't focus on the table edge (fix/tap-focus)
     }
 
     /// 連拍: the last few shots as a little stack with the count, and 完成.
