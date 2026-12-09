@@ -371,7 +371,7 @@ struct CaptureInfoTests {
     @Test func focusRangeOnlyWhenPlausible() {
         #expect(PhotoInfo.focusRange([0.29, 0.35]) == 0.29...0.35)
         #expect(PhotoInfo.focusRange([NSNumber(value: 0.29), NSNumber(value: 0.35)]) == 0.29...0.35)
-        #expect(PhotoInfo.focusRange([0.35, 0.29]) == nil)
+        #expect(PhotoInfo.focusRange([0.35, 0.29]) == 0.29...0.35)   // order in the maker note isn't guaranteed
         #expect(PhotoInfo.focusRange([0.0, 0.3]) == nil)
         #expect(PhotoInfo.focusRange([0.3]) == nil)
         #expect(PhotoInfo.focusRange("0.3") == nil)
