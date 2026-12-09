@@ -768,11 +768,12 @@ enum KindClassifier {
         return true
     }
 
-    /// Whether the photo's own cues should be asked: depth had no opinion or too weak a one — or a flat verdict made on
-    /// the middle of the photo after the outline was rejected (a cup the outline sat on can look level there).
+    /// Whether the photo's own cues should be asked: depth had no opinion or too weak a one — or a flat verdict it
+    /// isn't sure of (under the switch level: a bent sheet, curled edges, the middle of the photo after the outline was
+    /// rejected…), which on a 畫作 capture shows nothing, while a cup the outline half sat on can look like that.
     static func needsImageCues(_ depth: KindSuggestion) -> Bool {
         depth.kind == nil || depth.confidence < KindSuggestion.suggestConfidence
-            || (depth.kind == .flat && !depth.scores.fallback.isEmpty)
+            || (depth.kind == .flat && depth.confidence < KindSuggestion.switchConfidence)
     }
 
     /// The editor's answer from depth and the photo's cues (`imageCues`, which already carry depth's scores): the

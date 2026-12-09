@@ -28,7 +28,7 @@ final class CameraModel {
     var isInterrupted = false
     /// 1.5: depth with each photo — on, or why not (for the diagnostics line; nil until the camera runs).
     var depthStatus: CameraDepthStatus?
-    /// 1.5: 0.5× / 1× on a phone with a dual-wide / triple camera and depth at 1× (1× is where it opens); nil when the
+    /// 1.5: 0.5× / 1× on a phone with a dual-wide / triple camera and depth at 1× (it opens at 0.5×); nil when the
     /// camera offers no choice (iPad, single lens) — then nothing is shown.
     var lens: CameraLens?
     /// A lens switch is being applied (the shutter waits; switching reconfigures depth).

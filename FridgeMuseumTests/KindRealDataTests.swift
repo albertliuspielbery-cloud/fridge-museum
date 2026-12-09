@@ -257,6 +257,13 @@ struct KindRealCueTests {
         fallback.fallback = "noPlane ring 28.2%"
         let weakFlat = KindSuggestion(kind: .flat, confidence: 0.6, basis: .depth, reason: "lowRelief", scores: fallback)
         #expect(KindClassifier.combine(depth: weakFlat, cues: ask).kind == .craft)
+        // …and so do other flat verdicts depth isn't sure of (curled edges: the object at the outline's border)
+        let curled = KindSuggestion(kind: .flat, confidence: 0.65, basis: .depth, reason: "curledEdges", scores: depthScores)
+        #expect(KindClassifier.needsImageCues(curled))
+        #expect(KindClassifier.combine(depth: curled, cues: ask).action(current: .flat) == .suggest(.craft))
+        // on a 勞作 capture the cues have nothing to add: depth's question stays
+        let none0 = KindSuggestion.unsure("noCue", basis: .imageCues, scores: depthScores)
+        #expect(KindClassifier.combine(depth: curled, cues: none0) == curled)
         // depth sure of itself: kept
         let level = KindSuggestion(kind: .flat, confidence: 0.9, basis: .depth, reason: "level", scores: depthScores)
         #expect(!KindClassifier.needsImageCues(level))

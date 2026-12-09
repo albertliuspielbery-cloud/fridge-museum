@@ -1,6 +1,6 @@
 # ProcessingKit API (for the UI team)
 
-Status: current for 1.5.0 (`fix/v1.5`): describes what is implemented; first written for `feat/processing-sync`.
+Status: current for 1.5.0 (`fix/kind-realdata` on top of `fix/v1.5-b2`): describes what is implemented; first written for `feat/processing-sync`.
 
 Brush strokes with turning: convert a touch at output-normalized `p` with `mapping.toStrokeSpace(p)` and the radius with
 `mapping.strokeRadius(fromOutputRadius:)` (replaces the old `outputToSource` / warped-image math, which is wrong once turned).
@@ -194,12 +194,14 @@ Depth travels inside the original photo, never in the data model: the camera emb
 `embedsDepthDataInPhoto`) where the device can deliver it at the current lens; library Portrait photos may already have
 it. `ingest` stores the original bytes unchanged, so ImageIO reads it back on every render (deterministic).
 
-Camera (`fix/camera-1x`, `CaptureKit/DepthCapture.swift`): iPhones whose camera is a dual-wide / triple virtual device
-and that deliver depth at the first switch-over zoom (`DepthCapturePolicy.lensChoice`) open on that 1× main lens (zoom
-2.0 today) with depth on, and show a 0.5× / 1× toggle (`CameraLens`); 0.5× (zoom 1.0) turns depth off first — with depth
-on, a virtual device throws on zoom factors outside fixed depth ranges. The virtual device is kept, so iOS still moves to
-the ultra-wide for close-ups; such a photo may come without depth, and the check then falls back to the image cues.
-iPads, single-lens phones and devices without depth at 1× keep zoom 1.0 and no toggle, as before.
+Camera (`CaptureKit/DepthCapture.swift`): iPhones whose camera is a dual-wide / triple virtual device and that deliver
+depth at the first switch-over zoom (`DepthCapturePolicy.lensChoice`) show a 0.5× / 1× toggle (`CameraLens`). Since
+`fix/kind-realdata` they open at **0.5×** again (zoom 1.0, as in 1.4: iOS moves to the ultra-wide for close-ups; depth
+only where the system gives it there, usually not) — at 1× with depth on, iOS kept the main lens up close and the owner's
+TestFlight shots could not focus. 1× (zoom 2.0 today) is the parent's choice and turns depth on; 0.5× turns depth off
+first (with depth on, a virtual device throws on zoom factors outside fixed depth ranges). At 1× the camera watches the
+lens (`CloseFocusDetector`: lensPosition ≤ 0.03 for 0.8 s, or focusing non-stop for 2.5 s) and Bibi says
+「太近了，退後一點或點 .5」. iPads, single-lens phones and devices without depth at 1× keep zoom 1.0 and no toggle.
 
 ```swift
 struct DepthMap: Sendable, Equatable        // disparity (bigger = closer), upright, row 0 = top; 0/NaN = hole
@@ -209,11 +211,17 @@ enum TablePlane {                            // disparity of a plane is affine i
     static func relief(_ map: DepthMap, _ plane: DepthPlane) -> [Float]   // (d − d_plane) / d = height / distance
 }
 enum KindClassifier {
-    static func classify(depth: DepthMap, paperQuad: Quad?) -> KindSuggestion          // depth verdict
+    static func classify(depth: DepthMap, paperQuad: Quad?, outlineTrusted: Bool = true,
+                         photo: PhotoInfo? = nil) -> KindSuggestion                    // depth verdict (+ sanity gates)
     static func imageCues(current:paper:foreground:scores:) -> KindSuggestion          // no depth: ≤ 0.6, asks only
     static func looksLikeObjectOnTable(paper:foreground:) -> Bool                      // flat, detector outline (below)
+    static func looksLikeObjectAcrossOutline(paper:foreground:) -> Bool                // flat, outline half on an object
+    static func needsImageCues(_:) -> Bool; static func combine(depth:cues:) -> KindSuggestion
 }
-struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument? }
+struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument?
+                        func overlap(quadArea:) -> (outside, uncovered)? }   // from IoU + both areas
+struct PhotoInfo { read(from:) — EXIF lens / focal (35 mm), maker-note focus range, aux depth; focalOverLongSide }
+// DepthMap (fix/kind-realdata): storedType ("disparity16"…), focalOverLongSide (AVCameraCalibrationData)
 // PaperDetection (1.5, kind check only): document: Quad? (Vision's ≥ 0.5 outline, also when its faint edge sent the
 // decision to the detector), detectorScore: Double? (diagnostics). Neither changes the outline or the render.
 struct KindSuggestion { var kind: ArtworkKind?; var confidence: Double; var basis: Basis; var reason: String
@@ -226,6 +234,21 @@ func depthMap(id: UUID, originalData: Data) -> DepthMap?     // cached per artwo
 func hasDepth(id: UUID, originalData: Data) -> Bool
 func suggestKind(id: UUID, originalData: Data, current: ArtworkKind, imageCues: Bool) -> KindSuggestion
 ```
+
+fix/kind-realdata (TestFlight 1.5.0, two takeaway cups "unsure", relief printed as 0.0 %): those zeros were never
+measured — the brightness detector's outline sat on the cup, the ring around it was mostly the wall (the plane at
+≈ 1 m: the card's "~1.01m"), < 45 % inliers, and the check returned before the percentiles. Now: `KindScores.measured`
+(the card says "relief not measured"); readings farther than 2 × the subject's median distance stay out of the table
+fit, and readings farther than 2 × the table under the subject or past the plane's horizon (its disparity ≤ 10 % of
+that table's) are background (not subject, never high); an outline whose region ends noPlane / noisy / holes falls
+back to the middle of the photo, capped at 0.7 (ask only; `scores.fallback`); a flat verdict on an outline is dropped
+("outlineDisagrees") when the middle of the photo says craft ≥ 0.75 (Vision outline) / ≥ 0.7 (detector outline —
+`outlineTrusted` false); gates: whole-map (p98 − p2) / median < 0.3 % → "flatMap"; depth focal / photo focal outside
+1/1.25…1.25 → outline ignored, capped 0.7; subject distance outside the maker-note focus range widened 2× → capped 0.7.
+Image cues run when depth has no opinion, < 0.55, or is a flat verdict under 0.75 (`needsImageCues`).
+`objectAcrossOutline` (flat, detector outline): one instance, no photo side, 3–50 % of the photo, fill < 0.8,
+IoU 0.05…0.7, ≥ 12 % of the object outside the outline and ≥ 20 % of the outline off the object, not in its middle
+(< 0.9), no ≥ 0.5 document match → ask craft. Cups: 23.2 % / 16.9 % / IoU 0.48 and 39.9 % / 13.3 % / IoU 0.10.
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
@@ -241,7 +264,10 @@ Vision's foreground is one compact object (1–35 % of the photo, ≤ 3 instance
 (IoU < 0.3, outline ≥ 3× its area), not in its middle (< 90 % inside the outline shrunk to 75 %) and not matched by a
 ≥ 0.5 Vision document outline (IoU < 0.5: white paper on a white table) → ask craft (`objectOnTable`: a box on a white
 marble table taken for the sheet); craft capture, Vision found the sheet and the foreground is that sheet (IoU ≥ 0.8) →
-ask flat. The diagnostics card prints `paper <method> area <outline share> det <detector score>` and `fg … iou mid doc`.
+ask flat. The diagnostics card prints `paper <method> area <outline share> det <detector score>` and
+`fg … iou mid doc out unc`, the EXIF lens line, the camera's `CaptureRecord` (TestFlight `CaptureLog`: constituent camera
+that took the photo, zoom, depth, lens position) and 「匯出原始照片（含深度）」 (`UI/DiagnosticsExport.swift`: the stored
+bytes + a JSON, system share sheet).
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
 before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks

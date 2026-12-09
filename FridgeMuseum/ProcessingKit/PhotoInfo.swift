@@ -66,7 +66,8 @@ struct PhotoInfo: Sendable, Equatable, Codable {
     static func read(from data: Data) -> PhotoInfo? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         var info = PhotoInfo()
-        if let type = CGImageSourceGetType(source) as String? {
+        if let uti = CGImageSourceGetType(source) {
+            let type = uti as String
             info.fileType = type.components(separatedBy: ".").last ?? type
         }
         guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any] else { return info }
