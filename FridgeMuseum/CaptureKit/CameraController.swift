@@ -425,8 +425,8 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
                 let optics = device.activePrimaryConstituent ?? device
                 status.tooClose = closeFocus.update(lensPosition: optics.lensPosition, adjusting: optics.isAdjustingFocus,
                                                     now: now)
-            } else if closeFocus.tooClose {
-                closeFocus.reset()
+            } else {
+                closeFocus.reset()   // not at 1×: start fresh, so coming back to 1× doesn't inherit old timers
             }
             lock.withLock { lastTooClose = status.tooClose }
             if status != lastLight {

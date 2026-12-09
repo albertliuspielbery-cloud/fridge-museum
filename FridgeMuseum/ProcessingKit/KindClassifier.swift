@@ -743,9 +743,9 @@ enum KindClassifier {
     static let acrossMaxArea = 0.5
     /// …that is not a frame-aligned sheet or book (mask / bounding box under this; a cup seen from the side ≈ 0.7)…
     static let acrossMaxFill = 0.8
-    /// …which the outline overlaps somewhat but is not (IoU in 0.05…0.7)…
+    /// …which the outline overlaps somewhat but is not (IoU in 0.05…0.6; the two real cups were 0.48 and 0.10)…
     static let acrossMinIoU = 0.05
-    static let acrossMaxIoU = 0.7
+    static let acrossMaxIoU = 0.6
     /// …with this much of the object outside the outline and this much of the outline not on the object.
     static let acrossMinOutside = 0.12
     static let acrossMinUncovered = 0.2

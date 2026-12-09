@@ -107,8 +107,10 @@ struct PhotoInfo: Sendable, Equatable, Codable {
     /// Maker note 0x000C: two numbers (near, far) in metres. Anything else, or implausible values, is ignored.
     static func focusRange(_ raw: Any?) -> ClosedRange<Double>? {
         guard let values = raw as? [Any], values.count == 2,
-              let a = (values[0] as? NSNumber)?.doubleValue, let b = (values[1] as? NSNumber)?.doubleValue,
-              a.isFinite, b.isFinite, a > 0.01, b >= a, b < 100 else { return nil }
+              let x = (values[0] as? NSNumber)?.doubleValue, let y = (values[1] as? NSNumber)?.doubleValue,
+              x.isFinite, y.isFinite else { return nil }
+        let a = min(x, y), b = max(x, y)   // the order in the maker note isn't guaranteed
+        guard a > 0.01, b < 100 else { return nil }
         return a...b
     }
 }
