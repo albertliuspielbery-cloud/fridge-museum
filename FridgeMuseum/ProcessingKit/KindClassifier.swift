@@ -15,6 +15,12 @@ import Foundation
 // edge) is kept out of the table fit and never counts as a tall object; a rejected outline falls back to the middle of
 // the photo (only a question then); a flat verdict on an untrusted outline is cross-checked against the middle; depth
 // that is degenerate or does not line up with the photo is not trusted; and the photo's own cues still get their say.
+//
+// 12/9 second round (cards A–E, 1× with depth): the Apple maker-note "focus range" is no focus distance (1.0–2.4 against
+// 0.2 m measured, every time) and no longer caps anything; high readings are one object only where the depth runs on
+// without a jump (`linkedComponents`: a tumbler in front of a laptop is not one thing running off the photo's edge);
+// the middle of the photo may take its table from the lower half of the margin when a tall object and the room behind
+// leave the table under 45 % of it (only asks then); and the photo cues ask about an object beside a detector "sheet".
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -44,11 +50,17 @@ struct KindScores: Sendable, Equatable, Encodable {
     var fovRatio: Double?
     /// "quad" (paper outline) / "center" (middle of the photo).
     var region = ""
-    /// "ring" (around the subject) / "all".
+    /// "ring" (around the subject) / "all" / "lower" (the lower half of the margin: `weakPlane`).
     var planeSource = ""
     /// Share of the subject region with a reading.
     var valid = 0.0
+    /// Share of the readings the plane was judged on (the ring, …) that lie on it.
     var planeInliers = 0.0
+    /// Accepted from the lower half of the margin with fewer inliers (`KindClassifier.weakPlaneInliers`): only asks.
+    var weakPlane = false
+    /// Share of the subject's readings on the plane, and of the ring's behind (below) it — when measured.
+    var planeOnSubject: Double?
+    var planeBehind: Double?
     /// Table noise, fraction of the distance.
     var noise = 0.0
     /// Metres at the middle of the photo, when the disparity looks metric — of the fitted plane, also a rejected one
@@ -69,10 +81,14 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// Share of the subject above the "raised" / "high" lines.
     var raised = 0.0
     var high = 0.0
-    /// High pixels belonging to objects that run off the photo's edge (a hand, other things on the table).
+    /// High pixels belonging to objects that run off the photo's edge (a hand, other things on the table), and the
+    /// highest of them inside the subject.
     var highAtEdge = 0.0
-    /// Largest high object that stays inside the photo: share of the subject, its peak, how long and thin it is.
+    var edgePeak = 0.0
+    /// Largest high object that stays inside the photo: share of the subject, its peak, how long and thin it is, and
+    /// whether only a depth edge keeps it apart from something running off the photo's edge (`splitMinShare`).
     var largestHigh = 0.0
+    var largestSplit = false
     var peak = 0.0
     var elongation = 0.0
     /// Share of the raised pixels in the outer band of the subject (curled sheet edges).
@@ -84,10 +100,10 @@ struct KindScores: Sendable, Equatable, Encodable {
     var fallback = ""
     /// A flat verdict on the outline that the middle of the photo contradicted (its verdict).
     var crossCheck = ""
-    /// The photo's focus distance range (Apple maker note) and how the depth distance compares ("ok" / "mismatch").
+    /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
+    /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
     var focusFar: Double?
-    var distanceCheck = ""
     /// Depth's own verdict when the photo's cues answered instead ("unsure (noPlane)").
     var depthVerdict = ""
     /// The lens that took the photo, from its EXIF (`PhotoInfo.lensSummary`).
@@ -118,7 +134,10 @@ struct KindScores: Sendable, Equatable, Encodable {
             if !planeSource.isEmpty {
                 var plane = "region \(region) · plane \(planeSource) \(pct(planeInliers))"
                 if let distance { plane += " ~\(m(distance))" }
-                if !planeAccepted { plane += " (rejected)" }
+                if weakPlane { plane += " (weak)" } else if !planeAccepted { plane += " (rejected)" }
+                if weakPlane || !planeAccepted, let on = planeOnSubject, let behind = planeBehind {
+                    plane += " on \(pct(on)) behind \(pct(behind))"
+                }
                 plane += " · noise \(pct(noise)) · valid \(pct(valid))"
                 if background > 0 { plane += " · bg \(pct(background))" }
                 if let subjectDistance { plane += " · subj ~\(m(subjectDistance))" }
@@ -128,20 +147,20 @@ struct KindScores: Sendable, Equatable, Encodable {
             }
             if measured {
                 out.append("relief p50 \(pct(p50)) p90 \(pct(p90)) p98 \(pct(p98))")
-                out.append("raised \(pct(raised)) high \(pct(high)) edgeObj \(pct(highAtEdge)) · obj \(pct(largestHigh)) peak \(pct(peak)) elong \(String(format: "%.1f", elongation)) · rim \(pct(edgeShare))")
+                let edgeTop = highAtEdge > 0 ? " (peak \(pct(edgePeak)))" : ""
+                let split = largestSplit ? " split" : ""
+                out.append("raised \(pct(raised)) high \(pct(high)) edgeObj \(pct(highAtEdge))\(edgeTop) · obj \(pct(largestHigh))\(split) peak \(pct(peak)) elong \(String(format: "%.1f", elongation)) · rim \(pct(edgeShare))")
                 if let sheetP98, let sheetRaised { out.append("sheet p98 \(pct(sheetP98)) raised \(pct(sheetRaised))") }
             } else {
                 out.append("relief not measured")
             }
             if !fallback.isEmpty { out.append("outline rejected (\(fallback)) → middle of photo, ask only") }
             if !crossCheck.isEmpty { out.append("middle of photo says \(crossCheck) → no flat verdict") }
-            if let focusNear, let focusFar {
-                var line = "focus \(m(focusNear))–\(m(focusFar))"
-                if !distanceCheck.isEmpty { line += " · depth \(distanceCheck)" }
-                out.append(line)
-            }
         } else {
             out.append("depth none")
+        }
+        if let focusNear, let focusFar {
+            out.append(String(format: "makernote 0x0C %.2f–%.2f (raw, unused)", focusNear, focusFar))
         }
         if !depthVerdict.isEmpty { out.append("depth said \(depthVerdict) → photo cues") }
         if !paper.isEmpty {
@@ -318,6 +337,31 @@ enum KindClassifier {
     static let uncertainCap = 0.7
     static let minValid = 0.5
     static let minPlaneInliers = 0.45
+    /// 12/9 card C (the middle of the photo only): a tumbler standing in the middle with a fan and a laptop behind left
+    /// the table 42.9 % of the margin (a clean plane at 0.25 m, noise 0.3 %), and the 45 % rule threw it away. When the
+    /// margin gives less than `minPlaneInliers`, the table is fitted again on the margin's lower half (rows from
+    /// `lowerFrom` down: the near table in an upright photo, never the wall or shelf behind). That plane is used when it
+    /// is clean there (≥ `minPlaneInliers` of the lower half, noise ≤ `confidentNoise`), covers ≥ `weakPlaneInliers` of
+    /// the whole margin, shows inside the subject region too (≥ `weakPlaneOnSubject` of its readings on it — not a
+    /// floor behind the table), and leaves ≤ `weakPlaneMaxBehind` of the margin behind it (not a box top above the real
+    /// table). Its verdicts are capped at `uncertainCap`: a question, never a switch.
+    static let lowerFrom = 0.5
+    static let weakPlaneInliers = 0.35
+    static let weakPlaneOnSubject = 0.15
+    static let weakPlaneMaxBehind = 0.2
+    /// 12/9 card B: high readings are one object only where neighbouring readings differ by at most this share of the
+    /// nearer one's disparity. A tumbler (0.2 m) in front of a laptop screen (0.3 m and more) is two objects; the
+    /// screen runs off the photo's edge, the tumbler does not. A hand stays one surface from the edge onto the sheet.
+    static let linkJump: Float = 0.08
+    /// …but a piece split off that way from something that runs off the photo's edge is its own object only from this
+    /// share of the subject (the `tallArea` object size; the tumbler was 14–30 %): small pieces of background clutter
+    /// (a fan's grill, books) stay with the edge. Without a paper outline such a piece only asks (`uncertainCap`).
+    static let splitMinShare = 0.02
+    /// An untrusted outline (the brightness detector's) that a tall thing runs into from the photo's edge — ≥ 10 % of
+    /// the outline, ≥ 35 % of the distance above the table (≈ 12 cm at 35 cm; a hand holding a sheet stands a few cm)
+    /// — asks (`tallAtEdge`, 0.6) instead of having no opinion. A Vision outline keeps the hand rule (no opinion).
+    static let edgeTallShare = 0.10
+    static let edgeTallPeak = 0.35
     /// Without a paper outline the subject is the photo minus this margin; the margin is where the table is fitted.
     static let centerMargin = 0.12
     /// Readings this far behind the table (the floor beyond its edge, a far wall) are not part of the subject.
@@ -336,15 +380,13 @@ enum KindClassifier {
     /// The depth camera's field of view must match the photo's within this factor (focal-length ratio); otherwise
     /// the map is judged on the middle of the photo only, and only asks.
     static let fovTolerance = 1.25
-    /// The depth distance of the subject must lie within the photo's focus range widened by this factor; otherwise the
-    /// verdict only asks.
-    static let focusTolerance = 2.0
     /// When the outline's own region can't be judged (these reasons), the middle of the photo is used instead.
     static let fallbackReasons: Set<String> = ["noPlane", "noisy", "holes"]
 
     /// The depth-based verdict. `paperQuad`: the paper outline when one was found (nil = not found / guessed).
     /// `outlineTrusted`: the outline is Vision's document outline (a sheet); false for the brightness detector's,
-    /// which can sit on a bright object or the table. `photo`: what the file says about its lens and focus.
+    /// which can sit on a bright object or the table. `photo`: what the file says about its lens (field-of-view check;
+    /// its maker-note "focus" numbers are only copied to the diagnostics).
     static func classify(depth: DepthMap, paperQuad: Quad?, outlineTrusted: Bool = true,
                          photo: PhotoInfo? = nil) -> KindSuggestion {
         let map = depth.downsampled(maxEdge: mapEdge)
@@ -377,7 +419,7 @@ enum KindClassifier {
 
         let usable: Quad? = paperQuad.flatMap { q -> Quad? in q.isConvex && q.area >= 0.05 && q.area <= 0.97 ? q : nil }
         let quad: Quad? = aligned ? usable : nil
-        var result = evaluate(map, quad: quad, base: base)
+        var result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base)
         if !aligned, usable != nil {
             result.scores.fallback = String(format: "fov ×%.2f", base.fovRatio ?? 0)
         }
@@ -385,14 +427,14 @@ enum KindClassifier {
             if result.kind == nil, fallbackReasons.contains(result.reason) {
                 // The outline's surroundings are no table (an outline on an object: the ring is the object, the wall
                 // behind, …): judge the middle of the photo instead, and only ask.
-                var center = evaluate(map, quad: nil, base: base)
+                var center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                 center.scores.fallback = String(format: "%@ ring %.1f%%", result.reason, result.scores.planeInliers * 100)
                 if center.kind != nil { center.confidence = min(center.confidence, uncertainCap) }
                 result = center
             } else if result.kind == .flat {
                 // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
                 // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
-                let center = evaluate(map, quad: nil, base: base)
+                let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                 let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
                 if center.kind == .craft, center.confidence >= bar {
                     var s = result.scores
@@ -402,13 +444,7 @@ enum KindClassifier {
             }
         }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
-
-        // Sanity: the depth distance against the photo's focus range (when the file has one): far apart → only ask.
-        if let focus = photo?.focusRange, let d = result.scores.subjectDistance ?? base.mapDistance {
-            let ok = d >= focus.lowerBound / focusTolerance && d <= focus.upperBound * focusTolerance
-            result.scores.distanceCheck = ok ? "ok" : "mismatch"
-            if !ok, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
-        }
+        // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
         return result
     }
 
@@ -419,8 +455,8 @@ enum KindClassifier {
         return z >= 0.05 && z <= 10 ? z : nil
     }
 
-    /// One region's verdict: the sheet (`quad`), or the middle of the photo (nil).
-    private static func evaluate(_ map: DepthMap, quad: Quad?, base: KindScores) -> KindSuggestion {
+    /// One region's verdict: the sheet (`quad`), or the middle of the photo (nil). `outlineTrusted`: see `classify`.
+    private static func evaluate(_ map: DepthMap, quad: Quad?, outlineTrusted: Bool, base: KindScores) -> KindSuggestion {
         let w = map.width, h = map.height, n = w * h
         var s = base
 
@@ -473,14 +509,43 @@ enum KindClassifier {
             everything.reserveCapacity(n)
             for i in 0..<n where nearEnough(i) { everything.append(i) }
         }
-        guard let fit = TablePlane.fit(map, points: useRing ? ring : everything) else {
+        let fitPoints = useRing ? ring : everything
+        guard var fit = TablePlane.fit(map, points: fitPoints) else {
             return .unsure("noPlane", basis: .depth, scores: s)
         }
-        s.planeInliers = fit.inlierFraction
+        var inliers = fit.inlierFraction
+        var weak = false
+        if quad == nil, inliers < minPlaneInliers {
+            // The middle of the photo with a cluttered margin (12/9 card C): the table from the margin's lower half.
+            var lower: [Int] = []
+            lower.reserveCapacity(fitPoints.count)
+            for i in fitPoints where (Double(i / w) + 0.5) / Double(h) >= lowerFrom { lower.append(i) }
+            if let lowerFit = TablePlane.fit(map, points: lower), lowerFit.inlierFraction >= minPlaneInliers,
+               lowerFit.noise <= confidentNoise {
+                let share = planeShare(map, lowerFit, points: fitPoints)
+                if share >= weakPlaneInliers {
+                    fit = lowerFit
+                    inliers = share
+                    weak = true
+                    s.planeSource = "lower"
+                }
+            }
+        }
+        s.planeInliers = inliers
         s.noise = fit.noise
         s.distance = fit.plausibleDistance
 
         var rel = TablePlane.relief(map, fit.plane)
+        // The plane's own band (as `TablePlane.fit` counts inliers), and how much of the fitted readings lie behind it.
+        let planeBand = Float(max(3 * fit.noise, TablePlane.ransacTolerance))
+        var fitValid = 0, fitBehind = 0
+        for i in fitPoints {
+            let v = rel[i]
+            guard v.isFinite else { continue }
+            fitValid += 1
+            if v < -planeBand { fitBehind += 1 }
+        }
+        s.planeBehind = fitValid > 0 ? Double(fitBehind) / Double(fitValid) : 0
 
         // Background: far behind the table under the subject, or where the table plane runs out (its horizon).
         var under: [Double] = []
@@ -512,23 +577,31 @@ enum KindClassifier {
         hs.reserveCapacity(subjectCount)
         var near: [Float] = []
         near.reserveCapacity(subjectCount)
-        var valid = 0
+        var valid = 0, onPlane = 0
         for i in 0..<n where subject[i] != 0 {
             let v = rel[i]
             guard v.isFinite else { continue }
             valid += 1
+            if abs(v) < planeBand { onPlane += 1 }
             near.append(map.disparity[i])
             if v > behindTable { hs.append(v) }
         }
         s.valid = Double(valid) / Double(subjectCount)
+        s.planeOnSubject = valid > 0 ? Double(onPlane) / Double(valid) : 0
         if !near.isEmpty {
             near.sort()
             s.subjectDistance = metricDistance(Double(near[near.count / 2]))
         }
         guard s.valid >= minValid, hs.count >= 40 else { return .unsure("holes", basis: .depth, scores: s) }
-        guard fit.inlierFraction >= minPlaneInliers else { return .unsure("noPlane", basis: .depth, scores: s) }
+        if weak, (s.planeOnSubject ?? 0) < weakPlaneOnSubject || (s.planeBehind ?? 1) > weakPlaneMaxBehind {
+            return .unsure("noPlane", basis: .depth, scores: s)
+        }
+        guard inliers >= (weak ? weakPlaneInliers : minPlaneInliers) else {
+            return .unsure("noPlane", basis: .depth, scores: s)
+        }
         guard fit.noise <= maxNoise else { return .unsure("noisy", basis: .depth, scores: s) }
         s.planeAccepted = true
+        s.weakPlane = weak
 
         let tRaised = Float(max(raisedFloor, raisedNoiseFactor * fit.noise))
         let tHigh = Float(max(highFloor, highNoiseFactor * fit.noise))
@@ -551,25 +624,47 @@ enum KindClassifier {
             if subject[i] != 0 && v > tRaised { raisedCount += 1 }
         }
         s.raised = Double(raisedCount) / total
-        let cc = ImageOps.components(highAll, w, h)
-        var atEdge = [Bool](repeating: false, count: cc.count + 1)
-        for k in 1..<(cc.count + 1) {
-            atEdge[k] = cc.x0[k] == 0 || cc.y0[k] == 0 || cc.x1[k] == w - 1 || cc.y1[k] == h - 1
+        // Objects split at depth edges (`linkedComponents`). A piece that only the split keeps apart from something
+        // running off the photo's edge (plain 4-connected, they were one) is its own object when it is big
+        // (≥ `splitMinShare` of the subject: the tumbler in front of the laptop); small pieces stay with the edge.
+        let plain = ImageOps.components(highAll, w, h)
+        let cc = linkedComponents(highAll, disparity: map.disparity, w, h, jump: linkJump)
+        func touchesEdge(_ c: Components, _ k: Int) -> Bool {
+            c.x0[k] == 0 || c.y0[k] == 0 || c.x1[k] == w - 1 || c.y1[k] == h - 1
         }
         var inSubject = [Int](repeating: 0, count: cc.count + 1)
+        var plainOf = [Int](repeating: 0, count: cc.count + 1)
+        for i in 0..<n where highAll[i] != 0 {
+            let L = Int(cc.labels[i])
+            plainOf[L] = Int(plain.labels[i])
+            if subject[i] != 0 { inSubject[L] += 1 }
+        }
+        var atEdge = [Bool](repeating: false, count: cc.count + 1)
+        var splitOff = [Bool](repeating: false, count: cc.count + 1)
+        for k in 1..<(cc.count + 1) {
+            let reaches = touchesEdge(cc, k)
+            let joined = !reaches && touchesEdge(plain, plainOf[k])
+            atEdge[k] = reaches || (joined && Double(inSubject[k]) < splitMinShare * total)
+            splitOff[k] = joined && !atEdge[k]
+        }
         var peakOf = [Float](repeating: 0, count: cc.count + 1)
         var highCount = 0, edgeCount = 0
+        var edgePeak: Float = 0
         for i in 0..<n where subject[i] != 0 && highAll[i] != 0 {
             let L = Int(cc.labels[i])
             highCount += 1
-            if atEdge[L] { edgeCount += 1 }
-            inSubject[L] += 1
+            if atEdge[L] {
+                edgeCount += 1
+                edgePeak = max(edgePeak, rel[i])
+            }
             peakOf[L] = max(peakOf[L], rel[i])
         }
         s.high = Double(highCount) / total
         s.highAtEdge = Double(edgeCount) / total
+        s.edgePeak = Double(edgePeak)
         var largest = 0
         for k in 1..<(cc.count + 1) where !atEdge[k] && inSubject[k] > (largest == 0 ? 0 : inSubject[largest]) { largest = k }
+        s.largestSplit = largest > 0 && splitOff[largest]
         if largest > 0 {
             s.largestHigh = Double(inSubject[largest]) / total
             s.peak = Double(peakOf[largest])
@@ -618,8 +713,10 @@ enum KindClassifier {
             }
         }
 
-        // Noisy or low-quality depth: at most a question.
-        let cap = fit.noise <= confidentNoise && !map.isLowQuality ? 1.0 : uncertainCap
+        // Noisy or low-quality depth, a table taken from the lower margin only, or (no outline) the main object kept
+        // apart from the photo's edge only by a depth edge: at most a question.
+        let sure = fit.noise <= confidentNoise && !map.isLowQuality && !weak && !(quad == nil && s.largestSplit)
+        let cap = sure ? 1.0 : uncertainCap
         func verdict(_ k: ArtworkKind, _ c: Double, _ why: String) -> KindSuggestion {
             KindSuggestion(kind: k, confidence: min(c, cap), basis: .depth, reason: why, scores: s)
         }
@@ -651,8 +748,12 @@ enum KindClassifier {
             let strong = ownHigh >= 0.10 || s.peak >= 0.10
             return verdict(.craft, strong ? 0.92 : 0.8, "tall")
         }
-        // 3. Something tall only comes in from the photo's edge (a hand, another object): no opinion.
+        // 3. Something tall only comes in from the photo's edge (a hand, another object): no opinion — except into an
+        //    untrusted outline, by far taller than a hand on the table: ask.
         if s.highAtEdge >= 0.02 {
+            if quad != nil, !outlineTrusted, s.highAtEdge >= edgeTallShare, s.edgePeak >= edgeTallPeak {
+                return verdict(.craft, 0.6, "tallAtEdge")
+            }
             return .unsure("edgeObject", basis: .depth, scores: s)
         }
         // 4. Only low relief: stickers, cotton, thick paint — a collage on a sheet is a drawing.
@@ -666,7 +767,7 @@ enum KindClassifier {
     /// No depth (or depth had no opinion, or no usable one: `needsImageCues`): the photo's own cues. Capped below
     /// `KindSuggestion.switchConfidence`, so it only ever asks. Flat capture: no sheet found, and Vision sees a compact,
     /// clearly non-rectangular object; or the "sheet" is an outline only the brightness detector saw and the foreground
-    /// is an object on it, not it (`looksLikeObjectOnTable`), or an object it only half covers
+    /// is an object on it or beside it, not it (`looksLikeObjectOnTable`), or an object it only half covers
     /// (`looksLikeObjectAcrossOutline`). Craft capture: Vision's document outline found a sheet, and the foreground is
     /// that sheet.
     static func imageCues(current: ArtworkKind, paper: PaperDetection?, foreground: ForegroundCues?,
@@ -707,8 +808,13 @@ enum KindClassifier {
     static let tableObjectMaxArea = 0.35
     /// It overlaps the outline less than this (the outline is not the object's own top)…
     static let tableObjectMaxIoU = 0.3
-    /// …and the outline is at least this many times bigger.
+    /// …and the outline is at least this many times bigger…
     static let tableObjectAreaRatio = 3.0
+    /// …or (12/9 card C: a tumbler beside a detector "sheet" of 22.4 %, only 1.5× its 14.6 %) at least as big, when the
+    /// object lies almost entirely beside it (≥ 85 % of it outside), is one instance touching no photo side (not a hand
+    /// coming in), and Vision saw no document anywhere in the photo.
+    static let besideAreaRatio = 1.0
+    static let besideMinOutside = 0.85
     /// A foreground this much inside the outline's middle sits on it like a drawing on its sheet: no question.
     static let tableObjectMaxCentral = 0.9
     /// A 1.2.1-grade Vision document outline matching the foreground this well means it IS a sheet (white on white).
@@ -720,7 +826,8 @@ enum KindClassifier {
     /// - the outline came from the brightness detector alone — Vision's document outline, which finds real sheets
     ///   (busy colouring books and sticker books included), did not give it;
     /// - Vision's foreground is one compact thing (≤ 3 instances, ≤ 1 photo side) covering 1–35 % of the photo;
-    /// - it is not the outline (IoU < 0.3) and the outline is ≥ 3× its size;
+    /// - it is not the outline (IoU < 0.3) and the outline is ≥ 3× its size — or ≥ its size with the object ≥ 85 %
+    ///   beside it, one instance on no photo side, and no Vision document in the photo (`besideAreaRatio`);
     /// - it is not in the outline's middle (a drawn figure on its sheet is): < 90 % of it inside the outline shrunk to
     ///   75 % about its centre — it reaches the outline's border band or beyond;
     /// - no 1.2.1-grade Vision document outline matches it (that is a sheet whose edge was too faint: white on white).
@@ -730,9 +837,12 @@ enum KindClassifier {
         guard f.instances <= 3, f.touchedSides <= 1, f.area >= tableObjectMinArea, f.area <= tableObjectMaxArea else {
             return false
         }
-        guard let iou = f.iouWithQuad, iou < tableObjectMaxIoU, paper.quad.area >= tableObjectAreaRatio * f.area else {
-            return false
-        }
+        guard let iou = f.iouWithQuad, iou < tableObjectMaxIoU else { return false }
+        let muchBigger = paper.quad.area >= tableObjectAreaRatio * f.area
+        let beside = paper.document == nil && f.instances == 1 && f.touchedSides == 0
+            && paper.quad.area >= besideAreaRatio * f.area
+            && (f.overlap(quadArea: paper.quad.area)?.outside ?? 0) >= besideMinOutside
+        guard muchBigger || beside else { return false }
         guard let central = f.centralShare, central < tableObjectMaxCentral else { return false }
         if let doc = f.iouWithDocument, doc >= sheetDocumentIoU { return false }
         return true
@@ -784,6 +894,59 @@ enum KindClassifier {
         var r = cues
         if depth.scores.hasDepth { r.scores.depthVerdict = depth.short }
         return r
+    }
+
+    /// Share of the readings at `points` within the plane's inlier band (max(3 × its noise, the RANSAC tolerance)), as
+    /// `TablePlane.fit` counts its own.
+    static func planeShare(_ map: DepthMap, _ fit: PlaneFit, points: [Int]) -> Double {
+        let r = TablePlane.relief(map, fit.plane)
+        let band = Float(max(3 * fit.noise, TablePlane.ransacTolerance))
+        var all = 0, on = 0
+        for i in points {
+            let v = r[i]
+            guard v.isFinite else { continue }
+            all += 1
+            if abs(v) < band { on += 1 }
+        }
+        return all > 0 ? Double(on) / Double(all) : 0
+    }
+
+    /// 4-connected components of `bin` (≠ 0) whose neighbours are linked only where their disparities differ by at most
+    /// `jump` × the larger one (a depth edge splits objects that touch in the photo). Labels follow the raster order of
+    /// each component's first pixel, as `ImageOps.components` (the same result when `jump` is infinite).
+    static func linkedComponents(_ bin: [UInt8], disparity d: [Float], _ w: Int, _ h: Int, jump: Float) -> Components {
+        let n = w * h
+        var lab = [Int32](repeating: 0, count: n)
+        var stack: [Int] = []
+        stack.reserveCapacity(n / 4)
+        var area = [0], x0s = [0], y0s = [0], x1s = [0], y1s = [0]
+        var count = 0
+        for i in 0..<n where bin[i] != 0 && lab[i] == 0 {
+            count += 1
+            let label = Int32(count)
+            lab[i] = label
+            stack.append(i)
+            var a = 0, mnx = w, mny = h, mxx = 0, mxy = 0
+            while let p = stack.popLast() {
+                a += 1
+                let x = p % w, y = p / w
+                mnx = min(mnx, x); mxx = max(mxx, x); mny = min(mny, y); mxy = max(mxy, y)
+                let dp = d[p]
+                func visit(_ q: Int) {
+                    guard bin[q] != 0, lab[q] == 0 else { return }
+                    let dq = d[q]
+                    guard abs(dp - dq) <= jump * max(dp, dq) else { return }
+                    lab[q] = label
+                    stack.append(q)
+                }
+                if x > 0 { visit(p - 1) }
+                if x < w - 1 { visit(p + 1) }
+                if y > 0 { visit(p - w) }
+                if y < h - 1 { visit(p + w) }
+            }
+            area.append(a); x0s.append(mnx); y0s.append(mny); x1s.append(mxx); y1s.append(mxy)
+        }
+        return Components(labels: lab, count: count, area: area, x0: x0s, y0: y0s, x1: x1s, y1: y1s)
     }
 
     /// Share of a component's readings within max(1.2 %, 3 × noise) of its own best plane (a flat-topped block ≈ 1).

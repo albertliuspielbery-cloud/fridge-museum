@@ -220,7 +220,9 @@ enum KindClassifier {
 }
 struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument?
                         func overlap(quadArea:) -> (outside, uncovered)? }   // from IoU + both areas
-struct PhotoInfo { read(from:) — EXIF lens / focal (35 mm), maker-note focus range, aux depth; focalOverLongSide }
+struct PhotoInfo { read(from:) — EXIF lens / focal (35 mm), maker-note 0x000C pair (diagnostics only), aux depth;
+                   focalOverLongSide }
+// KindClassifier.linkedComponents(_:disparity:_:_:jump:) -> Components   // 4-connected, split at depth jumps
 // DepthMap (fix/kind-realdata): storedType ("disparity16"…), focalOverLongSide (AVCameraCalibrationData)
 // PaperDetection (1.5, kind check only): document: Quad? (Vision's ≥ 0.5 outline, also when its faint edge sent the
 // decision to the detector), detectorScore: Double? (diagnostics). Neither changes the outline or the render.
@@ -244,11 +246,32 @@ that table's) are background (not subject, never high); an outline whose region 
 back to the middle of the photo, capped at 0.7 (ask only; `scores.fallback`); a flat verdict on an outline is dropped
 ("outlineDisagrees") when the middle of the photo says craft ≥ 0.75 (Vision outline) / ≥ 0.7 (detector outline —
 `outlineTrusted` false); gates: whole-map (p98 − p2) / median < 0.3 % → "flatMap"; depth focal / photo focal outside
-1/1.25…1.25 → outline ignored, capped 0.7; subject distance outside the maker-note focus range widened 2× → capped 0.7.
-Image cues run when depth has no opinion, < 0.55, or is a flat verdict under 0.75 (`needsImageCues`).
+1/1.25…1.25 → outline ignored, capped 0.7. Image cues run when depth has no opinion, < 0.55, or is a flat verdict
+under 0.75 (`needsImageCues`).
 `objectAcrossOutline` (flat, detector outline): one instance, no photo side, 3–50 % of the photo, fill < 0.8,
-IoU 0.05…0.7, ≥ 12 % of the object outside the outline and ≥ 20 % of the outline off the object, not in its middle
+IoU 0.05…0.6, ≥ 12 % of the object outside the outline and ≥ 20 % of the outline off the object, not in its middle
 (< 0.9), no ≥ 0.5 document match → ask craft. Cups: 23.2 % / 16.9 % / IoU 0.48 and 39.9 % / 13.3 % / IoU 0.10.
+
+12/9 round 2 (the owner's cards A–E, this branch's build; regression scenes in `KindRealDataTests.KindCardTests`, old vs
+new rules printed by `tools/kind_port/check.py`):
+- The Apple maker note 0x000C pair (`PhotoInfo.focusNear/Far`) is no focus distance (1.0–2.4 against 0.20–0.22 m
+  measured on every card) and gates nothing any more (it held card A at 0.70); the card prints it raw
+  (`makernote 0x0C a–b (raw, unused)`), the lens line no longer does.
+- High readings are grouped by `linkedComponents`: 4-neighbours join only when their disparities differ by ≤ 8 % of the
+  larger (`linkJump`). Card B's tumbler and the laptop screen behind it (touching in the photo, the screen off the top
+  edge) were one "edge object" (edgeObj 28.6 %, obj 0.0 %); now the tumbler is its own object → craft 0.92. A piece
+  that was joined to an edge-touching component under plain 4-connectivity counts as its own only when ≥ 2 % of the
+  subject (`splitMinShare`, `KindScores.largestSplit`); without an outline a verdict resting on such a piece is capped
+  at 0.7. A hand stays one surface from the edge onto the sheet (no opinion, as before).
+- `tallAtEdge`: on a detector outline (`outlineTrusted` false), edge objects ≥ 10 % of it whose highest point inside
+  it is ≥ 35 % of the distance → craft 0.6 (ask). Vision outlines keep "edgeObject".
+- Middle of the photo only: when the margin plane has < 45 % inliers, the table is refitted on the margin's lower half
+  (rows ≥ 0.5, `planeSource` "lower") and used when that fit has ≥ 45 % inliers and noise ≤ 1 %, covers ≥ 35 % of the
+  whole margin, ≥ 15 % of the subject's readings lie on it (`planeOnSubject`) and ≤ 20 % of the margin lies behind it
+  (`planeBehind`); `weakPlane` verdicts are capped at 0.7. Card C (margin 42.9 %) → measured, craft, ask.
+- `objectOnTable` also fires when the outline is only ≥ 1× the object (not 3×) if ≥ 85 % of the object lies outside
+  it, it is one instance touching no photo side and the photo has no Vision document (card C: 22.4 % / 14.6 %,
+  IoU 0.03, out 0.93).
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
@@ -256,12 +279,13 @@ thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3
 object inside the photo (≥ 4 % of the subject with one piece ≥ 2 %, or a peak ≥ 10 % over ≥ 0.8 %) → craft 0.8/0.92,
 unless (outline only) the sheet's own quadratic surface explains it (bent / on a book → flat 0.65/0.6), the raised
 pixels sit on the outer band (curled edges → 0.65) or the object is a long crease (fold → 0.6); without an outline one
-big flat-topped block → craft 0.7 (ask). High objects running off the photo edge (a hand) → no opinion. Low relief only
+big flat-topped block → craft 0.7 (ask). High objects running off the photo edge (a hand) → no opinion (detector
+outline and very tall: `tallAtEdge`, ask). Low relief only
 (stickers, cotton) → flat 0.8 on an outline, 0.6 without. Noise > 1 % or a low-quality map caps at 0.7; > 2 % noise,
-< 50 % readings or < 45 % plane inliers → no opinion. Without depth (`imageCues`): flat capture, no sheet found, Vision
+< 50 % readings or < 45 % plane inliers (35 % for a `weakPlane`) → no opinion. Without depth (`imageCues`): flat capture, no sheet found, Vision
 sees a compact non-rectangular object → ask craft; flat capture, the outline came from the brightness detector only and
 Vision's foreground is one compact object (1–35 % of the photo, ≤ 3 instances, ≤ 1 photo side) that is not the outline
-(IoU < 0.3, outline ≥ 3× its area), not in its middle (< 90 % inside the outline shrunk to 75 %) and not matched by a
+(IoU < 0.3, outline ≥ 3× its area — or ≥ 1× when the object lies ≥ 85 % beside it, see above), not in its middle (< 90 % inside the outline shrunk to 75 %) and not matched by a
 ≥ 0.5 Vision document outline (IoU < 0.5: white paper on a white table) → ask craft (`objectOnTable`: a box on a white
 marble table taken for the sheet); craft capture, Vision found the sheet and the foreground is that sheet (IoU ≥ 0.8) →
 ask flat. The diagnostics card prints `paper <method> area <outline share> det <detector score>` and

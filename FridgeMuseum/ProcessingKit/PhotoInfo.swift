@@ -3,8 +3,8 @@ import ImageIO
 
 /// 1.5 (fix/kind-realdata): what the stored original says about how it was taken — read from the file itself, so it
 /// works for every capture and import, old ones included, without a data-model field. Cheap (properties only, no
-/// decode). Used by the depth sanity checks (`KindClassifier.classify(…photo:)`) and the TestFlight diagnostics card /
-/// export; nothing here changes a render.
+/// decode). Used by the depth field-of-view check (`KindClassifier.classify(…photo:)`) and the TestFlight diagnostics
+/// card / export; nothing here changes a render.
 struct PhotoInfo: Sendable, Equatable, Codable {
     /// "heic", "jpeg", "png", … (UTType of the file, short form).
     var fileType = ""
@@ -24,8 +24,9 @@ struct PhotoInfo: Sendable, Equatable, Codable {
     var focal35mm: Double?
     /// EXIF DigitalZoomRatio, when present.
     var digitalZoom: Double?
-    /// Apple maker note 0x000C (undocumented, ExifTool "FocusDistanceRange"): the focus distance range in metres the
-    /// camera reported, when present and plausible. Only used to cap a depth verdict and for diagnostics.
+    /// Apple maker note 0x000C (undocumented, ExifTool calls it "FocusDistanceRange"): two numbers, sorted. Diagnostics
+    /// only (the card's "makernote 0x0C" line). 12/9 real photos at 1× showed 1.00–1.62 / 2.16–2.19 / 1.34–2.45 while
+    /// depth measured 0.20–0.22 m every time, so it is no focus distance in metres and nothing decides on it.
     var focusNear: Double?
     var focusFar: Double?
     /// The file carries an auxiliary depth / disparity image.
@@ -41,13 +42,14 @@ struct PhotoInfo: Sendable, Equatable, Codable {
         return f * (1 + (short / long) * (short / long)).squareRoot() / 43.27
     }
 
-    /// The focus range when the maker note has one.
+    /// The maker note's 0x000C pair as a range, when present (diagnostics only; see `focusNear`).
     var focusRange: ClosedRange<Double>? {
         guard let n = focusNear, let f = focusFar else { return nil }
         return n...f
     }
 
-    /// Diagnostics line, e.g. `lens "back triple camera 6.765mm f/1.78" 24mm · zoom 1.00 · focus 0.29–0.35m`.
+    /// Diagnostics line, e.g. `lens "back triple camera 6.765mm f/1.78" · 24mm · zoom 2.00` (the maker note's 0x000C
+    /// pair is printed by `KindScores.lines` as "makernote 0x0C", not here: it is no focus distance).
     var lensSummary: String {
         var parts: [String] = []
         if let lensModel {
@@ -59,7 +61,6 @@ struct PhotoInfo: Sendable, Equatable, Codable {
         }
         if let focal35mm { parts.append(String(format: "%.0fmm", focal35mm)) }
         if let digitalZoom, digitalZoom > 0, abs(digitalZoom - 1) > 0.01 { parts.append(String(format: "zoom %.2f", digitalZoom)) }
-        if let focusNear, let focusFar { parts.append(String(format: "focus %.2f–%.2fm", focusNear, focusFar)) }
         return parts.joined(separator: " · ")
     }
 
@@ -104,7 +105,7 @@ struct PhotoInfo: Sendable, Equatable, Codable {
         return d
     }
 
-    /// Maker note 0x000C: two numbers (near, far) in metres. Anything else, or implausible values, is ignored.
+    /// Maker note 0x000C: two positive numbers (sorted). Anything else, or out-of-range values, is ignored.
     static func focusRange(_ raw: Any?) -> ClosedRange<Double>? {
         guard let values = raw as? [Any], values.count == 2,
               let x = (values[0] as? NSNumber)?.doubleValue, let y = (values[1] as? NSNumber)?.doubleValue,

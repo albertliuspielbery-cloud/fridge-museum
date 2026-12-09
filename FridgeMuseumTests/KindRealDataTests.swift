@@ -119,14 +119,256 @@ struct KindRealDepthTests {
         #expect(same.action(current: .flat) == .switchTo(.craft))
     }
 
-    /// The photo's focus range (Apple maker note) far from the depth distance: only ask. Close to it: as before.
-    @Test func depthFarFromTheFocusDistanceOnlyAsks() {
+    /// 12/9 round 2 (replaces "depth far from the focus distance only asks"): the maker note's 0x000C pair is no focus
+    /// distance — cards A–C read 1.00–1.62 / 2.16–2.19 / 1.34–2.45 while depth measured 0.20–0.22 m — so it caps
+    /// nothing any more (it held card A's craft at 0.70, never a switch). The card still prints it, raw.
+    @Test func makerNoteFocusPairIsOnlyADiagnostic() {
         let bump = S.map(height: S.dome(0.5, 0.5, 0.15, 0.04))   // table at 0.35 m
-        let far = KindClassifier.classify(depth: bump, paperQuad: nil, photo: PhotoInfo(focusNear: 1.5, focusFar: 2.0))
-        #expect(far.scores.distanceCheck == "mismatch" && far.confidence <= KindClassifier.uncertainCap)
-        #expect(far.action(current: .flat) == .suggest(.craft))
-        let near = KindClassifier.classify(depth: bump, paperQuad: nil, photo: PhotoInfo(focusNear: 0.3, focusFar: 0.36))
-        #expect(near.scores.distanceCheck == "ok" && near.action(current: .flat) == .switchTo(.craft))
+        for (near, far) in [(1.5, 2.0), (0.3, 0.36)] {
+            let s = KindClassifier.classify(depth: bump, paperQuad: nil, photo: PhotoInfo(focusNear: near, focusFar: far))
+            #expect(s.action(current: .flat) == .switchTo(.craft))
+            #expect(s.scores.lines.contains(String(format: "makernote 0x0C %.2f–%.2f (raw, unused)", near, far)))
+            #expect(!s.scores.lines.contains { $0.contains("mismatch") })
+        }
+        // also without depth (the processor copies it onto every card); the lens line no longer says "focus"
+        var noDepth = KindScores()
+        noDepth.focusNear = 1.34
+        noDepth.focusFar = 2.45
+        #expect(noDepth.lines.contains("makernote 0x0C 1.34–2.45 (raw, unused)"))
+        let photo = PhotoInfo(focal35mm: 24, focusNear: 1.0, focusFar: 1.62)
+        #expect(!photo.lensSummary.contains("focus"))
+    }
+}
+
+/// 12/9 second round: the owner's diagnostics cards from this branch's build (iPhone, triple camera), rebuilt as
+/// synthetic scenes with the cards' geometry — the raw photos are the family's and stay off this public repo. Each
+/// scene was run through tools/kind_port with the old and the new rules first (check.py prints both).
+enum CardScene {
+    /// A: a box-like leather pouch (4.2 cm ≈ 20 % of the distance) standing on a desk at 0.21 m, no paper found.
+    static func aTable(_ x: Double, _ y: Double) -> Double { 1 / 0.21 + 3.0 * (y - 0.5) }
+    static var a: DepthMap {
+        SyntheticDepth.map(columns: 120, rows: 160, table: aTable,
+                           height: { x, y in (0.38...0.62).contains(x) && (0.4...0.66).contains(y) ? 0.042 : 0 })
+    }
+
+    /// B: a tumbler on a desk at 0.28 m (its top 5 cm nearer than its base), sticking into a detector "sheet" on the
+    /// desk; a laptop screen stands behind it and runs off the top of the photo. In the photo the two touch — the most
+    /// likely reading of the card (all its height "edgeObj", yet Vision's foreground of the tumbler touched no side).
+    static func bTable(_ x: Double, _ y: Double) -> Double { 1 / 0.28 + 3.0 * (y - 0.5) }
+    static func bHeight(_ x: Double, _ y: Double) -> Double {
+        var z = 1 / bTable(x, y)
+        if y < 0.25 && x > 0.25 { z = 1 / bTable(x, 0.25) }
+        if (0.35...0.65).contains(x) && (0.2...0.7).contains(y) {
+            let u = (x - 0.5) / 0.15
+            z = min(z, 1 / bTable(x, 0.7) - (0.7 - y) / 0.5 * 0.05 + 0.02 * u * u)
+        }
+        return 1 / bTable(x, y) - z
+    }
+    static var b: DepthMap { SyntheticDepth.map(columns: 120, rows: 160, table: bTable, height: bHeight) }
+    /// The card's 28.4 % detector outline.
+    static let bSheet = SyntheticDepth.quad(0.1, 0.35, 0.81, 0.75)
+
+    /// C: closer (0.25 m), a desk fan behind on the left (its grill a jumble of depths) and a laptop on the right; the
+    /// tumbler stands in front of the laptop; the detector's "sheet" lies on the fan. The table is the lower part only.
+    static func cTable(_ x: Double, _ y: Double) -> Double { 1 / 0.25 + 4.0 * (y - 0.5) }
+    static func cHeight(_ x: Double, _ y: Double) -> Double {
+        var z = 1 / cTable(x, y)
+        if x < 0.6 && y < 0.68 {
+            var r = DeterministicRandom(seed: UInt64(0xFA9 + Int(x * 30) * 64 + Int(y * 40)))
+            z = min(z, 1 / cTable(x, 0.68) * (1 + 0.3 * (r.nextUnit() - 0.5)))
+        } else if x >= 0.6 && y < 0.6 {
+            z = min(z, 1 / cTable(x, 0.6))
+        }
+        if (0.6...0.86).contains(x) && (0.35...0.8).contains(y) {
+            let u = (x - 0.73) / 0.13
+            z = min(z, 1 / cTable(x, 0.8) - (0.8 - y) / 0.45 * 0.05 + 0.02 * u * u)
+        }
+        return 1 / cTable(x, y) - z
+    }
+    static var c: DepthMap { SyntheticDepth.map(columns: 120, rows: 160, table: cTable, height: cHeight) }
+    /// The card's 22.4 % detector outline.
+    static let cSheet = SyntheticDepth.quad(0.03, 0.04, 0.43, 0.6)
+
+    /// A bottle whose top is cut off by the top of the photo, standing on a desk at 0.3 m.
+    static func tTable(_ x: Double, _ y: Double) -> Double { 1 / 0.3 + 2.0 * (y - 0.5) }
+    static func bottle(_ x: Double, _ y: Double) -> Double {
+        guard (0.4...0.6).contains(x), y <= 0.7 else { return 0 }
+        return 1 / tTable(x, y) - (1 / tTable(x, 0.7) - 0.2 * (0.7 - y) / 0.7)
+    }
+}
+
+struct KindCardTests {
+    typealias S = SyntheticDepth
+
+    /// A: "craft 0.70 (tall)", held there only by the maker-note gate ("depth mismatch"), so it could never switch.
+    @Test func cardAPouchSwitches() {
+        var map = CardScene.a
+        map.focalOverLongSide = 0.735                      // the card's "fov ×1.06" against a 24 mm photo
+        let photo = PhotoInfo(pixelWidth: 4032, pixelHeight: 3024, focal35mm: 24, focusNear: 1.0, focusFar: 1.62)
+        let s = KindClassifier.classify(depth: map, paperQuad: nil, photo: photo)
+        #expect(s.kind == .craft && s.reason == "tall" && s.basis == .depth)
+        #expect(s.confidence >= KindSuggestion.switchConfidence)
+        #expect(s.action(current: .flat) == .switchTo(.craft))
+        #expect(s.scores.fovRatio.map { abs($0 - 1.06) < 0.01 } == true)
+        #expect(s.scores.highAtEdge == 0 && s.scores.largestHigh > 0.05 && !s.scores.largestSplit)
+        #expect(s.scores.lines.contains("makernote 0x0C 1.00–1.62 (raw, unused)"))
+    }
+
+    /// B: the tumbler and the laptop screen touch in the photo, so plain 4-connected objects made them one thing that
+    /// runs off the edge — all the height counted as "edgeObj", depth had no opinion (card: edgeObj 28.6 %, obj 0.0 %;
+    /// the old rules say so on this scene too). Split at the depth edge (0.2 m against 0.3 m), the tumbler is its own
+    /// object: a confident craft. The photo cues of the card still ask, but depth's switch is kept.
+    @Test func cardBTumblerIntoADetectorSheetSwitches() {
+        let s = KindClassifier.classify(depth: CardScene.b, paperQuad: CardScene.bSheet, outlineTrusted: false)
+        #expect(s.kind == .craft && s.reason == "tall" && s.basis == .depth && s.scores.region == "quad")
+        #expect(s.confidence >= KindSuggestion.switchConfidence)
+        #expect(s.scores.largestHigh >= 0.1 && s.scores.largestSplit && s.scores.highAtEdge < 0.01)
+        #expect(s.scores.p98 > 0.2)
+        #expect(s.scores.lines.contains { $0.contains("split") })
+        var paper = PaperDetection(quad: CardScene.bSheet, isGuess: false, method: .detector)
+        paper.detectorScore = 0.80
+        #expect(abs(paper.quad.area - 0.284) < 1e-9)
+        let fg = ForegroundCues(area: 0.156, fill: 0.78, touchedSides: 0, instances: 1, iouWithQuad: 0.23,
+                                centralShare: 0.29)
+        let cues = KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg, scores: s.scores)
+        #expect(cues.reason == "objectAcrossOutline")
+        #expect(KindClassifier.combine(depth: s, cues: cues).action(current: .flat) == .switchTo(.craft))
+    }
+
+    /// C: the outline's ring is no table (card: noPlane, 17 %) → the middle of the photo, whose margin is table only
+    /// 43 % of the way (card: 42.9 %, "rejected" under 45 %); the photo cues didn't fire either (IoU 0.03 < 0.05,
+    /// outline only 1.5× the object) → "unsure 0.00 (noCue)", not even asked. Now the table comes from the margin's
+    /// lower half: measured, craft, a question (never a switch from that plane). The card's cues alone ask too.
+    @Test func cardCTumblerBeforeAFanAndALaptopAsks() {
+        let s = KindClassifier.classify(depth: CardScene.c, paperQuad: CardScene.cSheet, outlineTrusted: false)
+        #expect(s.scores.region == "center")
+        #expect(s.scores.fallback.hasPrefix("noPlane") || s.scores.fallback.hasPrefix("noisy"))
+        #expect(s.scores.planeSource == "lower" && s.scores.weakPlane && s.scores.planeAccepted && s.scores.measured)
+        #expect(s.scores.planeInliers >= KindClassifier.weakPlaneInliers)
+        #expect(s.scores.planeInliers < KindClassifier.minPlaneInliers)
+        #expect(s.scores.distance.map { abs($0 - 0.25) < 0.01 } == true)
+        #expect((s.scores.planeOnSubject ?? 0) >= KindClassifier.weakPlaneOnSubject)
+        #expect(s.kind == .craft && s.reason == "tall" && s.confidence <= KindClassifier.uncertainCap)
+        #expect(s.action(current: .flat) == .suggest(.craft))
+        #expect(s.action(current: .craft) == .keep)
+        #expect(s.scores.lines.contains { $0.contains("plane lower") && $0.contains("(weak)") })
+
+        let paper = PaperDetection(quad: CardScene.cSheet, isGuess: false, method: .detector)
+        #expect(abs(paper.quad.area - 0.224) < 1e-9)
+        let fg = ForegroundCues(area: 0.146, fill: 0.78, touchedSides: 0, instances: 1, iouWithQuad: 0.03,
+                                centralShare: 0.01)
+        let o = fg.overlap(quadArea: paper.quad.area)
+        #expect(o.map { abs($0.outside - 0.926) < 0.005 && abs($0.uncovered - 0.952) < 0.005 } == true)
+        let cues = KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg)
+        #expect(cues.reason == "objectOnTable" && cues.action(current: .flat) == .suggest(.craft))
+        #expect(KindClassifier.combine(depth: s, cues: cues).action(current: .flat) == .suggest(.craft))
+        let noOpinion = KindSuggestion.unsure("noPlane", basis: .depth, scores: s.scores)
+        #expect(KindClassifier.combine(depth: noOpinion, cues: cues).action(current: .flat) == .suggest(.craft))
+    }
+
+    /// D: the tumbler at 0.5× (no depth): asked, as before (objectOnTable, outline 3.8× the object). E: an envelope at
+    /// 0.5×, Vision found the paper (13.2 %): nothing asked — not even with a foreground that asks on a detector outline.
+    @Test func cardsDAndEWithoutDepth() {
+        var d = PaperDetection(quad: S.quad(0.3, 0.4, 0.8, 0.77), isGuess: false, method: .detector)
+        d.detectorScore = 0.72
+        #expect(abs(d.quad.area - 0.185) < 1e-9)
+        let tumbler = ForegroundCues(area: 0.049, fill: 0.79, touchedSides: 0, instances: 1, iouWithQuad: 0.19,
+                                     centralShare: 0.57)
+        let sD = KindClassifier.imageCues(current: .flat, paper: d, foreground: tumbler)
+        #expect(sD.reason == "objectOnTable" && sD.action(current: .flat) == .suggest(.craft))
+
+        var e = PaperDetection(quad: S.quad(0.3, 0.3, 0.6, 0.74), isGuess: false, method: .vision)
+        e.detectorScore = 0.96
+        #expect(abs(e.quad.area - 0.132) < 1e-9)
+        let beside = ForegroundCues(area: 0.146, fill: 0.78, touchedSides: 0, instances: 1, iouWithQuad: 0.03,
+                                    centralShare: 0.01)
+        let sheet = ForegroundCues(area: 0.12, fill: 0.9, touchedSides: 0, instances: 1, iouWithQuad: 0.9,
+                                   centralShare: 0.6)
+        for f in [nil, beside, sheet] as [ForegroundCues?] {
+            let sE = KindClassifier.imageCues(current: .flat, paper: e, foreground: f)
+            #expect(sE.kind == nil && sE.action(current: .flat) == .keep)
+        }
+    }
+
+    /// The widened objectOnTable (an object beside the outline) leaves drawings alone: the sticker-book cover (Vision
+    /// or detector, 15–20 %, the foreground covering the sheet), a whole sheet (IoU 0.9), a tilted sheet (IoU
+    /// 0.65–0.85), an arm coming in from a side, an object in pieces, a photo where Vision saw a document.
+    @Test func objectBesideTheOutlineLeavesDrawingsAlone() {
+        let cover = ForegroundCues(area: 0.35, fill: 0.7, touchedSides: 0, instances: 1, iouWithQuad: 0.5,
+                                   centralShare: 0.45)
+        for method in [PaperDetection.Method.vision, .detector] {
+            for q in [S.quad(0.3, 0.3, 0.7, 0.675), S.quad(0.3, 0.3, 0.75, 0.75)] {     // 15 %, 20 %
+                let p = PaperDetection(quad: q, isGuess: false, method: method)
+                #expect(KindClassifier.imageCues(current: .flat, paper: p, foreground: cover).kind == nil)
+            }
+        }
+        let sheet = PaperDetection(quad: S.quad(0.2, 0.2, 0.8, 0.7), isGuess: false, method: .detector)   // 30 %
+        let whole = ForegroundCues(area: 0.29, fill: 0.93, touchedSides: 0, instances: 1, iouWithQuad: 0.9,
+                                   centralShare: 0.56)
+        #expect(KindClassifier.imageCues(current: .flat, paper: sheet, foreground: whole).kind == nil)
+        for iou in [0.65, 0.7, 0.75, 0.8, 0.85] {
+            for fill in [0.5, 0.6, 0.75] {
+                let tilted = ForegroundCues(area: 0.28, fill: fill, touchedSides: 0, instances: 1, iouWithQuad: iou,
+                                            centralShare: 0.6)
+                #expect(KindClassifier.imageCues(current: .flat, paper: sheet, foreground: tilted).kind == nil)
+            }
+        }
+        // C's numbers, but an arm from a side / two instances / a Vision document somewhere in the photo: no question
+        let cPaper = PaperDetection(quad: CardScene.cSheet, isGuess: false, method: .detector)
+        let c = ForegroundCues(area: 0.146, fill: 0.78, touchedSides: 0, instances: 1, iouWithQuad: 0.03,
+                               centralShare: 0.01)
+        #expect(KindClassifier.looksLikeObjectOnTable(paper: cPaper, foreground: c))
+        var arm = c
+        arm.touchedSides = 1
+        var pieces = c
+        pieces.instances = 2
+        for f in [arm, pieces] {
+            #expect(!KindClassifier.looksLikeObjectOnTable(paper: cPaper, foreground: f))
+            #expect(KindClassifier.imageCues(current: .flat, paper: cPaper, foreground: f).kind == nil)
+        }
+        var withDocument = cPaper
+        withDocument.document = S.quad(0.5, 0.6, 0.8, 0.9)
+        #expect(!KindClassifier.looksLikeObjectOnTable(paper: withDocument, foreground: c))
+    }
+
+    /// A tall thing running into a detector outline from the photo's edge (a bottle cut off by the top of the photo,
+    /// 43 % of the distance high inside the outline): asks. Into a Vision outline (a sheet): no opinion, as before. A
+    /// hand (5 cm) into a detector outline: no opinion either.
+    @Test func tallThingFromTheEdgeIntoADetectorOutlineAsks() {
+        let map = S.map(columns: 120, rows: 160, table: CardScene.tTable, height: CardScene.bottle)
+        let outline = S.quad(0.2, 0.4, 0.8, 0.9)
+        let detector = KindClassifier.classify(depth: map, paperQuad: outline, outlineTrusted: false)
+        #expect(detector.kind == .craft && detector.reason == "tallAtEdge")
+        #expect(detector.confidence < KindSuggestion.switchConfidence)
+        #expect(detector.action(current: .flat) == .suggest(.craft))
+        #expect(detector.scores.edgePeak >= KindClassifier.edgeTallPeak)
+        #expect(detector.scores.highAtEdge >= KindClassifier.edgeTallShare)
+        let vision = KindClassifier.classify(depth: map, paperQuad: outline, outlineTrusted: true)
+        #expect(vision.kind == nil && vision.reason == "edgeObject")
+        let hand = S.map(height: { x, y in x < 0.25 && y > 0.4 && y < 0.6 ? 0.05 : 0 })
+        let handOnDetector = KindClassifier.classify(depth: hand, paperQuad: S.sheet, outlineTrusted: false)
+        #expect(handOnDetector.reason == "edgeObject" && handOnDetector.action(current: .flat) == .keep)
+    }
+
+    /// Objects are split where the depth jumps, not along a smooth surface; with no limit the split is the plain one.
+    @Test func objectsSplitAtADepthEdge() {
+        let w = 10, h = 4
+        let on = [UInt8](repeating: 1, count: w * h)
+        var step = [Float](repeating: 0, count: w * h)
+        var ramp = step
+        for y in 0..<h {
+            for x in 0..<w {
+                step[y * w + x] = x < 5 ? 5 : 3.3                 // 0.2 m in front of 0.3 m
+                ramp[y * w + x] = 5 - 0.1 * Float(x)              // 2 % per pixel: one surface
+            }
+        }
+        let split = KindClassifier.linkedComponents(on, disparity: step, w, h, jump: KindClassifier.linkJump)
+        #expect(split.count == 2 && split.x1[1] == 4 && split.x0[2] == 5)
+        let smooth = KindClassifier.linkedComponents(on, disparity: ramp, w, h, jump: KindClassifier.linkJump)
+        #expect(smooth.count == 1)
+        let plain = ImageOps.components(on, w, h)
+        let unlimited = KindClassifier.linkedComponents(on, disparity: step, w, h, jump: .infinity)
+        #expect(plain.count == 1 && unlimited.count == 1 && unlimited.labels == plain.labels)
     }
 }
 

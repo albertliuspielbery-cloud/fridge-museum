@@ -293,6 +293,9 @@ actor ImageProcessor {
         result.scores.paperArea = detection.isGuess ? 0 : detection.quad.area
         result.scores.paperScore = detection.detectorScore
         result.scores.lens = photo?.lensSummary ?? ""
+        // The maker note's 0x000C pair, raw (diagnostics only, also without depth).
+        result.scores.focusNear = photo?.focusNear
+        result.scores.focusFar = photo?.focusFar
         if kindCache.count >= 24 { kindCache.removeAll() }
         kindCache[key] = result
         return result

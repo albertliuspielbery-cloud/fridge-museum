@@ -1,6 +1,7 @@
-"""Line-by-line Python port of FridgeMuseum/ProcessingKit/KindClassifier.classify (fix/kind-realdata), used to check
-the unit-test expectations without a Swift compiler. Not shipped; keep in step with the Swift code when changing it.
-Not ported: the field-of-view and focus-range gates (need PhotoInfo) and the image cues."""
+"""Line-by-line Python port of FridgeMuseum/ProcessingKit/KindClassifier (fix/kind-realdata), used to check the unit-test
+expectations without a Swift compiler. Not shipped; keep in step with the Swift code when changing it.
+Ported: classify (depth) and the photo's cues (image_cues, needs_image_cues, combine). Not ported: the field-of-view
+gate (needs PhotoInfo). The Apple maker-note "focus" field is diagnostics only since 12/9 (no gate to port)."""
 import math
 import numpy as np
 from port import *  # noqa: F401,F403
@@ -14,6 +15,20 @@ CONF_NOISE = 0.01
 UNCERTAIN = 0.7
 MIN_VALID = 0.5
 MIN_INL = 0.45
+# 12/9 card C (middle of the photo only): when the margin gives < 45 %, a clean plane fitted on its lower half
+# (>= 45 % there, noise <= 1 %) that covers >= 35 % of the whole margin, shows in >= 15 % of the subject and has
+# <= 20 % of the margin behind it is the table — its verdicts only ask
+LOWER_FROM = 0.5
+WEAK_INL = 0.35
+WEAK_ON_SUBJECT = 0.15
+WEAK_MAX_BEHIND = 0.2
+# 12/9 card B: high neighbours are one object only within this relative disparity step
+LINK_JUMP = 0.08
+# ...but a piece split off that way from something running off the photo's edge is its own object only when it is big
+SPLIT_MIN_SHARE = 0.02
+# untrusted (detector) outline: a tall thing running in from the photo edge asks
+EDGE_TALL_SHARE = 0.10
+EDGE_TALL_PEAK = 0.35
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -95,6 +110,49 @@ def sheet_disp(p, x, y):
     return p[0] + p[1] * u + p[2] * v + p[3] * u * u + p[4] * u * v + p[5] * v * v
 
 
+def linked_components(b, d, w, h, jump):
+    """KindClassifier.linkedComponents: 4-connected, neighbours linked only when |d1 - d2| <= jump * max(d1, d2);
+    labels in raster order of each component's first pixel (same as ImageOps.components / scipy when jump = inf)."""
+    n = w * h
+    B = np.asarray(b).reshape(-1) != 0
+    D = np.asarray(d, dtype=np.float32).reshape(-1)
+    lab = np.zeros(n, dtype=np.int64)
+    x0 = [0]; y0 = [0]; x1 = [0]; y1 = [0]; area = [0]
+    cnt = 0
+    J = np.float32(jump) if math.isfinite(jump) else None
+    for i in range(n):
+        if not B[i] or lab[i] != 0:
+            continue
+        cnt += 1
+        lab[i] = cnt
+        st = [i]
+        a = 0; mnx, mny, mxx, mxy = w, h, 0, 0
+        while st:
+            p = st.pop()
+            a += 1
+            x, y = p % w, p // w
+            mnx = min(mnx, x); mxx = max(mxx, x); mny = min(mny, y); mxy = max(mxy, y)
+            for q, okq in ((p - 1, x > 0), (p + 1, x < w - 1), (p - w, y > 0), (p + w, y < h - 1)):
+                if not okq or not B[q] or lab[q] != 0:
+                    continue
+                if J is not None and not (abs(D[p] - D[q]) <= J * max(D[p], D[q])):
+                    continue
+                lab[q] = cnt
+                st.append(q)
+        area.append(a); x0.append(mnx); y0.append(mny); x1.append(mxx); y1.append(mxy)
+    return dict(labels=lab, count=cnt, x0=x0, y0=y0, x1=x1, y1=y1, area=area)
+
+
+def plane_share(m, f, pts):
+    """Share of the valid readings at `pts` within max(3 noise, TOL) of the fit's plane (its inlier band)."""
+    if not pts:
+        return 0.0
+    r = relief(m, f['plane'])[np.array(pts, dtype=np.int64)]
+    r = r[np.isfinite(r)]
+    band = np.float32(max(3 * f['noise'], TOL))
+    return float(np.sum(np.abs(r) < band)) / len(r) if len(r) else 0.0
+
+
 def subject_mask(w, h, quad):
     ii = np.arange(w * h)
     fx = ((ii % w) + 0.5) / w
@@ -104,7 +162,7 @@ def subject_mask(w, h, quad):
     return ((fx >= CENTER_MARGIN) & (fx <= 1 - CENTER_MARGIN) & (fy >= CENTER_MARGIN) & (fy <= 1 - CENTER_MARGIN)).astype(np.uint8)
 
 
-def evaluate(m, quad, base):
+def evaluate(m, quad, base, trusted=True):
     w, h, n = m.w, m.h, m.w * m.h
     s = dict(base)
     subject = subject_mask(w, h, quad)
@@ -126,11 +184,28 @@ def evaluate(m, quad, base):
     use_ring = ring_valid >= max(120, n // 12)
     s['planeSource'] = 'ring' if use_ring else 'all'
     allpts = [i for i in range(n) if not (valid(m.d[i]) and m.d[i] < far_cut)]
-    f = fit(m, ring if use_ring else allpts)
+    pts = ring if use_ring else allpts
+    f = fit(m, pts)
     if f is None:
         return unsure('noPlane', s)
-    s['inl'] = f['inliers']; s['noise'] = f['noise']; s['dist'] = f['dist']; s['plane'] = f['plane']
+    inl = f['inliers']
+    weak = False
+    if quad is None and inl < MIN_INL:
+        # 12/9 card C: a tall object in the middle leaves the table only part of the margin, with the room behind it
+        # in the rest: fit the table on the lower half of the margin (the near table in an upright photo).
+        lower = [i for i in pts if ((i // w) + 0.5) / h >= LOWER_FROM]
+        lf = fit(m, lower)
+        if lf is not None and lf['inliers'] >= MIN_INL and lf['noise'] <= CONF_NOISE:
+            share = plane_share(m, lf, pts)
+            if share >= WEAK_INL:
+                f, inl, weak = lf, share, True
+                s['planeSource'] = 'lower'
+    s['inl'] = inl; s['noise'] = f['noise']; s['dist'] = f['dist']; s['plane'] = f['plane']
     rel = relief(m, f['plane'])
+    band = np.float32(max(3 * f['noise'], TOL))
+    rp = rel[np.array(pts, dtype=np.int64)] if pts else np.zeros(0, dtype=np.float32)
+    rp = rp[np.isfinite(rp)]
+    s['behind'] = float(np.sum(rp < -band)) / len(rp) if len(rp) else 0.0
     # background: farther than FAR_FACTOR x the table under the subject, or past the plane's horizon
     ii = np.arange(n)
     xs_ = ((ii % w) + 0.5) / w; ys_ = ((ii // w) + 0.5) / h
@@ -151,22 +226,28 @@ def evaluate(m, quad, base):
     validc = int(fin.sum())
     hs = rv[fin & (rv > BEHIND)]
     s['valid'] = validc / sc
+    s['onPlane'] = float(np.sum(fin & (np.abs(np.where(fin, rv, 0)) < band))) / validc if validc else 0.0
     if not (s['valid'] >= MIN_VALID and len(hs) >= 40):
         return unsure('holes', s)
-    if f['inliers'] < MIN_INL:
+    if weak and (s['onPlane'] < WEAK_ON_SUBJECT or s['behind'] > WEAK_MAX_BEHIND):
+        return unsure('noPlane', s)
+    if inl < (WEAK_INL if weak else MIN_INL):
         return unsure('noPlane', s)
     if f['noise'] > MAX_NOISE:
         return unsure('noisy', s)
+    s['accepted'] = True
+    s['weak'] = weak
     tR = np.float32(max(RAISED_FLOOR, RAISED_NF * f['noise']))
     tH = np.float32(max(HIGH_FLOOR, HIGH_NF * f['noise']))
     finite = np.isfinite(rel)
     highAll = (finite & (rel > tH)).astype(np.uint8)
-    cc = components(highAll, w, h)
+    plain = components(highAll, w, h)
+    cc = linked_components(highAll, m.d, w, h, LINK_JUMP)
     cnt = cc['count']
     lab = cc['labels']
-    atEdge = [False] * (cnt + 1)
-    for k in range(1, cnt + 1):
-        atEdge[k] = cc['x0'][k] == 0 or cc['y0'][k] == 0 or cc['x1'][k] == w - 1 or cc['y1'][k] == h - 1
+
+    def touches(c, k):
+        return c['x0'][k] == 0 or c['y0'][k] == 0 or c['x1'][k] == w - 1 or c['y1'][k] == h - 1
     sel = subject != 0
     rv = rel[sel]
     hs = rv[np.isfinite(rv) & (rv > BEHIND)]
@@ -180,14 +261,27 @@ def evaluate(m, quad, base):
     raisedCount = int(np.sum(sel & finite & (rel > tR)))
     s['raised'] = raisedCount / total
     inS = [0] * (cnt + 1)
+    plainOf = [0] * (cnt + 1)
+    for i in np.nonzero(highAll != 0)[0]:
+        L = int(lab[i])
+        plainOf[L] = int(plain['labels'][i])
+        if sel[i]:
+            inS[L] += 1
+    atEdge = [False] * (cnt + 1)
+    split = [False] * (cnt + 1)
+    for k in range(1, cnt + 1):
+        joined = not touches(cc, k) and touches(plain, plainOf[k])
+        atEdge[k] = touches(cc, k) or (joined and inS[k] < SPLIT_MIN_SHARE * total)
+        split[k] = joined and not atEdge[k]
     peak = [0.0] * (cnt + 1)
     hc = ec = 0
+    s['edgePeak'] = 0.0
     for i in np.nonzero(sel & (highAll != 0))[0]:
         L = int(lab[i])
         hc += 1
         if atEdge[L]:
             ec += 1
-        inS[L] += 1
+            s['edgePeak'] = max(s['edgePeak'], float(rel[i]))
         peak[L] = max(peak[L], float(rel[i]))
     s['high'] = hc / total
     s['edge'] = ec / total
@@ -196,6 +290,7 @@ def evaluate(m, quad, base):
         if not atEdge[k] and inS[k] > (0 if largest == 0 else inS[largest]):
             largest = k
     s['obj'] = s['peak'] = s['elong'] = 0.0
+    s['split'] = largest > 0 and split[largest]
     if largest > 0:
         s['obj'] = inS[largest] / total
         s['peak'] = peak[largest]
@@ -231,7 +326,7 @@ def evaluate(m, quad, base):
             sr = np.sort(r2)
             s['sheetP98'] = float(sr[min(len(sr) - 1, int(len(sr) * 0.98))])
             s['sheetRaised'] = rs
-    cap = 1.0 if (f['noise'] <= CONF_NOISE and not m.low) else UNCERTAIN
+    cap = 1.0 if (f['noise'] <= CONF_NOISE and not m.low and not weak and not (quad is None and s['split'])) else UNCERTAIN
 
     def verdict(k, c, why):
         return dict(kind=k, conf=min(c, cap), reason=why, s=s)
@@ -253,6 +348,8 @@ def evaluate(m, quad, base):
         strong = ownHigh >= 0.10 or s['peak'] >= 0.10
         return verdict('craft', 0.92 if strong else 0.8, 'tall')
     if s['edge'] >= 0.02:
+        if quad is not None and not trusted and s['edge'] >= EDGE_TALL_SHARE and s['edgePeak'] >= EDGE_TALL_PEAK:
+            return verdict('craft', 0.6, 'tallAtEdge')
         return unsure('edgeObject', s)
     if s['high'] < 0.01 and s['obj'] < 0.003 and s['raised'] < 0.25:
         return verdict('flat', 0.8 if quad is not None else 0.6, 'lowRelief')
@@ -279,7 +376,7 @@ def classify(depth, paper_quad, trusted=True, focus=None):
     if ms['spread'] < MIN_SPREAD:
         return unsure('flatMap', base)
     quad = paper_quad if (paper_quad is not None and 0.05 <= quad_area(paper_quad) <= 0.97) else None
-    r = evaluate(m, quad, base)
+    r = evaluate(m, quad, base, trusted)
     if quad is not None:
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
             c = evaluate(m, None, base)
@@ -294,3 +391,104 @@ def classify(depth, paper_quad, trusted=True, focus=None):
                 r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
     return r
 
+
+
+# ---- the photo's own cues (KindClassifier.imageCues and friends) ----
+# paper: dict(method='vision'|'detector'|'none', guess=bool, area=float, document=bool)
+# fg (ForegroundCues): dict(area, fill, sides, n, iou=None, mid=None, doc=None)
+TABLE_MIN_AREA, TABLE_MAX_AREA = 0.01, 0.35
+TABLE_MAX_IOU, TABLE_AREA_RATIO, TABLE_MAX_CENTRAL = 0.3, 3.0, 0.9
+BESIDE_AREA_RATIO, BESIDE_MIN_OUTSIDE = 1.0, 0.85
+SHEET_DOC_IOU = 0.5
+ACROSS_MIN_AREA, ACROSS_MAX_AREA, ACROSS_MAX_FILL = 0.03, 0.5, 0.8
+ACROSS_MIN_IOU, ACROSS_MAX_IOU, ACROSS_MIN_OUT, ACROSS_MIN_UNC = 0.05, 0.6, 0.12, 0.2
+SWITCH, SUGGEST = 0.75, 0.55
+
+
+def overlap(fg, q):
+    """ForegroundCues.overlap(quadArea:): (share of the mask outside the outline, share of the outline off the mask)."""
+    iou, a = fg.get('iou'), fg['area']
+    if iou is None or a <= 0 or q <= 0:
+        return None
+    inter = min(min(a, q), max(0.0, iou * (a + q) / (1 + iou)))
+    return (a - inter) / a, (q - inter) / q
+
+
+def looks_like_object_on_table(paper, fg):
+    if paper['guess'] or paper['method'] != 'detector':
+        return False
+    if not (fg['n'] <= 3 and fg['sides'] <= 1 and TABLE_MIN_AREA <= fg['area'] <= TABLE_MAX_AREA):
+        return False
+    iou = fg.get('iou')
+    if iou is None or not iou < TABLE_MAX_IOU:
+        return False
+    q = paper['area']
+    much_bigger = q >= TABLE_AREA_RATIO * fg['area']
+    o = overlap(fg, q)
+    beside = (not paper.get('document')) and fg['n'] == 1 and fg['sides'] == 0 and q >= BESIDE_AREA_RATIO * fg['area'] \
+        and (o[0] if o else 0) >= BESIDE_MIN_OUTSIDE
+    if not (much_bigger or beside):
+        return False
+    mid = fg.get('mid')
+    if mid is None or not mid < TABLE_MAX_CENTRAL:
+        return False
+    doc = fg.get('doc')
+    return not (doc is not None and doc >= SHEET_DOC_IOU)
+
+
+def looks_like_object_across_outline(paper, fg):
+    if paper['guess'] or paper['method'] != 'detector':
+        return False
+    if not (fg['n'] == 1 and fg['sides'] == 0 and ACROSS_MIN_AREA <= fg['area'] <= ACROSS_MAX_AREA
+            and fg['fill'] < ACROSS_MAX_FILL):
+        return False
+    iou = fg.get('iou')
+    o = overlap(fg, paper['area'])
+    if iou is None or not (ACROSS_MIN_IOU <= iou < ACROSS_MAX_IOU) or o is None \
+            or not (o[0] >= ACROSS_MIN_OUT and o[1] >= ACROSS_MIN_UNC):
+        return False
+    mid = fg.get('mid')
+    if mid is not None and mid >= TABLE_MAX_CENTRAL:
+        return False
+    doc = fg.get('doc')
+    return not (doc is not None and doc >= SHEET_DOC_IOU)
+
+
+def image_cues(current, paper, fg):
+    no = dict(kind=None, conf=0.0, reason='noCue', basis='imageCues')
+    if current == 'flat':
+        if paper is None or fg is None:
+            return no
+        if paper['guess']:
+            if 0.03 <= fg['area'] <= 0.6 and fg['sides'] <= 1 and fg['fill'] < 0.62 and fg['n'] <= 3:
+                return dict(kind='craft', conf=0.6, reason='objectNoSheet', basis='imageCues')
+        elif looks_like_object_on_table(paper, fg):
+            return dict(kind='craft', conf=0.6, reason='objectOnTable', basis='imageCues')
+        elif looks_like_object_across_outline(paper, fg):
+            return dict(kind='craft', conf=0.6, reason='objectAcrossOutline', basis='imageCues')
+        return no
+    if paper is None or paper['guess'] or paper['method'] != 'vision' or paper['area'] < 0.2:
+        return no
+    if fg is None or (fg.get('iou') or 0) >= 0.8:
+        return dict(kind='flat', conf=0.6, reason='sheetOnly', basis='imageCues')
+    return no
+
+
+def needs_image_cues(d):
+    return d['kind'] is None or d['conf'] < SUGGEST or (d['kind'] == 'flat' and d['conf'] < SWITCH)
+
+
+def combine(depth, cues):
+    if not (needs_image_cues(depth) and (cues['kind'] is not None or depth['kind'] is None)):
+        return depth
+    return cues
+
+
+def action(sug, current, basis='depth'):
+    """KindSuggestion.action(current:): 'keep' / 'switch' / 'suggest'."""
+    k = sug['kind']
+    if k is None or k == current:
+        return 'keep'
+    if sug.get('basis', basis) == 'depth' and sug['conf'] >= SWITCH:
+        return 'switch'
+    return 'suggest' if sug['conf'] >= SUGGEST else 'keep'
