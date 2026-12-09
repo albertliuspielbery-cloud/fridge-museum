@@ -26,6 +26,9 @@ import Foundation
 // sheet Vision found — a contact book in a clear sleeve, two layered paper collages — were asked "craft" (`someRelief`,
 // earlier `tall`): a booklet's thickness, a sleeve's edge, lifted or curled layers. On a Vision sheet such low relief
 // that the sheet's own smooth surface explains is paper now (`liftedPaper`). The automatic switch stays (depth ≥ 0.75).
+//
+// 12/9 fourth round: a stuffed heart under the brightness detector's outline floated wholesale above the table and was
+// read as a sheet on a book, vetoed, and nothing was asked: such an outline is an object's top now (`objectTopP50`).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -110,6 +113,9 @@ struct KindScores: Sendable, Equatable, Encodable {
     var fallback = ""
     /// A flat verdict on the outline that the middle of the photo contradicted (its verdict).
     var crossCheck = ""
+    /// 12/9 round 4: the (brightness detector's) outline floats wholesale above the table — the top of an object, not a
+    /// sheet (`KindClassifier.objectTopP50`). The render doesn't warp to it (`ImageProcessor.renderDetection`).
+    var outlineOnObject = false
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -170,6 +176,7 @@ struct KindScores: Sendable, Equatable, Encodable {
             }
             if !fallback.isEmpty { out.append("outline rejected (\(fallback)) → middle of photo, ask only") }
             if !crossCheck.isEmpty { out.append("middle of photo says \(crossCheck) → no flat verdict") }
+            if outlineOnObject { out.append("outline floats above the table → an object's top, not a sheet") }
         } else {
             out.append("depth none")
         }
@@ -393,6 +400,14 @@ enum KindClassifier {
     static let paperResidual = 0.03
     static let curlRim = 0.5
     static let curlP90 = 0.05
+    /// 12/9 round 4 (a stuffed fabric heart, ~4.5 cm, on a black table; the brightness detector's outline on its top): the
+    /// whole outline floated above a well-fitted table ring (p50 14 %, raised 97 %, ring 87.7 %), its smooth top read as
+    /// a sheet lifted on a book (`raisedSheet`), the middle of the photo disagreed, and nothing was asked. An untrusted
+    /// outline whose inside stands at least `objectTopP50` of the distance above the table (≈ 3.5 cm at 35 cm; a drawing on
+    /// a 2.5 cm book is 7 %, a contact book 1.9 %) over at least `objectTopRaised` of it is an object's top: no sheet
+    /// checks, judged as the object (`tall`). Vision outlines keep the sheet checks (a drawing lying on a box: only asks).
+    static let objectTopP50 = 0.10
+    static let objectTopRaised = 0.8
     /// Without a paper outline the subject is the photo minus this margin; the margin is where the table is fitted.
     static let centerMargin = 0.12
     /// Readings this far behind the table (the floor beyond its edge, a far wall) are not part of the subject.
@@ -769,8 +784,14 @@ enum KindClassifier {
         // 2. Something clearly stands up inside the photo.
         let tallArea = ownHigh >= 0.04 && s.largestHigh >= 0.02
         let tallPeak = s.peak >= 0.10 && s.largestHigh >= 0.008
+        s.outlineOnObject = quad != nil && !outlineTrusted && s.p50 >= objectTopP50 && s.raised >= objectTopRaised
         if tallArea || tallPeak {
             if quad != nil {
+                // The outline is the top of an object (round 4): judged as that object, no sheet checks.
+                if s.outlineOnObject {
+                    let strong = ownHigh >= 0.10 || s.peak >= 0.10
+                    return verdict(.craft, strong ? 0.92 : 0.8, "tall")
+                }
                 // The sheet's own surface explains the height: bent paper, or a whole sheet lying on a book (or a box
                 // top that looks like a sheet — hence only a question).
                 if let sr = s.sheetRaised, let sp = s.sheetP98, sr < 0.01, sp < Double(tRaised) {

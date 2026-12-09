@@ -528,5 +528,158 @@ for mask in ((0.3, 0.27, 0.7, 0.68), (0.28, 0.25, 0.5, 0.7)):
            u is not None and C.at(k, w, h, 0.5, 0.5) and C.at(k, w, h, 0.5, 0.26) and C.at(k, w, h, 0.6, 0.5)
            and not C.at(k, w, h, 0.15, 0.3) and not C.at(k, w, h, 0.32, 0.2) and not C.at(k, w, h, 0.85, 0.3))
 
+
+
+# ---- 12/9 round 4 (3c4fb75 / d69ad8d on the device; KindRealDataTests.KindRound4Tests, DepthCutoutTests) ----
+def heart_table(x, y):
+    return 1 / 0.32 + 2.5 * (y - 0.5)
+
+
+def heart_height(x, y):
+    """A stuffed fabric heart, ~4.7 cm, flat-topped pillow (superellipse), on a black table at 0.32 m."""
+    dx, dy = (x - 0.5) / 0.17, (y - 0.5) / 0.19
+    r2 = dx * dx + dy * dy
+    return 0.047 * math.sqrt(1 - r2 * r2 * r2) if r2 < 1 else 0.0
+
+
+HEART_Q = quad(0.365, 0.35, 0.635, 0.65)          # the detector's 8.1 % outline on its top
+heart = smap(columns=120, rows=160, table=heart_table, height=heart_height)
+saved = K.OBJTOP_P50
+K.OBJTOP_P50 = 9.0
+r_old = K.classify(heart, HEART_Q, trusted=False)
+K.OBJTOP_P50 = saved
+expect("heart (before): raisedSheet vetoed by the middle → outlineDisagrees, nothing asked",
+       r_old['reason'] == 'outlineDisagrees' and K.action(r_old, 'flat') == 'keep')
+r = K.classify(heart, HEART_Q, trusted=False)
+s4 = r['s']
+expect("heart: the outline floats (p50 14 %, raised 98 %, ring 88 %) → object top, craft 0.92, switch",
+       r['kind'] == 'craft' and r['reason'] == 'tall' and r['conf'] >= 0.75 and K.action(r, 'flat') == 'switch'
+       and s4['objectTop'] and s4['p50'] >= K.OBJTOP_P50 and abs(s4['inl'] - 0.877) < 0.02)
+expect("heart under a Vision outline: sheet checks as before (no object-top rule)",
+       not K.classify(heart, HEART_Q, trusted=True)['s'].get('objectTop'))
+for name, q, m in [("contact book", book_q, sheet_scene(book_d, book_q, book_n, *book_p)),
+                   ("collage 2", coll_q, sheet_scene(coll_d, coll_q, coll_n, *coll_p)),
+                   ("collage 1", PAPER_CARDS[0][1], sheet_scene(PAPER_CARDS[0][2][0], PAPER_CARDS[0][1], PAPER_CARDS[0][2][1], *PAPER_CARDS[0][2][2:])),
+                   ("1 cm notebook", NOTEBOOK, notebook()),
+                   ("drawing on a 2.5 cm book", SHEET, book)]:
+    r = K.classify(m, q, trusted=False)
+    expect(f"{name} under a detector outline: no object top (p50 {r['s'].get('p50', 0) * 100:.1f} %)",
+           not r['s'].get('objectTop'))
+
+
+def remote_table(x, y):
+    return 1 / 0.22 + 2.0 * (y - 0.5)
+
+
+def remote_height(x, y):
+    return 0.0135 if abs(x - 0.5) < 0.1 and abs(y - 0.55) < 0.25 else 0.0
+
+
+r = K.classify(smap(columns=120, rows=160, noise=0.008, table=remote_table, height=remote_height),
+               quad(0.33, 0.21, 0.67, 0.957), trusted=False)
+expect("A/C remote on a bed sheet (detector 25.4 %): craft 0.92, switch, unchanged", r['reason'] == 'tall'
+       and K.action(r, 'flat') == 'switch' and not r['s']['objectTop'] and abs(r['s']['raised'] - 0.398) < 0.02)
+
+
+def doll_table(x, y):
+    return 1 / 0.34 + 2.0 * (y - 0.5)
+
+
+def doll_height(x, y):
+    dx, dy = (x - 0.5) / 0.16, (y - 0.5) / 0.3
+    r2 = dx * dx + dy * dy
+    return 0.074 * math.sqrt(1 - r2) if r2 < 1 else 0.0
+
+
+r = K.classify(smap(columns=120, rows=160, noise=0.005, table=doll_table, height=doll_height),
+               quad(0.33, 0.2, 0.67, 0.853), trusted=False)
+expect("toy doll on a black table (detector 22.2 %): craft 0.92, switch, unchanged", r['reason'] == 'tall'
+       and K.action(r, 'flat') == 'switch')
+
+
+# the charger: a MagSafe puck on a white mat; a wall with a socket and plug, a lamp (pole + base) behind it; Vision's
+# mask holds them all, joined by the cable
+def charger_table(x, y):
+    return 1 / 0.39 + 3.0 * (y - 0.5)
+
+
+def charger_height(x, y):
+    z = 1 / charger_table(x, y)
+    if y < 0.33 and x < 0.5:
+        z = 1 / charger_table(x, 0.33)
+        if 0.08 <= x <= 0.38 and 0.03 <= y <= 0.2:
+            z -= 0.03
+    if 0.35 <= x <= 0.4 and y < 0.4:
+        z = min(z, 1 / charger_table(x, 0.4) - 0.005)
+    dx, dy = (x - 0.37) / 0.09, (y - 0.4) / 0.04
+    if dx * dx + dy * dy < 1:
+        z = min(z, 1 / charger_table(x, y) - 0.01)
+    dx, dy = (x - 0.5) / 0.13, (y - 0.56) / 0.08
+    if dx * dx + dy * dy < 1:
+        z = min(z, 1 / charger_table(x, y) - 0.04)
+    return 1 / charger_table(x, y) - z
+
+
+def in_ellipse(fx, fy, cx, cy, ax, ay):
+    dx, dy = (fx - cx) / ax, (fy - cy) / ay
+    return dx * dx + dy * dy < 1
+
+
+def charger_mask(fx, fy):
+    return (in_ellipse(fx, fy, 0.5, 0.56, 0.13, 0.08)                         # the puck
+            or (0.08 <= fx <= 0.38 and 0.03 <= fy <= 0.2)                       # socket + plug
+            or (0.04 <= fx < 0.12 and fy <= 0.26)                               # a strip of the wall
+            or (0.35 <= fx <= 0.4 and fy < 0.4)                                 # lamp pole
+            or in_ellipse(fx, fy, 0.37, 0.4, 0.09, 0.04)                        # lamp base
+            or (0.2 <= fy <= 0.36 and abs(fx - (0.25 + (fy - 0.2) / 0.16 * 0.05)) < 0.006)   # cable down the wall
+            or (0.36 <= fy <= 0.49 and abs(fx - (0.3 + (fy - 0.36) / 0.13 * 0.25)) < 0.008))  # …and over the mat
+
+
+def mask_alpha(W, H, f):
+    a = np.zeros(W * H, dtype=np.uint8)
+    for y in range(H):
+        fy = (y + 0.5) / H
+        for x in range(W):
+            if f((x + 0.5) / W, fy):
+                a[y * W + x] = 255
+    return a
+
+
+charger = smap(columns=120, rows=160, table=charger_table, height=charger_height)
+reg = C.raised_region(charger)
+w, h = reg['w'], reg['h']
+t = C.trim_keep(mask_alpha(300, 400, charger_mask), 300, 400, reg)
+k = t['keep'] if t else np.zeros(w * h)
+expect("charger cut-out: only the puck stays (plug, wall, lamp pole and base, cable gone)",
+       t is not None and C.at(k, w, h, 0.5, 0.56) and C.at(k, w, h, 0.6, 0.6) and not C.at(k, w, h, 0.25, 0.1)
+       and not C.at(k, w, h, 0.08, 0.15) and not C.at(k, w, h, 0.375, 0.2) and not C.at(k, w, h, 0.33, 0.4)
+       and not C.at(k, w, h, 0.42, 0.43)
+       and k.sum() <= 1.05 * C.to_grid(mask_alpha(300, 400, lambda fx, fy: in_ellipse(fx, fy, 0.5, 0.56, 0.13, 0.08)), 300, 400, w, h).sum())
+ipad = smap(columns=120, rows=160, table=ipad_table, height=ipad_height)
+reg = C.raised_region(ipad)
+w, h = reg['w'], reg['h']
+rects = lambda *rs: (lambda fx, fy: any(x0 <= fx < x1 and y0 <= fy < y1 for (x0, y0, x1, y1) in rs))
+t = C.trim_keep(mask_alpha(300, 400, rects((0.28, 0.25, 0.72, 0.7), (0.0, 0.14, 0.35, 0.42), (0.65, 0.14, 1.0, 0.4))), 300, 400, reg)
+k = t['keep'] if t else np.zeros(w * h)
+expect("iPad with the pouch and tray in Vision's mask: the iPad stays, they go",
+       t is not None and C.at(k, w, h, 0.5, 0.5) and C.at(k, w, h, 0.5, 0.3) and not C.at(k, w, h, 0.15, 0.3)
+       and not C.at(k, w, h, 0.85, 0.3))
+expect("iPad alone in the mask: no trim", C.trim_keep(mask_alpha(300, 400, rects((0.3, 0.27, 0.7, 0.68))), 300, 400, reg) is None)
+for name, m, rs in [("a craft running off both sides", smap(height=lambda x, y: 0.03 if 0.3 <= y <= 0.7 else 0), [(0.0, 0.3, 1.0, 0.7)]),
+                    ("a hand from the edge at the craft's depth",
+                     smap(height=lambda x, y: 0.03 if (0.4 <= x <= 0.6 and 0.4 <= y <= 0.6) or (x < 0.42 and 0.47 <= y <= 0.53) else 0),
+                     [(0.4, 0.4, 0.6, 0.6), (0.0, 0.47, 0.42, 0.53)]),
+                    ("a big craft off the edge beside a small thing",
+                     smap(table=lambda x, y: 1 / 0.35 + 1.5 * (y - 0.5),
+                          height=lambda x, y: 0.05 if x <= 0.45 and 0.3 <= y <= 0.7 else (0.03 if 0.55 <= x <= 0.65 and 0.45 <= y <= 0.6 else 0)),
+                     [(0.0, 0.3, 0.45, 0.7), (0.55, 0.45, 0.65, 0.6)]),
+                    ("a pompom on a plate running off the photo",
+                     smap(height=lambda x, y: (0.015 + dome(0.4, 0.5, 0.06, 0.03)(x, y)) if x <= 0.7 and 0.2 <= y <= 0.8 else 0),
+                     [(0.0, 0.2, 0.7, 0.8)]),
+                    ("box and the pouch behind it (inside the photo, not far behind) both in the mask",
+                     pouch, [(0.35, 0.45, 0.65, 0.8), (0.38, 0.25, 0.62, 0.45)])]:
+    reg = C.raised_region(m)
+    expect(f"no trim: {name}", reg is not None and C.trim_keep(mask_alpha(400, 300, rects(*rs)), 400, 300, reg) is None)
+
 print("failures:", fails)
 sys.exit(1 if fails else 0)

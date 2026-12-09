@@ -132,6 +132,8 @@ actor ImageProcessor {
     private var depthCache: [String: DepthMap?] = [:]
     private var raisedCache: [String: RaisedRegion?] = [:]
     private var kindCache: [String: KindSuggestion] = [:]
+    /// 12/9 round 4: the detector's outline floats above the table (an object's top), per artwork (`renderDetection`).
+    private var objectTopCache: [String: Bool] = [:]
 
     init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -163,7 +165,7 @@ actor ImageProcessor {
             return d
         }
         #endif
-        return detectPaperSync(id: id, data: originalData)
+        return renderDetection(id: id, data: originalData)
     }
 
     /// Which quarter turn makes a flat artwork upright (`AutoOrienter`), judged on a small perspective-corrected copy
@@ -171,7 +173,7 @@ actor ImageProcessor {
     /// 1600 px working copy); the Vision passes run in a detached task, so previews and slider renders don't queue
     /// behind them. Cached per artwork + sheet, and a second caller while it runs awaits the same task.
     func estimateOrientation(id: UUID, originalData: Data, corners: Quad?) async -> AutoOrientation {
-        let quad = (corners ?? detectPaperSync(id: id, data: originalData).quad).clampedToUnit()
+        let quad = (corners ?? renderDetection(id: id, data: originalData).quad).clampedToUnit()
         let key = "\(id.uuidString)|\(quad.hashValue)"
         if let cached = orientationCache[key] { return cached }
         if let running = orientationTasks[key] { return await running.value }
@@ -248,6 +250,7 @@ actor ImageProcessor {
         depthCache = depthCache.filter { !$0.key.hasPrefix(prefix) }
         raisedCache = raisedCache.filter { !$0.key.hasPrefix(prefix) }
         kindCache = kindCache.filter { !$0.key.hasPrefix(prefix) }
+        objectTopCache = objectTopCache.filter { !$0.key.hasPrefix(prefix) }
     }
 
     // MARK: - 1.5 Depth: 自動判斷畫作／勞作, depth-assisted cut-out
@@ -373,6 +376,29 @@ actor ImageProcessor {
     /// The paper as last detected (cached), without running detection. For the editor's crop tool.
     func cachedDetection(id: UUID) -> PaperDetection? { detections[id.uuidString] }
 
+    /// The outline a flat render warps to (`detectPaper`, `detectCorners`, a flat render without corners). 12/9 round 4:
+    /// a brightness-detector outline whose inside floats wholesale above the table in the depth map
+    /// (`KindScores.outlineOnObject`: the top of a stuffed heart) is no sheet — the whole photo is used instead, the
+    /// outline only becomes the crop tool's suggestion. Vision outlines, guesses and photos without depth: unchanged.
+    /// The kind check keeps reading the detection itself (`detectPaperSync`).
+    private func renderDetection(id: UUID, data: Data) -> PaperDetection {
+        let detection = detectPaperSync(id: id, data: data)
+        guard !detection.isGuess, detection.method == .detector else { return detection }
+        let key = id.uuidString
+        let floats: Bool
+        if let known = objectTopCache[key] {
+            floats = known
+        } else {
+            floats = depthMap(id: id, originalData: data).map {
+                KindClassifier.classify(depth: $0, paperQuad: detection.quad, outlineTrusted: false).scores.outlineOnObject
+            } ?? false
+            if objectTopCache.count >= 24 { objectTopCache.removeAll() }
+            objectTopCache[key] = floats
+        }
+        guard floats else { return detection }
+        return PaperDetection(quad: .full, isGuess: true, method: .none, suggestion: detection.quad)
+    }
+
     /// Small upright copy for paper detection and edge fill.
     private func smallImage(id: UUID, data: Data) throws -> RGBA8Image {
         let key = id.uuidString
@@ -398,7 +424,7 @@ actor ImageProcessor {
 
     private func renderFlat(id: UUID, data: Data, recipe: ProcessingRecipe, maxEdge: Int, includeBefore: Bool) throws -> PreviewResult {
         let src = try source(id: id, data: data, maxEdge: min(max(Self.sourceMaxEdge, maxEdge), Int(Double(maxEdge) * 1.25)))
-        let quad = (recipe.corners ?? detectPaperSync(id: id, data: data).quad).clampedToUnit()
+        let quad = (recipe.corners ?? renderDetection(id: id, data: data).quad).clampedToUnit()
         let focalPx = focalPixels(id: id, data: data, width: Double(src.extent.width), height: Double(src.extent.height))
         let warped = perspectiveCorrect(src, quad: quad, maxEdge: maxEdge, focalPixels: focalPx)
         let W = Int(warped.extent.width), H = Int(warped.extent.height)
@@ -436,7 +462,9 @@ actor ImageProcessor {
         guard let cg = makeCGImage(&rgba, whiteStrokes: recipe.activeStrokes) else { throw ProcessingError.renderFailed }
 
         var notes: [ProcessingNote] = []
-        if let det = detections[id.uuidString], det.isGuess, quad == .full { notes.append(.paperNotFound) }
+        if let det = detections[id.uuidString], det.isGuess || objectTopCache[id.uuidString] == true, quad == .full {
+            notes.append(.paperNotFound)
+        }
         if model.mode == .colored { notes.append(.notWhitePaper) }
         if pattern { notes.append(.dotsKeptAsPattern) }
 
@@ -818,6 +846,11 @@ actor ImageProcessor {
             for a in v.alpha where a > 128 { on += 1 }
             if Double(on) > Double(W * H) * 0.003 {
                 var alpha = v.alpha, labels = v.labels
+                // 12/9 round 4: what stands behind the craft (a wall socket, a lamp) leaves the mask first; then the
+                // raised parts of the craft itself are completed.
+                if let raised, let trimmed = DepthCutout.trimBackground(alpha: alpha, width: W, height: H, region: raised) {
+                    alpha = trimmed
+                }
                 if let raised, let u = DepthCutout.union(alpha: alpha, width: W, height: H, labels: labels,
                                                          labelWidth: v.labelWidth, labelHeight: v.labelHeight, region: raised) {
                     alpha = u.alpha
@@ -838,9 +871,12 @@ actor ImageProcessor {
                     raw = r.alpha
                     fallback = false
                     touches = r.touchesEdge
-                } else if !m.fallback, let u = DepthCutout.union(alpha: raw, width: W, height: H, labels: [], labelWidth: 0,
-                                                                  labelHeight: 0, region: raised) {
-                    raw = u.alpha
+                } else if !m.fallback {
+                    if let trimmed = DepthCutout.trimBackground(alpha: raw, width: W, height: H, region: raised) { raw = trimmed }
+                    if let u = DepthCutout.union(alpha: raw, width: W, height: H, labels: [], labelWidth: 0,
+                                                 labelHeight: 0, region: raised) {
+                        raw = u.alpha
+                    }
                 }
             }
             entry = CraftBase(raw: raw, width: W, height: H, fromVision: false,

@@ -38,6 +38,10 @@ PAPER_RESIDUAL = 0.03
 PAPER_RAISED = 0.15
 CURL_RIM = 0.5
 CURL_P90 = 0.05
+# 12/9 round 4 (a stuffed heart under a detector outline): an untrusted outline whose whole inside floats above the
+# ring's table (p50 >= 10 % of the distance, >= 80 % raised) is the top of an object, not a sheet
+OBJTOP_P50 = 0.10
+OBJTOP_RAISED = 0.8
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -352,7 +356,11 @@ def evaluate(m, quad, base, trusted=True):
         return verdict('flat', 0.9, 'level')
     tallArea = ownHigh >= 0.04 and s['obj'] >= 0.02
     tallPeak = s['peak'] >= 0.10 and s['obj'] >= 0.008
+    s['objectTop'] = quad is not None and not trusted and s['p50'] >= OBJTOP_P50 and s['raised'] >= OBJTOP_RAISED
     if tallArea or tallPeak:
+        if quad is not None and s['objectTop']:
+            # the outline is the top of an object (round 4): judged as that object, no sheet checks
+            return verdict('craft', 0.92 if (ownHigh >= 0.10 or s['peak'] >= 0.10) else 0.8, 'tall')
         if quad is not None:
             sr, sp = s['sheetRaised'], s['sheetP98']
             if sr is not None and sp is not None and sr < 0.01 and sp < float(tR):

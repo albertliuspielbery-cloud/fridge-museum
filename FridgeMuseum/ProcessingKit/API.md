@@ -290,6 +290,17 @@ and the iPad in its case switched correctly at craft 0.92.
 - Cut-out bleed (the iPad's pouch and tray, the cup's plant, standing further back and touching it in the photo, were
   pasted in): see the cut-out paragraph below.
 
+12/9 fourth round (cards from 3c4fb75 / d69ad8d; `KindRealDataTests.Round4Scene` / `KindRound4Tests`, `check.py`):
+- Object top: on an untrusted (detector) outline whose inside stands p50 ≥ `objectTopP50` 10 % of the distance above
+  the ring's table over ≥ `objectTopRaised` 80 % (`KindScores.outlineOnObject`, card "outline floats above the table"),
+  the sheet checks (`raisedSheet`, `bentSheet`, …) are skipped: judged as the object (`tall`). A stuffed heart (p50
+  14 %, raised 97 %, ring 87.7 %) was `raisedSheet` → `outlineDisagrees` → no question; now craft 0.92 (switch). Flat
+  renders don't warp to such an outline: `ImageProcessor.renderDetection` (used by `detectPaper` / `detectCorners`,
+  `estimateOrientation` and a flat render without corners) returns a guess with the outline as `suggestion`; the kind
+  check keeps the raw detection. The photo cues can't tell the heart (IoU 0.85, fill 0.57) from a tilted sheet: unchanged.
+- Cut-out: `DepthCutout.trimBackground` (before `union`, Vision and colour masks, depth-assisted recipes) removes what
+  stands behind the craft from the mask — see the cut-out paragraph.
+
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
 thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3σ), < 2 % raised) → flat 0.9. A high
@@ -322,5 +333,13 @@ under the mask → nothing is added); Vision's instance labels grow into the add
 a completed part stays one part. Before the 12/9 third round a whole plain 4-connected region within 3 % of the mask was
 added, which pasted in things standing behind the craft. No Vision mask and the colour method failed: the same pieces,
 the largest plus any ≥ 15 % of it that doesn't stand further back than it (`reliefAlpha`), when believable.
+Before the union, `trimBackground` (12/9 round 4, a MagSafe puck whose Vision mask also held the wall socket, plug,
+cable, a lamp and part of the wall): the subject is the nearest raised piece not touching the photo's edge with
+≥ 25 % on the mask (≥ 0.3 % of the map, ≥ 10 % of the biggest such piece); raised pieces on the mask that touch the
+edge (or are plain-joined to something that does) and stand behind its median (by 2 %), or stand ≥ 20 % (disparity)
+behind its far side, and mask readings of the far background / past the horizon are removed; parts of the mask glued
+to them keep only non-background raised cells and what joins those more than one cell thick (an erosion by one cell
+cuts a cable). No subject inside the photo, a subject whose 2-cell surroundings are ≥ 50 % raised (it sits on the
+craft), or < 0.5 % of the mask to remove → unchanged.
 `RaisedRegion` carries the map's `disparity`.
 Cache keys with depth are `<id>|d|<maxEdge>`.

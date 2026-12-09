@@ -138,3 +138,101 @@ def relief_keep(region):
 
 def at(mask, w, h, fx, fy):
     return int(np.asarray(mask).reshape(-1)[int(fy * h) * w + int(fx * w)])
+
+
+# ---- 12/9 round 4: trim things standing behind the craft out of Vision's mask (DepthCutout.trimBackground) ----
+MAIN_MIN_SHARE = 0.003      # of the grid
+MAIN_MIN_OF_BIGGEST = 0.1   # of the biggest candidate
+FAR_BEHIND = 0.2            # a central piece this much farther (disparity) than the main's far side is background
+EDGE_BEHIND = 0.02          # a piece running off the photo this much farther than the main's middle is background
+RING_RAISED = 0.5           # the main's surroundings this raised: it sits on / in something raised → no trim
+MIN_TRIM = 0.005            # of the mask: less than this removed → no change
+
+
+def _touches(c, k, w, h):
+    return c['x0'][k] == 0 or c['y0'][k] == 0 or c['x1'][k] == w - 1 or c['y1'][k] == h - 1
+
+
+def trim_keep(alpha, W, H, region):
+    """None, or the kept cells on the region grid (Swift: DepthCutout.trimBackground before painting)."""
+    w, h, n = region['w'], region['h'], region['w'] * region['h']
+    d = region['d']
+    fg = to_grid(alpha, W, H, w, h)
+    fgc = int(fg.sum())
+    if fgc == 0:
+        return None
+    bin_ = ((region['mask'] != 0) & valid(d)).astype(np.uint8)
+    cc = linked_components(bin_, d, w, h, LINK_JUMP)
+    cnt = cc['count']
+    if cnt == 0:
+        return None
+    plain = components(bin_, w, h)
+    lab = cc['labels']
+    area = cc['area']
+    over = np.bincount(lab[(lab != 0) & (fg != 0)], minlength=cnt + 1)
+    sums = np.bincount(lab, weights=d.astype(float), minlength=cnt + 1)
+    plain_of = np.zeros(cnt + 1, dtype=np.int64)
+    for i in np.nonzero(lab)[0]:
+        plain_of[lab[i]] = plain['labels'][i]
+    edge = [False] + [_touches(cc, k, w, h) for k in range(1, cnt + 1)]
+    edge_linked = [False] + [edge[k] or _touches(plain, int(plain_of[k]), w, h) for k in range(1, cnt + 1)]
+    mean = [0.0] + [sums[k] / area[k] for k in range(1, cnt + 1)]
+    cand = [k for k in range(1, cnt + 1) if not edge[k] and area[k] >= MAIN_MIN_SHARE * n
+            and over[k] >= MIN_OVERLAP * area[k]]
+    if not cand:
+        return None
+    biggest = max(area[k] for k in cand)
+    cand = [k for k in cand if area[k] >= MAIN_MIN_OF_BIGGEST * biggest]
+    main = max(cand, key=lambda k: (mean[k], -k))     # the nearest
+    main_cells = (lab == main).astype(np.uint8)
+    far = far_limit(region, main_cells)
+    if far is None:
+        return None
+    ring = (morph(main_cells, w, h, 2, True) != 0) & (main_cells == 0)
+    if int(np.sum(ring & (bin_ != 0))) >= RING_RAISED * max(1, int(ring.sum())):
+        return None
+    md = np.sort(d[(main_cells != 0) & valid(d)])
+    median = float(md[len(md) // 2])
+    far_behind = float(far) / (1 - DEPTH_MARGIN) * (1 - FAR_BEHIND)
+    background = [False] * (cnt + 1)
+    for k in range(1, cnt + 1):
+        if k == main or over[k] == 0:
+            continue
+        if (edge_linked[k] and mean[k] < median * (1 - EDGE_BEHIND)) or mean[k] < far_behind:
+            background[k] = True
+    back = np.array([1 if lab[i] != 0 and background[lab[i]] else 0 for i in range(n)], dtype=np.uint8)
+    ii = np.arange(n)
+    middle = pdisp(region['fit']['plane'], 0.5, 0.5)
+    if middle > 0:
+        p = pdisp(region['fit']['plane'], (ii % w + 0.5) / w, (ii // w + 0.5) / h)
+        farbg = valid(d) & ((d.astype(float) < middle / FAR_FACTOR) | (p <= middle * HORIZON))
+        back = np.maximum(back, (farbg & (fg != 0)).astype(np.uint8))
+    if int(np.sum((back != 0) & (fg != 0))) < max(4, MIN_TRIM * fgc):
+        return None
+    keep_raised = np.array([1 if lab[i] != 0 and not background[lab[i]] else 0 for i in range(n)], dtype=np.uint8)
+    R = ((fg != 0) & (back == 0)).astype(np.uint8)
+    near_back = morph(back, w, h, 1, True)
+    rc = components(R, w, h)
+    adj = np.zeros(rc['count'] + 1, dtype=bool)
+    for i in np.nonzero((rc['labels'] != 0) & (near_back != 0))[0]:
+        adj[rc['labels'][i]] = True
+    # glued to what was removed: keep its raised (non-background) cells and what is thickly joined to them
+    E = morph(R, w, h, 1, False) & R
+    seeds = E & morph((keep_raised & R).astype(np.uint8), w, h, 1, True)
+    T = np.zeros(n, dtype=np.uint8)
+    st = list(np.nonzero(seeds)[0])
+    for i in st:
+        T[i] = 1
+    while st:
+        q = st.pop()
+        x, y = q % w, q // w
+        for j, ok in ((q - 1, x > 0), (q + 1, x < w - 1), (q - w, y > 0), (q + w, y < h - 1)):
+            if ok and E[j] and not T[j]:
+                T[j] = 1
+                st.append(j)
+    Tg = morph(T, w, h, 1, True) & R
+    keep = np.zeros(n, dtype=np.uint8)
+    for i in np.nonzero(R)[0]:
+        if not adj[rc['labels'][i]] or keep_raised[i] or Tg[i]:
+            keep[i] = 1
+    return dict(keep=keep, fg=fg, back=back, main=main)

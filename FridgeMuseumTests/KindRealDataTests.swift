@@ -657,6 +657,206 @@ struct KindRound3Tests {
     }
 }
 
+/// 12/9 fourth round: the owner's cards from 3c4fb75 / d69ad8d (cards with `top` and `p99.5`). The A/C remote on a bed
+/// sheet and a toy doll switched correctly; a stuffed fabric heart under a detector outline stayed 畫作 with no question
+/// (and its flat render warped the outline on the pillow's top); a MagSafe puck's cut-out held the wall socket, the plug,
+/// the cable, a lamp and part of the wall. Synthetic scenes with the cards' numbers; tools/kind_port/check.py runs them.
+enum Round4Scene {
+    typealias S = SyntheticDepth
+
+    /// The heart: a ~4.7 cm flat-topped pillow on a black table at 0.32 m; the detector's 8.1 % outline lies on its top.
+    /// Card: plane ring 87.7 %, relief p50 14.0 % p90 17.1 % p98 17.6 %, raised 97.0 %, high 96.3 %, sheet p98 1.6 %
+    /// raised 0.8 %, "middle of photo says craft 0.70 (tall)", "unsure (outlineDisagrees)" → photo cues: noCue.
+    static func heartTable(_ x: Double, _ y: Double) -> Double { 1 / 0.32 + 2.5 * (y - 0.5) }
+    static var heart: DepthMap {
+        S.map(columns: 120, rows: 160, table: heartTable, height: { x, y in
+            let dx = (x - 0.5) / 0.17, dy = (y - 0.5) / 0.19
+            let r2 = dx * dx + dy * dy
+            return r2 < 1 ? 0.047 * (1 - r2 * r2 * r2).squareRoot() : 0
+        })
+    }
+    static let heartSheet = S.quad(0.365, 0.35, 0.635, 0.65)
+
+    /// The A/C remote on a grey bed sheet at 0.22 m (noise 0.8 %), detector outline 25.4 %. Card: craft 0.92, plane ring
+    /// 95.5 %, p50 1.0 % p90 6.7 % p98 7.0 %, raised 39.8 %, high 39.4 %, peak 7.2 %.
+    static var remote: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.008, table: { _, y in 1 / 0.22 + 2.0 * (y - 0.5) }, height: { x, y in
+            abs(x - 0.5) < 0.1 && abs(y - 0.55) < 0.25 ? 0.0135 : 0
+        })
+    }
+    static let remoteSheet = S.quad(0.33, 0.21, 0.67, 0.957)
+
+    /// A toy doll lying on a black table at 0.34 m (noise 0.5 %), detector outline 22.2 %. Card: craft 0.92, plane ring
+    /// 73.6 %, p50 8.4 % p90 19.4 % p98 21.3 %, raised 71.9 %, high 60.2 %, peak 21.7 %.
+    static var doll: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.005, table: { _, y in 1 / 0.34 + 2.0 * (y - 0.5) }, height: { x, y in
+            let dx = (x - 0.5) / 0.16, dy = (y - 0.5) / 0.3
+            let r2 = dx * dx + dy * dy
+            return r2 < 1 ? 0.074 * (1 - r2).squareRoot() : 0
+        })
+    }
+    static let dollSheet = S.quad(0.33, 0.2, 0.67, 0.853)
+
+    /// The charger: a 4 cm MagSafe puck on a white mat at 0.39 m; behind it the wall (vertical, as far as the mat's back
+    /// edge) with a socket and plug standing out of it, and a lamp — its pole up to the top of the photo, its 1 cm base on
+    /// the mat. Card: region center, plane ring 47.5 %, edgeObj 20.2 % (peak 88.1 %), obj 9.4 % peak 31.0 % top 42.1 %.
+    static func chargerTable(_ x: Double, _ y: Double) -> Double { 1 / 0.39 + 3.0 * (y - 0.5) }
+    static func chargerHeight(_ x: Double, _ y: Double) -> Double {
+        var z = 1 / chargerTable(x, y)
+        if y < 0.33 && x < 0.5 {
+            z = 1 / chargerTable(x, 0.33)
+            if (0.08...0.38).contains(x) && (0.03...0.2).contains(y) { z -= 0.03 }
+        }
+        if (0.35...0.4).contains(x) && y < 0.4 { z = min(z, 1 / chargerTable(x, 0.4) - 0.005) }
+        if inEllipse(x, y, 0.37, 0.4, 0.09, 0.04) { z = min(z, 1 / chargerTable(x, y) - 0.01) }
+        if inEllipse(x, y, 0.5, 0.56, 0.13, 0.08) { z = min(z, 1 / chargerTable(x, y) - 0.04) }
+        return 1 / chargerTable(x, y) - z
+    }
+    static var charger: DepthMap { S.map(columns: 120, rows: 160, table: chargerTable, height: chargerHeight) }
+
+    static func inEllipse(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ ax: Double, _ ay: Double) -> Bool {
+        let dx = (x - cx) / ax, dy = (y - cy) / ay
+        return dx * dx + dy * dy < 1
+    }
+
+    /// Vision's mask on the charger photo: the puck, the socket and plug, a strip of the wall, the lamp's pole and base,
+    /// and the cable from the plug down the wall and over the mat to the puck — one connected mask.
+    static func chargerMask(_ fx: Double, _ fy: Double) -> Bool {
+        if inEllipse(fx, fy, 0.5, 0.56, 0.13, 0.08) { return true }
+        if (0.08...0.38).contains(fx) && (0.03...0.2).contains(fy) { return true }
+        if fx >= 0.04 && fx < 0.12 && fy <= 0.26 { return true }
+        if (0.35...0.4).contains(fx) && fy < 0.4 { return true }
+        if inEllipse(fx, fy, 0.37, 0.4, 0.09, 0.04) { return true }
+        if (0.2...0.36).contains(fy) && abs(fx - (0.25 + (fy - 0.2) / 0.16 * 0.05)) < 0.006 { return true }
+        if (0.36...0.49).contains(fy) && abs(fx - (0.3 + (fy - 0.36) / 0.13 * 0.25)) < 0.008 { return true }
+        return false
+    }
+
+    /// A W × H mask (255 where `f` holds at the pixel's centre).
+    static func mask(_ W: Int, _ H: Int, _ f: (Double, Double) -> Bool) -> [UInt8] {
+        var a = [UInt8](repeating: 0, count: W * H)
+        for y in 0..<H {
+            let fy = (Double(y) + 0.5) / Double(H)
+            for x in 0..<W where f((Double(x) + 0.5) / Double(W), fy) { a[y * W + x] = 255 }
+        }
+        return a
+    }
+
+    static func rects(_ rs: [(Double, Double, Double, Double)]) -> (Double, Double) -> Bool {
+        { fx, fy in rs.contains { fx >= $0.0 && fx < $0.2 && fy >= $0.1 && fy < $0.3 } }
+    }
+}
+
+struct KindRound4Tests {
+    typealias S = SyntheticDepth
+
+    /// The heart: the whole outline floats ~14 % of the distance above a well-fitted table ring — an object's top, not a
+    /// sheet. Before: `raisedSheet`, vetoed by the middle of the photo (`outlineDisagrees`), and the photo cues had nothing
+    /// (a centred single object the outline covers, IoU 0.85, fill 0.57, is exactly what a tilted sheet looks like to
+    /// them). Now: judged as the object, a confident craft — switched. Under a Vision outline the sheet checks stay.
+    @Test func heartUnderADetectorOutlineSwitches() {
+        let s = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect(s.kind == .craft && s.reason == "tall" && s.basis == .depth)
+        #expect(s.confidence >= KindSuggestion.switchConfidence && s.action(current: .flat) == .switchTo(.craft))
+        #expect(s.scores.outlineOnObject && s.scores.p50 >= KindClassifier.objectTopP50)
+        #expect(s.scores.raised >= KindClassifier.objectTopRaised && abs(s.scores.planeInliers - 0.877) < 0.02)
+        #expect(s.scores.lines.contains { $0.hasPrefix("outline floats above the table") })
+        #expect(abs(Round4Scene.heartSheet.area - 0.081) < 1e-9)
+        let vision = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: true)
+        #expect(!vision.scores.outlineOnObject)
+        // the cues alone still don't ask: noted, not changed (they can't tell it from a tilted sheet)
+        var paper = PaperDetection(quad: Round4Scene.heartSheet, isGuess: false, method: .detector)
+        paper.detectorScore = 0.49
+        let fg = ForegroundCues(area: 0.088, fill: 0.57, touchedSides: 0, instances: 1, iouWithQuad: 0.85, centralShare: 0.51)
+        #expect(KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg).kind == nil)
+    }
+
+    /// Lifted paper is never an object's top: the contact book, both collages, a 1 cm notebook, a drawing on a 2.5 cm
+    /// book (p50 ≤ 7 %) — not even under a detector outline.
+    @Test func liftedSheetsAreNoObjectTop() {
+        let book = S.map(height: { x, y in (0.18...0.82).contains(x) && (0.18...0.82).contains(y) ? 0.025 : 0 })
+        let cards: [(String, Quad, DepthMap)] = [
+            ("contact book", Round3Scene.contactBookSheet, Round3Scene.contactBook),
+            ("collage", Round3Scene.collageSheet, Round3Scene.collage),
+            ("earlier collage", Round3Scene.earlierCollageSheet, Round3Scene.earlierCollage),
+            ("notebook", Round3Scene.notebookSheet, Round3Scene.notebookWith { _, _ in 0 }),
+            ("drawing on a book", S.sheet, book),
+        ]
+        for (name, sheet, map) in cards {
+            let s = KindClassifier.classify(depth: map, paperQuad: sheet, outlineTrusted: false)
+            #expect(!s.scores.outlineOnObject, "\(name)")
+            #expect(KindClassifier.classify(depth: map, paperQuad: sheet).reason == (name == "drawing on a book" ? "raisedSheet" : "liftedPaper"),
+                    "\(name)")
+        }
+    }
+
+    /// The remote and the doll switched correctly and still do.
+    @Test func remoteAndDollStillSwitch() {
+        let remote = KindClassifier.classify(depth: Round4Scene.remote, paperQuad: Round4Scene.remoteSheet, outlineTrusted: false)
+        #expect(remote.kind == .craft && remote.reason == "tall" && remote.action(current: .flat) == .switchTo(.craft))
+        #expect(!remote.scores.outlineOnObject && abs(remote.scores.raised - 0.398) < 0.02)
+        let doll = KindClassifier.classify(depth: Round4Scene.doll, paperQuad: Round4Scene.dollSheet, outlineTrusted: false)
+        #expect(doll.kind == .craft && doll.reason == "tall" && doll.action(current: .flat) == .switchTo(.craft))
+    }
+
+    /// The charger's cut-out keeps only the puck: the socket and plug, the wall, the lamp's pole and base go, and so does
+    /// the cable that joined them to the puck in Vision's mask; completing the puck afterwards adds none of it back.
+    @Test func chargerCutoutKeepsOnlyThePuck() throws {
+        let region = try #require(DepthCutout.raisedRegion(Round4Scene.charger))
+        let W = 300, H = 400
+        func value(_ a: [UInt8], _ fx: Double, _ fy: Double) -> UInt8 { a[Int(fy * Double(H)) * W + Int(fx * Double(W))] }
+        let mask = Round4Scene.mask(W, H, Round4Scene.chargerMask)
+        let trimmed = try #require(DepthCutout.trimBackground(alpha: mask, width: W, height: H, region: region))
+        #expect(value(trimmed, 0.5, 0.56) == 255 && value(trimmed, 0.6, 0.6) == 255)          // the puck
+        #expect(value(trimmed, 0.25, 0.1) == 0 && value(trimmed, 0.08, 0.15) == 0)            // plug, wall
+        #expect(value(trimmed, 0.375, 0.2) == 0 && value(trimmed, 0.33, 0.4) == 0)            // lamp pole, base
+        #expect(value(trimmed, 0.4346, 0.43) == 0 && value(trimmed, 0.27, 0.28) == 0)         // the cable
+        let u = DepthCutout.union(alpha: trimmed, width: W, height: H, labels: [], labelWidth: 0, labelHeight: 0, region: region)
+        let final = u?.alpha ?? trimmed
+        #expect(value(final, 0.25, 0.1) == 0 && value(final, 0.375, 0.2) == 0)
+    }
+
+    /// The iPad: with the pouch and the tray behind it in Vision's mask, they go and the iPad stays; with the iPad alone
+    /// in the mask nothing changes. Nor does it for a craft running off the photo, a hand holding it at its depth, a big
+    /// craft off the edge beside a small thing, a pompom on a plate running off the photo, or a pouch behind a box that
+    /// stays inside the photo and isn't far behind (it could be part of the craft).
+    @Test func trimLeavesCraftsAlone() throws {
+        let W = 300, H = 400
+        func value(_ a: [UInt8], _ fx: Double, _ fy: Double) -> UInt8 { a[Int(fy * Double(H)) * W + Int(fx * Double(W))] }
+        let iPad = try #require(DepthCutout.raisedRegion(Round3Scene.iPad))
+        let withBehind = Round4Scene.mask(W, H, Round4Scene.rects([(0.28, 0.25, 0.72, 0.7), (0.0, 0.14, 0.35, 0.42),
+                                                                   (0.65, 0.14, 1.0, 0.4)]))
+        let t = try #require(DepthCutout.trimBackground(alpha: withBehind, width: W, height: H, region: iPad))
+        #expect(value(t, 0.5, 0.5) == 255 && value(t, 0.5, 0.3) == 255)
+        #expect(value(t, 0.15, 0.3) == 0 && value(t, 0.85, 0.3) == 0)
+        let alone = Round4Scene.mask(W, H, Round4Scene.rects([(0.3, 0.27, 0.7, 0.68)]))
+        #expect(DepthCutout.trimBackground(alpha: alone, width: W, height: H, region: iPad) == nil)
+
+        let cases: [(String, DepthMap, [(Double, Double, Double, Double)])] = [
+            ("off both sides", S.map(height: { _, y in (0.3...0.7).contains(y) ? 0.03 : 0 }), [(0.0, 0.3, 1.0, 0.7)]),
+            ("hand at its depth", S.map(height: { x, y in
+                ((0.4...0.6).contains(x) && (0.4...0.6).contains(y)) || (x < 0.42 && (0.47...0.53).contains(y)) ? 0.03 : 0
+            }), [(0.4, 0.4, 0.6, 0.6), (0.0, 0.47, 0.42, 0.53)]),
+            ("big craft off the edge", S.map(table: { _, y in 1 / 0.35 + 1.5 * (y - 0.5) }, height: { x, y in
+                if x <= 0.45 && (0.3...0.7).contains(y) { return 0.05 }
+                return (0.55...0.65).contains(x) && (0.45...0.6).contains(y) ? 0.03 : 0
+            }), [(0.0, 0.3, 0.45, 0.7), (0.55, 0.45, 0.65, 0.6)]),
+            ("pompom on a plate", S.map(height: { x, y in
+                x <= 0.7 && (0.2...0.8).contains(y) ? 0.015 + S.dome(0.4, 0.5, 0.06, 0.03)(x, y) : 0
+            }), [(0.0, 0.2, 0.7, 0.8)]),
+            ("pouch behind a box", S.map(table: { _, y in 1 / 0.35 + 1.5 * (y - 0.5) }, height: { x, y in
+                if (0.35...0.65).contains(x) && (0.45...0.8).contains(y) { return 0.06 }
+                return (0.38...0.62).contains(x) && (0.25...0.45).contains(y) ? 0.02 : 0
+            }), [(0.35, 0.45, 0.65, 0.8), (0.38, 0.25, 0.62, 0.45)]),
+        ]
+        for (name, map, rs) in cases {
+            let region = try #require(DepthCutout.raisedRegion(map), "\(name)")
+            let mask = Round4Scene.mask(400, 300, Round4Scene.rects(rs))
+            #expect(DepthCutout.trimBackground(alpha: mask, width: 400, height: 300, region: region) == nil, "\(name)")
+        }
+    }
+}
+
 struct KindRealCueTests {
     /// Both cups, with the numbers from the owner's diagnostics cards (no usable depth): asked, never switched.
     /// 1: outline 23.2 % (det 0.82) on the cup's bright side; fg 16.9 %, fill 0.67, IoU 0.48, mid 0.53.

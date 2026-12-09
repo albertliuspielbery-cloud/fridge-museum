@@ -47,6 +47,19 @@ enum DepthCutout {
     static let depthMargin = 0.08
     /// Fewer raised readings under the mask than this: nothing to complete.
     static let minSubjectReadings = 16
+    /// `trimBackground` (12/9 round 4): the subject is the NEAREST raised piece that stays inside the photo, lies at
+    /// least `minOverlapShare` on the mask and is at least `mainMinShare` of the map and `mainMinOfBiggest` of the
+    /// biggest such piece. A piece on the mask is background when it runs off the photo — itself or joined to something
+    /// that does, before the depth split — and stands farther than the subject's middle (median, by `edgeBehind`), or
+    /// when it stands `farBehind` farther (disparity) than the subject's far side (`farLimit`). A subject whose
+    /// surroundings (2 cells around it) are at least `ringRaised` raised sits on or in something raised (a pompom on a
+    /// plate running off the photo): no change. Less than `minTrim` of the mask to remove: no change.
+    static let mainMinShare = 0.003
+    static let mainMinOfBiggest = 0.1
+    static let farBehind = 0.2
+    static let edgeBehind = 0.02
+    static let ringRaised = 0.5
+    static let minTrim = 0.005
     /// Never add more than this many times the mask's own area (a wrong table plane would add the table) …
     static let maxGrowth = 3.0
     /// … nor end up covering more of the photo than this.
@@ -153,6 +166,160 @@ enum DepthCutout {
             }
         }
         return (out, grown, Double(added) / Double(n))
+    }
+
+    /// 12/9 round 4 (a MagSafe puck on a mat; its cut-out also held the wall socket and plug, the cable, a lamp's pole and
+    /// base and part of the wall — Vision's mask itself had them, joined by the cable): with depth, the mask loses what
+    /// stands behind the craft. The subject is the nearest raised piece inside the photo on the mask (see `mainMinShare`);
+    /// raised pieces on the mask that run off the photo (or are joined to something that does) and stand behind its
+    /// middle, or stand far behind it, and mask readings of the far background or past the table's horizon, are removed.
+    /// What they leave glued to the subject only through thin parts (the cable on the mat, a lamp's flat base) goes too: a piece of
+    /// the mask that touched the removed parts keeps only its non-background raised cells and what joins them more than
+    /// one cell thick. The rest of the mask is untouched. nil = nothing to remove (no subject inside the photo — a craft
+    /// filling the frame —, nothing behind it, or too little).
+    static func trimBackground(alpha: [UInt8], width W: Int, height H: Int, region: RaisedRegion) -> [UInt8]? {
+        guard W > 0, H > 0, alpha.count == W * H else { return nil }
+        let w = region.width, h = region.height, n = w * h
+        guard region.mask.count == n, region.disparity.count == n else { return nil }
+        var fg = [UInt8](repeating: 0, count: n)
+        var fgCount = 0
+        for y in 0..<h {
+            let sy = min(H - 1, Int((Double(y) + 0.5) * Double(H) / Double(h)))
+            for x in 0..<w {
+                let sx = min(W - 1, Int((Double(x) + 0.5) * Double(W) / Double(w)))
+                if alpha[sy * W + sx] > 128 {
+                    fg[y * w + x] = 1
+                    fgCount += 1
+                }
+            }
+        }
+        guard fgCount > 0 else { return nil }
+        let cc = pieces(region, far: 0)
+        guard cc.count > 0 else { return nil }
+        let d = region.disparity
+        var bin = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where region.mask[i] != 0 && DepthMap.isValid(d[i]) { bin[i] = 1 }
+        let plain = ImageOps.components(bin, w, h)
+        func touchesEdge(_ c: Components, _ k: Int) -> Bool {
+            c.x0[k] == 0 || c.y0[k] == 0 || c.x1[k] == w - 1 || c.y1[k] == h - 1
+        }
+        var over = [Int](repeating: 0, count: cc.count + 1)
+        var sum = [Double](repeating: 0, count: cc.count + 1)
+        var plainOf = [Int](repeating: 0, count: cc.count + 1)
+        for i in 0..<n where cc.labels[i] != 0 {
+            let k = Int(cc.labels[i])
+            sum[k] += Double(d[i])
+            plainOf[k] = Int(plain.labels[i])
+            if fg[i] != 0 { over[k] += 1 }
+        }
+        var edge = [Bool](repeating: false, count: cc.count + 1)
+        var edgeLinked = [Bool](repeating: false, count: cc.count + 1)
+        var mean = [Double](repeating: 0, count: cc.count + 1)
+        var candidates: [Int] = []
+        var biggest = 0
+        for k in 1..<(cc.count + 1) {
+            edge[k] = touchesEdge(cc, k)
+            edgeLinked[k] = edge[k] || touchesEdge(plain, plainOf[k])
+            mean[k] = sum[k] / Double(cc.area[k])
+            if !edge[k], Double(cc.area[k]) >= mainMinShare * Double(n),
+               Double(over[k]) >= minOverlapShare * Double(cc.area[k]) {
+                candidates.append(k)
+                biggest = max(biggest, cc.area[k])
+            }
+        }
+        // The nearest of the candidates that aren't specks next to the biggest (ties: the first in raster order).
+        var main = 0
+        for k in candidates where Double(cc.area[k]) >= mainMinOfBiggest * Double(biggest) {
+            if main == 0 || mean[k] > mean[main] { main = k }
+        }
+        guard main > 0 else { return nil }
+        var mainCells = [UInt8](repeating: 0, count: n)
+        var mainReadings: [Float] = []
+        for i in 0..<n where Int(cc.labels[i]) == main {
+            mainCells[i] = 1
+            mainReadings.append(d[i])
+        }
+        guard let far = farLimit(region, of: mainCells), !mainReadings.isEmpty else { return nil }
+        // Sitting on or in something raised (its surroundings mostly raised): that is the craft's body — leave it all.
+        let around = ImageOps.morph(mainCells, w, h, 2, dilate: true)
+        var ring = 0, ringUp = 0
+        for i in 0..<n where around[i] != 0 && mainCells[i] == 0 {
+            ring += 1
+            if bin[i] != 0 { ringUp += 1 }
+        }
+        guard Double(ringUp) < ringRaised * Double(max(1, ring)) else { return nil }
+        mainReadings.sort()
+        let median = Double(mainReadings[mainReadings.count / 2])
+        let farBehindLimit = Double(far) / (1 - depthMargin) * (1 - farBehind)
+        var background = [Bool](repeating: false, count: cc.count + 1)
+        for k in 1..<(cc.count + 1) where k != main && over[k] > 0 {
+            background[k] = (edgeLinked[k] && mean[k] < median * (1 - edgeBehind)) || mean[k] < farBehindLimit
+        }
+        var back = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where cc.labels[i] != 0 && background[Int(cc.labels[i])] { back[i] = 1 }
+        // Far background and readings past the table's horizon (as `raisedRegion` keeps them out of the raised mask).
+        let middle = region.fit.plane.disparity(x: 0.5, y: 0.5)
+        if middle > 0 {
+            for i in 0..<n where fg[i] != 0 && DepthMap.isValid(d[i]) {
+                let p = region.fit.plane.disparity(x: (Double(i % w) + 0.5) / Double(w), y: (Double(i / w) + 0.5) / Double(h))
+                if Double(d[i]) < middle / KindClassifier.farFactor || p <= middle * KindClassifier.horizonShare { back[i] = 1 }
+            }
+        }
+        var removed = 0
+        for i in 0..<n where back[i] != 0 && fg[i] != 0 { removed += 1 }
+        guard removed >= max(4, Int((minTrim * Double(fgCount)).rounded(.up))) else { return nil }
+
+        var keepRaised = [UInt8](repeating: 0, count: n)
+        var rest = [UInt8](repeating: 0, count: n)
+        for i in 0..<n {
+            if cc.labels[i] != 0 && !background[Int(cc.labels[i])] { keepRaised[i] = 1 }
+            if fg[i] != 0 && back[i] == 0 { rest[i] = 1 }
+        }
+        // Pieces of what's left that touched the removed parts: keep their raised cells and what is thickly joined to
+        // them (an erosion by one cell cuts a cable or a thin bridge), drop the rest.
+        let nearBack = ImageOps.morph(back, w, h, 1, dilate: true)
+        let rc = ImageOps.components(rest, w, h)
+        var glued = [Bool](repeating: false, count: rc.count + 1)
+        for i in 0..<n where rc.labels[i] != 0 && nearBack[i] != 0 { glued[Int(rc.labels[i])] = true }
+        let eroded = ImageOps.morph(rest, w, h, 1, dilate: false)
+        var keptRaisedRest = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where keepRaised[i] != 0 && rest[i] != 0 { keptRaisedRest[i] = 1 }
+        let nearRaised = ImageOps.morph(keptRaisedRest, w, h, 1, dilate: true)
+        var thick = [UInt8](repeating: 0, count: n)
+        var stack: [Int] = []
+        func push(_ j: Int) {
+            guard eroded[j] != 0, rest[j] != 0, thick[j] == 0 else { return }
+            thick[j] = 1
+            stack.append(j)
+        }
+        for i in 0..<n where nearRaised[i] != 0 { push(i) }
+        while let q = stack.popLast() {
+            let x = q % w, y = q / w
+            if x > 0 { push(q - 1) }
+            if x < w - 1 { push(q + 1) }
+            if y > 0 { push(q - w) }
+            if y < h - 1 { push(q + w) }
+        }
+        let thickGrown = ImageOps.morph(thick, w, h, 1, dilate: true)
+        var keep = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where rest[i] != 0 {
+            if !glued[Int(rc.labels[i])] || keepRaised[i] != 0 || thickGrown[i] != 0 { keep[i] = 1 }
+        }
+        // Clear what was dropped (and its soft rim, one cell around it) at full resolution; kept cells stay as they were.
+        var drop = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where fg[i] != 0 && keep[i] == 0 { drop[i] = 1 }
+        let dropGrown = ImageOps.morph(drop, w, h, 1, dilate: true)
+        var out = alpha
+        var cx = [Int](repeating: 0, count: W)
+        for x in 0..<W { cx[x] = min(w - 1, x * w / W) }
+        for y in 0..<H {
+            let row = min(h - 1, y * h / H) * w, o = y * W
+            for x in 0..<W {
+                let c = row + cx[x]
+                if dropGrown[c] != 0 && keep[c] == 0 { out[o + x] = 0 }
+            }
+        }
+        return out
     }
 
     /// No usable mask from Vision or the colour method: the raised pieces themselves (the largest, plus any at least
