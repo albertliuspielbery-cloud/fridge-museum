@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs the depth scenes of FridgeMuseumTests (DepthKindTests, KindRealDataTests) through the Python port of
 KindClassifier and checks the same expectations — a quick way to try a threshold change without the CI.
-Also runs the photo-cue numbers of the owner's diagnostics cards (12/9: cups; A–E) through the cue rules.
+Also runs the photo-cue numbers of the owner's diagnostics cards (12/9: cups; A–E) through the cue rules, the 12/9
+third-round cards (lifted paper on a Vision sheet, crafts that switch) and the depth cut-out scenes (cutout.py).
 usage: python3 tools/kind_port/check.py   (needs numpy, scipy)"""
 import math
 import os
@@ -12,6 +13,8 @@ import numpy as np  # noqa: E402
 from port import DepthMap, Rng  # noqa: E402
 from synth import smap, dome, quad, SHEET  # noqa: E402
 import classify as K  # noqa: E402
+import cutout as C  # noqa: E402
+from port import components  # noqa: E402
 
 fails = 0
 
@@ -270,6 +273,218 @@ expect("tall thing from the edge into a detector outline: ask (tallAtEdge)", r['
        and K.action(r, 'flat') == 'suggest' and r['s']['edgePeak'] >= K.EDGE_TALL_PEAK)
 r = K.classify(cut, quad(0.2, 0.4, 0.8, 0.9), trusted=True)
 expect("…into a Vision outline: edgeObject", r['reason'] == 'edgeObject' and K.action(r, 'flat') == 'keep')
+
+
+
+# ---- 12/9 third round (ce2ee55 on the device; KindRealDataTests.KindRound3Tests) ----
+def sheet_scene(dist, q, noise, h0, a, cx, cy, c, s0, layers):
+    """A sheet Vision found (q) on a table at `dist`: lifted h0, rising a * r^2 from (cx, cy) and c * t^2 past u + v = s0
+    (a curled corner), plus flat layers (u, v, half width, half height, thickness) — booklets, sleeves, collages."""
+    x0, y0 = q[0]
+    x1, y1 = q[2]
+
+    def table(x, y):
+        return 1 / dist + 2.0 * (y - 0.5)
+
+    def height(x, y):
+        if not (x0 <= x <= x1 and y0 <= y <= y1):
+            return 0.0
+        u, v = (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
+        z = h0 + a * ((u - cx) ** 2 + (v - cy) ** 2)
+        t = u + v - s0
+        if t > 0:
+            z += c * t * t
+        for (lu, lv, lw, lh, lt) in layers:
+            if abs(u - lu) < lw and abs(v - lv) < lh:
+                z += lt
+        return z
+    return smap(columns=120, rows=160, noise=noise, table=table, height=height)
+
+
+PAPER_CARDS = [
+    # name, outline (Vision), scene, card: peak / high / sheet p98
+    ("collage 1 (0.32 m, old build: craft 0.70 tall)", quad(0.28, 0.33, 0.72, 0.77),
+     (0.32, 0.005, 0.0036, 0.0062, 0.77, 0.40, 0.037, 1.24,
+      [(0.27, 0.59, 0.26, 0.17, 0.0016), (0.17, 0.56, 0.02, 0.12, 0.002), (0.44, 0.27, 0.07, 0.02, 0.0018),
+       (0.30, 0.82, 0.16, 0.17, 0.0015)])),
+    ("contact book in a sleeve (0.37 m: craft 0.60 someRelief)", quad(0.23, 0.27, 0.77, 0.81),
+     (0.37, 0.006, 0.0, 0.0248, 0.38, 0.44, 0.066, 1.56,
+      [(0.78, 0.49, 0.20, 0.13, 0.0026), (0.77, 0.23, 0.10, 0.076, 0.0037), (1.0, 0.87, 0.095, 0.046, 0.0019)])),
+    ("collage 2 (0.35 m: craft 0.60 someRelief)", quad(0.31, 0.36, 0.69, 0.735),
+     (0.35, 0.004, 0.0033, 0.0161, 0.36, 0.56, 0.015, 1.27,
+      [(0.74, 0.53, 0.11, 0.13, 0.006), (0.23, 0.35, 0.20, 0.062, 0.0014)])),
+]
+for name, q, (dist, noise, *rest) in PAPER_CARDS:
+    m = sheet_scene(dist, q, noise, *rest)
+    saved = K.PAPER_RAISED
+    K.PAPER_RAISED = 2.0
+    old = K.classify(m, q)
+    K.PAPER_RAISED = saved
+    r = K.classify(m, q)
+    s = r['s']
+    expect(f"{name}: before = craft, asked", old['kind'] == 'craft' and K.action(old, 'flat') != 'keep')
+    expect(f"{name}: now liftedPaper, no question", r['kind'] == 'flat' and r['reason'] == 'liftedPaper'
+           and K.action(r, 'flat') == 'keep' and s['peak'] < 0.12 and s['high'] <= 0.06 and s['sheetP98'] < 0.03)
+    expect(f"{name}: a detector outline is not trusted that way", K.classify(m, q, trusted=False)['reason'] != 'liftedPaper')
+r = K.classify(smap(height=lambda x, y: max(b(x, y) for b in blobs)), SHEET)
+expect("clay on a Vision sheet stays craft (high > 6 %)", r['kind'] == 'craft' and r['s']['high'] > 0.06)
+for cx in (0.45, 0.25):
+    r = K.classify(smap(height=dome(cx, 0.5, 0.06, 0.025)), SHEET)
+    expect(f"a small clay ball on a flat Vision sheet (x {cx}) is still asked", r['kind'] == 'craft' and K.action(r, 'flat') == 'suggest')
+
+
+def amber_table(x, y):
+    return 1 / 0.22 + 3.0 * (y - 0.5)
+
+
+def amber_height(x, y):
+    if y < 0.08:
+        return 1 / amber_table(x, y) - 1.0
+    z = 1 / amber_table(x, y)
+    if x < 0.45 and y < 0.4:
+        j = Rng(0xA3B + int(x * 30) * 64 + int(y * 40)).unit()
+        z = min(z, 1 / amber_table(x, 0.4) * (1.15 + 0.2 * (j - 0.5)) - (0.4 - y) * 0.5)
+    if 0.35 <= x <= 0.65 and 0.3 <= y <= 0.75:
+        u = (x - 0.5) / 0.15
+        z = min(z, 1 / amber_table(x, 0.75) - (0.75 - y) / 0.45 * 0.075 + 0.02 * u * u)
+    return 1 / amber_table(x, y) - z
+
+
+r = K.classify(smap(columns=120, rows=160, table=amber_table, height=amber_height), quad(0.02, 0.08, 0.98, 0.977), trusted=False)
+expect("amber cup (depth, detector 86 %): craft 0.92 tall, switch", r['reason'] == 'tall' and r['conf'] >= 0.75
+       and r['s']['planeSource'] == 'all' and r['s']['split'] and K.action(r, 'flat') == 'switch')
+
+
+def white_table(x, y):
+    return 1 / 0.26 + 2.5 * (y - 0.5)
+
+
+def white_cup(x, y):
+    if 0.36 <= x <= 0.64 and 0.3 <= y <= 0.72:
+        u = (x - 0.5) / 0.14
+        return 1 / white_table(x, y) - (1 / white_table(x, 0.72) - (0.72 - y) / 0.42 * 0.11 + 0.02 * u * u)
+    return 0.0
+
+
+r = K.classify(smap(columns=120, rows=160, table=white_table, height=white_cup), None)
+expect("white cup on wood: craft 0.92, switch", r['reason'] == 'tall' and K.action(r, 'flat') == 'switch')
+
+
+def ipad_table(x, y):
+    return 1 / 0.35 + 2.0 * (y - 0.5)
+
+
+def ipad_height(x, y):
+    if y < 0.14:
+        return 1 / ipad_table(x, y) - 1.2
+    z = 1 / ipad_table(x, y)
+    if x <= 0.35 and 0.14 <= y <= 0.42:
+        z = min(z, 1 / ipad_table(x, 0.42) - 0.04)
+    if x >= 0.65 and 0.14 <= y <= 0.4:
+        z = min(z, 1 / ipad_table(x, 0.4) - 0.025)
+    if 0.28 <= x <= 0.72 and 0.25 <= y <= 0.7:
+        z = min(z, 1 / ipad_table(x, 0.7) - (0.7 - y) / 0.45 * 0.11)
+    return 1 / ipad_table(x, y) - z
+
+
+r = K.classify(smap(columns=120, rows=160, table=ipad_table, height=ipad_height), quad(0.025, 0.14, 0.975, 0.967), trusted=False)
+expect("iPad in its case (detector 79 %): craft 0.92, switch", r['reason'] == 'tall' and r['s']['planeSource'] == 'all'
+       and K.action(r, 'flat') == 'switch')
+
+
+def plant_table(x, y):
+    return 1 / 0.25 + 3.0 * (y - 0.5)
+
+
+def plant_height(x, y):
+    z = 1 / plant_table(x, y)
+    if y < 0.12:
+        z = 1.0
+    if x >= 0.5 and y < 0.5:
+        z = min(z, 1 / plant_table(x, 0.5) * 1.3 - (0.5 - y) * 0.4)
+    if 0.15 <= x <= 0.42 and 0.45 <= y <= 0.8:
+        u = (x - 0.285) / 0.135
+        z = min(z, 1 / plant_table(x, 0.8) - (0.8 - y) / 0.35 * 0.09 + 0.02 * u * u)
+    return 1 / plant_table(x, y) - z
+
+
+r = K.classify(smap(columns=120, rows=160, table=plant_table, height=plant_height), quad(0.55, 0.04, 0.93, 0.44), trusted=False)
+cues = K.image_cues('flat', dict(method='detector', guess=False, area=0.152),
+                    dict(area=0.112, fill=0.78, sides=0, n=1, iou=0.0, mid=0.0))
+expect("amber cup, older card (detector outline on the plant): tallAtEdge asks", r['reason'] == 'tallAtEdge'
+       and r['s']['edge'] > 0.7 and r['s']['obj'] < 0.01 and K.action(r, 'flat') == 'suggest')
+expect("…and its photo cues ask too (objectOnTable, beside)", cues['reason'] == 'objectOnTable'
+       and K.action(K.combine(dict(kind=None, conf=0.0, reason='edgeObject'), cues), 'flat', 'imageCues') == 'suggest')
+
+
+def marker_table(x, y):
+    return 1 / 0.39 + 1.5 * (y - 0.79)
+
+
+r = K.classify(smap(table=marker_table, height=lambda x, y: 0.02 if 0.53 <= x <= 0.70 and 0.73 <= y <= 0.85 else 0.0),
+               quad(0.05, 0.3, 0.75, 0.98), trusted=False)
+expect("marker box on white marble (detector outline): craft, not silenced", r['kind'] == 'craft'
+       and K.action(r, 'flat') != 'keep' and abs(r['s']['peak'] - 0.061) < 0.01)
+
+
+# ---- depth cut-out (DepthKindTests.DepthCutoutTests) ----
+W_, H_ = 400, 300
+
+
+def rect_alpha(x0, y0, x1, y1):
+    a = np.zeros(W_ * H_, dtype=np.uint8)
+    for y in range(int(y0 * H_), int(y1 * H_)):
+        a[y * W_ + int(x0 * W_): y * W_ + int(x1 * W_)] = 255
+    return a
+
+
+expect("cut-out: flat table has no raised region", C.raised_region(smap()) is None)
+boxes = smap(height=lambda x, y: 0.03 if (0.35 <= x <= 0.65 and 0.35 <= y <= 0.65) or (0.86 <= x <= 0.96 and 0.08 <= y <= 0.2) else 0)
+reg = C.raised_region(boxes)
+w, h = reg['w'], reg['h']
+u = C.union(rect_alpha(0.35, 0.35, 0.5, 0.65), W_, H_, reg)
+k = u['keep'] if u else np.zeros(w * h)
+expect("cut-out: the box's missing half is added, the table and the far box are not",
+       C.at(k, w, h, 0.6, 0.5) and C.at(k, w, h, 0.63, 0.62) and not C.at(k, w, h, 0.8, 0.5) and not C.at(k, w, h, 0.91, 0.14))
+speck = np.zeros(W_ * H_, dtype=np.uint8)
+for y in range(135, 150):
+    speck[y * W_ + 180: y * W_ + 200] = 255
+expect("cut-out: a speck of mask doesn't pull in the whole box", C.union(speck, W_, H_, reg) is None)
+rk = C.relief_keep(reg)
+expect("cut-out: relief alone keeps the box, not the small far one",
+       C.at(rk, w, h, 0.5, 0.5) and not C.at(rk, w, h, 0.8, 0.5) and not C.at(rk, w, h, 0.91, 0.14))
+pouch = smap(table=lambda x, y: 1 / 0.35 + 1.5 * (y - 0.5),
+             height=lambda x, y: 0.06 if 0.35 <= x <= 0.65 and 0.45 <= y <= 0.8 else (0.02 if 0.38 <= x <= 0.62 and 0.25 <= y <= 0.45 else 0))
+reg = C.raised_region(pouch)
+w, h = reg['w'], reg['h']
+plain = components(reg['mask'], w, h)
+lab = lambda c, fx, fy: int(c['labels'][int(fy * h) * w + int(fx * w)])
+split = C.pieces(reg, np.float32(0))
+expect("cut-out: box and the pouch behind it were one plain piece, two split ones",
+       lab(plain, 0.5, 0.6) != 0 and lab(plain, 0.5, 0.6) == lab(plain, 0.5, 0.3)
+       and split['count'] == 2 and lab(split, 0.5, 0.6) != lab(split, 0.5, 0.3))
+u = C.union(rect_alpha(0.35, 0.45, 0.5, 0.8), W_, H_, reg)
+k = u['keep'] if u else np.zeros(w * h)
+expect("cut-out: the box's right half is added, the pouch behind is not",
+       C.at(k, w, h, 0.56, 0.6) and C.at(k, w, h, 0.62, 0.76) and not C.at(k, w, h, 0.5, 0.3)
+       and not C.at(k, w, h, 0.42, 0.28) and not C.at(k, w, h, 0.58, 0.42) and not C.at(k, w, h, 0.8, 0.6))
+expect("cut-out: the whole box in the mask adds nothing", C.union(rect_alpha(0.35, 0.45, 0.65, 0.8), W_, H_, reg) is None)
+rk = C.relief_keep(reg)
+expect("cut-out: relief alone keeps the box, not the pouch behind", C.at(rk, w, h, 0.5, 0.6) and not C.at(rk, w, h, 0.5, 0.3))
+
+ipad = smap(columns=120, rows=160, table=ipad_table, height=ipad_height)
+reg = C.raised_region(ipad)
+w, h = reg['w'], reg['h']
+plain = components(reg['mask'], w, h)
+expect("cut-out (iPad card): iPad, pouch and tray were one plain piece",
+       lab(plain, 0.5, 0.5) != 0 and lab(plain, 0.15, 0.3) == lab(plain, 0.5, 0.5) == lab(plain, 0.85, 0.3))
+W_, H_ = 300, 400
+for mask in ((0.3, 0.27, 0.7, 0.68), (0.28, 0.25, 0.5, 0.7)):
+    u = C.union(rect_alpha(*mask), W_, H_, reg)
+    k = u['keep'] if u else np.zeros(w * h)
+    expect(f"cut-out (iPad card, mask {mask}): the iPad completed, the pouch and the tray behind it not",
+           u is not None and C.at(k, w, h, 0.5, 0.5) and C.at(k, w, h, 0.5, 0.26) and C.at(k, w, h, 0.6, 0.5)
+           and not C.at(k, w, h, 0.15, 0.3) and not C.at(k, w, h, 0.32, 0.2) and not C.at(k, w, h, 0.85, 0.3))
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

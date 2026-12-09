@@ -9,13 +9,23 @@ struct RaisedRegion: Sendable, Equatable {
     var fit: PlaneFit
     /// The height line used, as a fraction of the distance.
     var threshold: Double
+    /// The map's disparity on the same grid (12/9: raised pieces are split at depth steps and kept to the subject's own
+    /// depth, `DepthCutout.union`).
+    var disparity: [Float]
 }
 
 /// 1.5: depth helps the craft cut-out (recipes made by 1.5 or later, `ProcessingRecipe.usesDepthAssist`).
 /// Whatever stands clearly above the table belongs to the craft even when it is the table's own colour (a white craft
-/// on a white table), so raised regions that touch the Vision mask (or the colour method's) are added to it. Union
+/// on a white table), so raised pieces that lie on the Vision mask (or the colour method's) are added to it. Union
 /// only: depth never removes what the mask kept (the paper under clay, a flat part). Everything is deterministic, so
 /// re-rendering the same original gives the same mask.
+///
+/// 12/9 third round (an iPad in its case, a transparent cup, on the device): things standing further back on the same
+/// table — a pouch, a wooden tray, a plant — were pasted into the cut-out: they touched the craft in the photo, so the
+/// plain 4-connected raised region was one piece that came near the mask. Now raised pieces are split where the depth
+/// jumps (`KindClassifier.linkedComponents`), nothing farther than the subject's own far side (+ `depthMargin`) is
+/// added, a piece joins only when a good share of it (`minOverlapShare`) lies on the mask grown a little (`reach`), and
+/// far background / readings past the table's horizon are never "raised".
 enum DepthCutout {
     /// Long edge of the map the cut-out works on (the camera's map is ≈ 768 px).
     static let mapEdge = 512
@@ -24,8 +34,19 @@ enum DepthCutout {
     static let raisedNoiseFactor = 5.0
     /// The table is fitted on this border band of the photo (a craft is usually in the middle).
     static let border = 0.12
-    /// A raised region joins the mask when it comes this close to it (share of the long edge).
-    static let reach = 0.03
+    /// A raised piece joins the mask when at least `minOverlapShare` of it lies on the mask grown by this (share of the
+    /// long edge: Vision's soft edge, a thin rim it left out). Was "comes within 3 %" of it, whole, before 12/9.
+    static let reach = 0.01
+    static let minOverlapShare = 0.25
+    /// Raised pieces are split where neighbouring readings differ by more than this share of the nearer one's disparity
+    /// (finer than the classifier's 8 % on its 160 px map: steps are spread over more pixels here).
+    static let linkJump: Float = 0.05
+    /// The subject's far side is this quantile of the raised readings under the mask; nothing farther than it by more
+    /// than `depthMargin` of its distance is added (≈ 3 cm at 35 cm: a pouch standing further back on the table).
+    static let farQuantile = 0.1
+    static let depthMargin = 0.08
+    /// Fewer raised readings under the mask than this: nothing to complete.
+    static let minSubjectReadings = 16
     /// Never add more than this many times the mask's own area (a wrong table plane would add the table) …
     static let maxGrowth = 3.0
     /// … nor end up covering more of the photo than this.
@@ -49,8 +70,19 @@ enum DepthCutout {
         guard let fit = TablePlane.fit(map, points: support), fit.inlierFraction >= 0.4, fit.noise <= 0.025 else { return nil }
         let rel = TablePlane.relief(map, fit.plane)
         let t = Float(max(raisedFloor, raisedNoiseFactor * fit.noise))
+        // Far background (a wall, the room, the floor past the table's edge) and readings past the table's horizon stand
+        // "above" a receding plane but are no craft — the classifier's rules, against the table in the photo's middle.
+        let middle = fit.plane.disparity(x: 0.5, y: 0.5)
         var m = [UInt8](repeating: 0, count: n)
-        for i in 0..<n where rel[i].isFinite && rel[i] > t { m[i] = 1 }
+        for i in 0..<n where rel[i].isFinite && rel[i] > t {
+            if middle > 0 {
+                let p = fit.plane.disparity(x: (Double(i % w) + 0.5) / Double(w), y: (Double(i / w) + 0.5) / Double(h))
+                if Double(map.disparity[i]) < middle / KindClassifier.farFactor || p <= middle * KindClassifier.horizonShare {
+                    continue
+                }
+            }
+            m[i] = 1
+        }
         m = ImageOps.morph(ImageOps.morph(m, w, h, 1, dilate: false), w, h, 1, dilate: true)
         m = fillSmallHoles(m, w, h, maxArea: max(1, n / 100))
         let cc = ImageOps.components(m, w, h)
@@ -60,16 +92,18 @@ enum DepthCutout {
             if cc.area[Int(cc.labels[i])] < minArea { m[i] = 0 } else { any = true }
         }
         guard any else { return nil }
-        return RaisedRegion(width: w, height: h, mask: m, fit: fit, threshold: Double(t))
+        return RaisedRegion(width: w, height: h, mask: m, fit: fit, threshold: Double(t), disparity: map.disparity)
     }
 
-    /// `alpha` (0…255 at W × H, row 0 = top) with the raised regions that touch it — or come within `reach` of it —
-    /// added. `labels`: Vision's low-resolution instance labels (0 = none), grown into the added pixels so a completed
+    /// `alpha` (0…255 at W × H, row 0 = top) with the raised pieces that lie on it added: split at depth steps, no
+    /// farther than the subject (`farQuantile`, `depthMargin`), at least `minOverlapShare` of each on the mask grown by
+    /// `reach`. `labels`: Vision's low-resolution instance labels (0 = none), grown into the added pixels so a completed
     /// part stays one part (may be empty). nil = nothing to add, or adding would be implausible.
     static func union(alpha: [UInt8], width W: Int, height H: Int, labels: [UInt8], labelWidth lw: Int, labelHeight lh: Int,
                       region: RaisedRegion) -> (alpha: [UInt8], labels: [UInt8], addedFraction: Double)? {
         guard W > 0, H > 0, alpha.count == W * H else { return nil }
         let w = region.width, h = region.height, n = w * h
+        guard region.mask.count == n, region.disparity.count == n else { return nil }
         var fg = [UInt8](repeating: 0, count: n)
         var fgCount = 0
         for y in 0..<h {
@@ -83,15 +117,26 @@ enum DepthCutout {
             }
         }
         guard fgCount > 0 else { return nil }
+        var under = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where fg[i] != 0 && region.mask[i] != 0 { under[i] = 1 }
+        guard let far = farLimit(region, of: under) else { return nil }
+        let cc = pieces(region, far: far)
+        guard cc.count > 0 else { return nil }
         let r = max(1, Int((Double(max(w, h)) * reach).rounded()))
         let near = ImageOps.morph(fg, w, h, r, dilate: true)
-        let cc = ImageOps.components(region.mask, w, h)
-        guard cc.count > 0 else { return nil }
+        var onMask = [Int](repeating: 0, count: cc.count + 1)
+        for i in 0..<n where cc.labels[i] != 0 && near[i] != 0 { onMask[Int(cc.labels[i])] += 1 }
         var joins = [Bool](repeating: false, count: cc.count + 1)
-        for i in 0..<n where cc.labels[i] != 0 && near[i] != 0 { joins[Int(cc.labels[i])] = true }
+        for k in 1..<(cc.count + 1) where onMask[k] > 0 && Double(onMask[k]) >= minOverlapShare * Double(cc.area[k]) {
+            joins[k] = true
+        }
+        var kept = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where cc.labels[i] != 0 && joins[Int(cc.labels[i])] { kept[i] = 1 }
+        // Readings the split left out inside a joined piece (depth holes, the inside of a cup) stay part of it.
+        kept = fillSmallHoles(kept, w, h, maxArea: max(1, n / 100))
         var keep = [Float](repeating: 0, count: n)
         var added = 0
-        for i in 0..<n where cc.labels[i] != 0 && joins[Int(cc.labels[i])] {
+        for i in 0..<n where kept[i] != 0 {
             keep[i] = 1
             if fg[i] == 0 { added += 1 }
         }
@@ -110,23 +155,58 @@ enum DepthCutout {
         return (out, grown, Double(added) / Double(n))
     }
 
-    /// No usable mask from Vision or the colour method: the raised regions themselves (the largest, plus any at
-    /// least 15 % of its size), when they make a believable cut-out (`CraftMaskEstimator.check`).
+    /// No usable mask from Vision or the colour method: the raised pieces themselves (the largest, plus any at least
+    /// 15 % of its size that doesn't stand further back than it), when they make a believable cut-out
+    /// (`CraftMaskEstimator.check`).
     static func reliefAlpha(region: RaisedRegion, width W: Int, height H: Int) -> (alpha: [UInt8], touchesEdge: Bool)? {
         guard W > 0, H > 0 else { return nil }
         let w = region.width, h = region.height, n = w * h
-        let cc = ImageOps.components(region.mask, w, h)
+        guard region.mask.count == n, region.disparity.count == n else { return nil }
+        let cc = pieces(region, far: 0)
         guard cc.count > 0 else { return nil }
-        var big = 0
-        for k in 1...cc.count { big = max(big, cc.area[k]) }
+        var big = 1
+        for k in 1..<(cc.count + 1) where cc.area[k] > cc.area[big] { big = k }
+        var main = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where Int(cc.labels[i]) == big { main[i] = 1 }
+        let far = farLimit(region, of: main) ?? 0
+        var sum = [Double](repeating: 0, count: cc.count + 1)
+        for i in 0..<n where cc.labels[i] != 0 { sum[Int(cc.labels[i])] += Double(region.disparity[i]) }
         var keep = [UInt8](repeating: 0, count: n)
-        for i in 0..<n where cc.labels[i] != 0 && cc.area[Int(cc.labels[i])] * 100 >= big * 15 { keep[i] = 1 }
+        for i in 0..<n where cc.labels[i] != 0 {
+            let k = Int(cc.labels[i])
+            guard cc.area[k] * 100 >= cc.area[big] * 15, sum[k] / Double(cc.area[k]) >= Double(far) else { continue }
+            keep[i] = 1
+        }
+        keep = fillSmallHoles(keep, w, h, maxArea: max(1, n / 100))
         let check = CraftMaskEstimator.check(keep, w, h)
         guard !check.bad else { return nil }
         let soft = ImageOps.boxBlur(keep.map { Float($0) }, w, h, 1)
         var out = [UInt8](repeating: 0, count: W * H)
         paint(soft, w, h, into: &out, width: W, height: H)
         return (out, check.touchedSides > 0)
+    }
+
+    /// The subject's far side less `depthMargin` (disparity): as far back as an added reading may stand. From the valid
+    /// readings where `subject` ≠ 0; nil with fewer than `minSubjectReadings`.
+    static func farLimit(_ region: RaisedRegion, of subject: [UInt8]) -> Float? {
+        var readings: [Float] = []
+        for i in 0..<min(subject.count, region.disparity.count) where subject[i] != 0 && DepthMap.isValid(region.disparity[i]) {
+            readings.append(region.disparity[i])
+        }
+        guard readings.count >= minSubjectReadings else { return nil }
+        readings.sort()
+        return readings[min(readings.count - 1, Int(Double(readings.count) * farQuantile))] * Float(1 - depthMargin)
+    }
+
+    /// The raised pieces with a reading no farther than `far` (disparity ≥ it), split where the depth jumps.
+    static func pieces(_ region: RaisedRegion, far: Float) -> Components {
+        let n = region.width * region.height
+        var bin = [UInt8](repeating: 0, count: n)
+        for i in 0..<n where region.mask[i] != 0 {
+            let d = region.disparity[i]
+            if DepthMap.isValid(d) && d >= far { bin[i] = 1 }
+        }
+        return KindClassifier.linkedComponents(bin, disparity: region.disparity, region.width, region.height, jump: linkJump)
     }
 
     /// Bilinear upsampling of a soft 0…1 mask onto `out` (max), with a smoothstep edge. Only the mask's bounding box

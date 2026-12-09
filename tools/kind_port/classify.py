@@ -1,6 +1,6 @@
 """Line-by-line Python port of FridgeMuseum/ProcessingKit/KindClassifier (fix/kind-realdata), used to check the unit-test
 expectations without a Swift compiler. Not shipped; keep in step with the Swift code when changing it.
-Ported: classify (depth) and the photo's cues (image_cues, needs_image_cues, combine). Not ported: the field-of-view
+Ported: classify (depth, incl. 12/9 round 3 liftedPaper) and the photo's cues (image_cues, needs_image_cues, combine). Not ported: the field-of-view
 gate (needs PhotoInfo). The Apple maker-note "focus" field is diagnostics only since 12/9 (no gate to port)."""
 import math
 import numpy as np
@@ -29,6 +29,14 @@ SPLIT_MIN_SHARE = 0.02
 # untrusted (detector) outline: a tall thing running in from the photo edge asks
 EDGE_TALL_SHARE = 0.10
 EDGE_TALL_PEAK = 0.35
+# 12/9 round 3 (a contact book in a sleeve, two layered collages, all on a sheet Vision found): low things on a Vision
+# sheet are paper unless something clearly stands above the sheet's own smooth surface (KindClassifier.paperPeak ...)
+PAPER_PEAK = 0.12
+PAPER_HIGH = 0.06
+PAPER_RESIDUAL = 0.03
+PAPER_RAISED = 0.15
+CURL_RIM = 0.5
+CURL_P90 = 0.05
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -330,6 +338,12 @@ def evaluate(m, quad, base, trusted=True):
 
     def verdict(k, c, why):
         return dict(kind=k, conf=min(c, cap), reason=why, s=s)
+    # liftedPaper: on a sheet Vision found, low relief its smooth surface explains (booklet, sleeve edge, collage layers)
+    paper = False
+    sp = s['sheetP98']
+    if quad is not None and trusted and sp is not None and s['peak'] < PAPER_PEAK and s['high'] <= PAPER_HIGH \
+            and s['obj'] <= PAPER_HIGH and s['raised'] >= PAPER_RAISED:
+        paper = sp < PAPER_RESIDUAL or (s['rim'] >= CURL_RIM and s['p90'] < CURL_P90 and sp < float(tH))
     if s['p98'] < max(LEVEL_P98, 3 * f['noise']) and s['raised'] < 0.02 and s['obj'] < 0.003 and s['edge'] < 0.02:
         return verdict('flat', 0.9, 'level')
     tallArea = ownHigh >= 0.04 and s['obj'] >= 0.02
@@ -343,6 +357,8 @@ def evaluate(m, quad, base, trusted=True):
                 return verdict('flat', 0.65, 'curledEdges')
             if s['elong'] >= 4 and s['peak'] < 0.10:
                 return verdict('flat', 0.6, 'fold')
+            if paper:
+                return verdict('flat', 0.65, 'liftedPaper')
         elif s['obj'] >= 0.3 and slab_share(m, lab, largest, f['noise']) >= 0.9:
             return verdict('craft', 0.7, 'slab')
         strong = ownHigh >= 0.10 or s['peak'] >= 0.10
@@ -353,6 +369,8 @@ def evaluate(m, quad, base, trusted=True):
         return unsure('edgeObject', s)
     if s['high'] < 0.01 and s['obj'] < 0.003 and s['raised'] < 0.25:
         return verdict('flat', 0.8 if quad is not None else 0.6, 'lowRelief')
+    if paper:
+        return verdict('flat', 0.65, 'liftedPaper')
     return verdict('craft', 0.6, 'someRelief')
 
 

@@ -1,6 +1,6 @@
 # ProcessingKit API (for the UI team)
 
-Status: current for 1.5.0 (`fix/kind-realdata` on top of `fix/v1.5-b2`): describes what is implemented; first written for `feat/processing-sync`.
+Status: current for 1.5.0 (`fix/kind-realdata` on top of `fix/v1.5-b2`, incl. the 12/9 third round): describes what is implemented; first written for `feat/processing-sync`.
 
 Brush strokes with turning: convert a touch at output-normalized `p` with `mapping.toStrokeSpace(p)` and the radius with
 `mapping.strokeRadius(fromOutputRadius:)` (replaces the old `outputToSource` / warped-image math, which is wrong once turned).
@@ -273,6 +273,19 @@ new rules printed by `tools/kind_port/check.py`):
   it, it is one instance touching no photo side and the photo has no Vision document (card C: 22.4 % / 14.6 %,
   IoU 0.03, out 0.93).
 
+12/9 third round (cards from ce2ee55; scenes in `KindRealDataTests.Round3Scene` / `KindRound3Tests`, `check.py`). The
+automatic switch stays (depth ≥ 0.75): the white cup, the transparent amber cup (plane all, split from the plant behind)
+and the iPad in its case switched correctly at craft 0.92.
+- `liftedPaper` (flat 0.65): on a Vision outline (`outlineTrusted`) a would-be craft verdict (`tall`, `someRelief`) is
+  paper when peak < `paperPeak` 12 %, high and the largest object ≤ `paperHigh` 6 % of the sheet, raised ≥ `paperRaised`
+  15 %, and `sheetP98` < `paperResidual` 3 % — or rim ≥ `curlRim` 50 %, p90 < `curlP90` 5 % and `sheetP98` under the high
+  line. Cards: a contact book in a clear sleeve (peak 9.7 %, high 3.0 %, rim 79 %, sheet p98 1.6 %) and two layered
+  collages (peak 7.0 / 9.0 %, high 3.0 / 4.6 %, sheet p98 1.7 / 2.5 %) were asked "craft"; now no question on a 畫作
+  capture. Clay (high 16 %) still switches; a small clay ball on a flat sheet (raised 4 %) is still asked; detector
+  outlines are not covered (the marker box on white marble, peak 6.1 %, keeps its verdict).
+- Cut-out bleed (the iPad's pouch and tray, the cup's plant, standing further back and touching it in the photo, were
+  pasted in): see the cut-out paragraph below.
+
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
 thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3σ), < 2 % raised) → flat 0.9. A high
@@ -295,7 +308,14 @@ bytes + a JSON, system share sheet).
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
 before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
-< 0.15 % dropped) that touch the Vision mask (or come within 3 % of the long edge) are added to it (union only; refused
-when it would add more than 3× the mask or cover > 70 %); Vision's instance labels grow into the added pixels so a
-completed part stays one part. No Vision mask and the colour method failed: a believable relief mask is used instead.
+< 0.15 % dropped; readings farther than 2 × the table in the photo's middle or past the plane's horizon are never
+raised) are split into pieces where neighbouring disparities differ by > `DepthCutout.linkJump` 5 %
+(`KindClassifier.linkedComponents`, `DepthCutout.pieces`); only pieces no farther than the subject's far side (10th
+percentile of the raised readings under the mask) by more than `depthMargin` 8 % (`farLimit`), with ≥ `minOverlapShare`
+25 % of their pixels on the mask grown by `reach` 1 % of the long edge, are added (union only; small holes refilled;
+refused when it would add more than 3× the mask or cover > 70 %); Vision's instance labels grow into the added pixels so
+a completed part stays one part. Before the 12/9 third round a whole plain 4-connected region within 3 % of the mask was
+added, which pasted in things standing behind the craft. No Vision mask and the colour method failed: the same pieces,
+the largest plus any ≥ 15 % of it that doesn't stand further back than it (`reliefAlpha`), when believable.
+`RaisedRegion` carries the map's `disparity`.
 Cache keys with depth are `<id>|d|<maxEdge>`.

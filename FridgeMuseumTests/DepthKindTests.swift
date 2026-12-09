@@ -520,6 +520,41 @@ struct DepthCutoutTests {
                                   region: region) == nil)
     }
 
+    /// 12/9 third round: something standing further back on the table and touching the craft in the photo is not pasted
+    /// into its cut-out. A 6 cm box in front, a 2 cm pouch behind it (the table recedes toward the top): one piece of the
+    /// plain raised region, two once split at the depth step. Vision's mask on the box's left half: the right half is
+    /// added, the pouch is not; the whole box in the mask adds nothing; the relief-only cut-out keeps the box alone.
+    @Test func objectStandingBehindIsNotPasted() throws {
+        let scene = SyntheticDepth.map(table: { _, y in 1 / 0.35 + 1.5 * (y - 0.5) }, height: { x, y in
+            if (0.35...0.65).contains(x) && (0.45...0.8).contains(y) { return 0.06 }
+            if (0.38...0.62).contains(x) && (0.25...0.45).contains(y) { return 0.02 }
+            return 0
+        })
+        let region = try #require(DepthCutout.raisedRegion(scene))
+        let w = region.width, h = region.height
+        func label(_ c: Components, _ fx: Double, _ fy: Double) -> Int32 { c.labels[Int(fy * Double(h)) * w + Int(fx * Double(w))] }
+        let plain = ImageOps.components(region.mask, w, h)
+        #expect(label(plain, 0.5, 0.6) != 0 && label(plain, 0.5, 0.6) == label(plain, 0.5, 0.3))
+        let split = DepthCutout.pieces(region, far: 0)
+        #expect(split.count == 2 && label(split, 0.5, 0.6) != label(split, 0.5, 0.3))
+        func rect(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> [UInt8] {
+            var a = [UInt8](repeating: 0, count: W * H)
+            for y in Int(y0 * Double(H))..<Int(y1 * Double(H)) {
+                for x in Int(x0 * Double(W))..<Int(x1 * Double(W)) { a[y * W + x] = 255 }
+            }
+            return a
+        }
+        let u = try #require(DepthCutout.union(alpha: rect(0.35, 0.45, 0.5, 0.8), width: W, height: H, labels: [],
+                                               labelWidth: 0, labelHeight: 0, region: region))
+        #expect(value(u.alpha, 0.56, 0.6) == 255 && value(u.alpha, 0.62, 0.76) == 255)   // the box's right half
+        #expect(value(u.alpha, 0.5, 0.3) == 0 && value(u.alpha, 0.42, 0.28) == 0)        // the pouch behind
+        #expect(value(u.alpha, 0.58, 0.42) == 0 && value(u.alpha, 0.8, 0.6) == 0)
+        #expect(DepthCutout.union(alpha: rect(0.35, 0.45, 0.65, 0.8), width: W, height: H, labels: [], labelWidth: 0,
+                                  labelHeight: 0, region: region) == nil)
+        let r = try #require(DepthCutout.reliefAlpha(region: region, width: W, height: H))
+        #expect(value(r.alpha, 0.5, 0.6) == 255 && value(r.alpha, 0.5, 0.3) == 0)
+    }
+
     @Test func reliefAloneMakesACutout() throws {
         let region = try #require(DepthCutout.raisedRegion(boxes))
         let r = try #require(DepthCutout.reliefAlpha(region: region, width: W, height: H))

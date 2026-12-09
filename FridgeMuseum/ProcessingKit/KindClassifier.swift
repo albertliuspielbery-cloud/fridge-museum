@@ -21,6 +21,11 @@ import Foundation
 // without a jump (`linkedComponents`: a tumbler in front of a laptop is not one thing running off the photo's edge);
 // the middle of the photo may take its table from the lower half of the margin when a tall object and the room behind
 // leave the table under 45 % of it (only asks then); and the photo cues ask about an object beside a detector "sheet".
+//
+// 12/9 third round (ce2ee55 on the device): crafts switched correctly (cups, an iPad in its case), but flat things on a
+// sheet Vision found — a contact book in a clear sleeve, two layered paper collages — were asked "craft" (`someRelief`,
+// earlier `tall`): a booklet's thickness, a sleeve's edge, lifted or curled layers. On a Vision sheet such low relief
+// that the sheet's own smooth surface explains is paper now (`liftedPaper`). The automatic switch stays (depth ≥ 0.75).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -362,6 +367,20 @@ enum KindClassifier {
     /// — asks (`tallAtEdge`, 0.6) instead of having no opinion. A Vision outline keeps the hand rule (no opinion).
     static let edgeTallShare = 0.10
     static let edgeTallPeak = 0.35
+    /// 12/9 third round: on a sheet Vision found (a trusted outline), low things are paper — a booklet's thickness, a
+    /// clear sleeve's edge, lifted or curled collage layers — unless something clearly stands above the sheet's own
+    /// smooth surface (cards: a contact book in a sleeve, peak 9.7 %, high 3.0 %, sheet p98 1.6 %; two layered collages,
+    /// peak 9.0 / 7.0 %, high 4.6 / 3.0 %, sheet p98 2.5 / 1.7 % — asked "craft" by `tall` / `someRelief`). Paper when the
+    /// highest object stays under `paperPeak` of the distance (≈ 4 cm at 35 cm), high pixels and that object are at most
+    /// `paperHigh` of the sheet, at least `paperRaised` of the sheet is lifted (layers and curl lift much of it; one object
+    /// on a flat sheet does not), and the smooth sheet surface leaves under `paperResidual` (its p98) — or the lifted part
+    /// is mostly the sheet's outer band (≥ `curlRim`) with p90 under `curlP90` and that leftover under the "high" line.
+    static let paperPeak = 0.12
+    static let paperHigh = 0.06
+    static let paperRaised = 0.15
+    static let paperResidual = 0.03
+    static let curlRim = 0.5
+    static let curlP90 = 0.05
     /// Without a paper outline the subject is the photo minus this margin; the margin is where the table is fitted.
     static let centerMargin = 0.12
     /// Readings this far behind the table (the floor beyond its edge, a far wall) are not part of the subject.
@@ -720,6 +739,13 @@ enum KindClassifier {
         func verdict(_ k: ArtworkKind, _ c: Double, _ why: String) -> KindSuggestion {
             KindSuggestion(kind: k, confidence: min(c, cap), basis: .depth, reason: why, scores: s)
         }
+        // On a sheet Vision found: lifted / curled paper, a booklet's thickness (`paperPeak` …). Checked before any craft
+        // verdict below (`tall`, `someRelief`), never before "level", the hand rule or low relief.
+        var liftedPaper = false
+        if quad != nil, outlineTrusted, let sp = s.sheetP98, s.peak < paperPeak, s.high <= paperHigh,
+           s.largestHigh <= paperHigh, s.raised >= paperRaised {
+            liftedPaper = sp < paperResidual || (s.edgeShare >= curlRim && s.p90 < curlP90 && sp < Double(tHigh))
+        }
         // 1. Nothing stands up from the table (drawings, stickers, flat collage).
         if s.p98 < max(levelP98, 3 * fit.noise), s.raised < 0.02, s.largestHigh < 0.003, s.highAtEdge < 0.02 {
             return verdict(.flat, 0.9, "level")
@@ -739,6 +765,9 @@ enum KindClassifier {
                 }
                 if s.elongation >= 4 && s.peak < 0.10 {
                     return verdict(.flat, 0.6, "fold")
+                }
+                if liftedPaper {
+                    return verdict(.flat, 0.65, "liftedPaper")
                 }
             } else if s.largestHigh >= 0.3, slabShare(map, labels: cc.labels, label: largest, noise: fit.noise) >= 0.9 {
                 // No sheet outline and one big flat-topped block: a box craft — or a drawing on a book whose paper
@@ -760,7 +789,10 @@ enum KindClassifier {
         if s.high < 0.01, s.largestHigh < 0.003, s.raised < 0.25 {
             return verdict(.flat, quad != nil ? 0.8 : 0.6, "lowRelief")
         }
-        // 5. In between: a gentle question at most.
+        // 5. In between: a gentle question at most — except lifted paper on a sheet Vision found (no question).
+        if liftedPaper {
+            return verdict(.flat, 0.65, "liftedPaper")
+        }
         return verdict(.craft, 0.6, "someRelief")
     }
 

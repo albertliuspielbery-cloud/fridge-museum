@@ -372,6 +372,242 @@ struct KindCardTests {
     }
 }
 
+/// 12/9 third round: the owner's cards from ce2ee55 ("makernote … (raw, unused)"). The crafts switched by themselves, as
+/// they should; flat things on a sheet Vision found were asked "craft"; the depth cut-out pasted in things standing further
+/// back on the table. Synthetic scenes with the cards' numbers (the photos are the family's and stay off this repo);
+/// tools/kind_port/check.py runs the same scenes with the rules before and after.
+enum Round3Scene {
+    typealias S = SyntheticDepth
+
+    /// A sheet Vision found (`q`) on a table at `dist` (tilted), lifted `h0` metres, rising `a × r²` from (`cx`, `cy`) of
+    /// the sheet and `c × t²` past u + v = `s0` (a curled corner), plus flat layers (centre, half sizes, thickness): a
+    /// booklet in a clear sleeve, a layered paper collage. Portrait like the camera's maps.
+    static func sheet(_ q: Quad, dist: Double, noise: Double, h0: Double, a: Double, cx: Double, cy: Double, c: Double,
+                      s0: Double, layers: [(u: Double, v: Double, hw: Double, hh: Double, t: Double)]) -> DepthMap {
+        let x0 = q.topLeft.x, y0 = q.topLeft.y, x1 = q.bottomRight.x, y1 = q.bottomRight.y
+        return S.map(columns: 120, rows: 160, noise: noise, table: { _, y in 1 / dist + 2.0 * (y - 0.5) }, height: { x, y in
+            guard x >= x0, x <= x1, y >= y0, y <= y1 else { return 0 }
+            let u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0)
+            var z = h0 + a * ((u - cx) * (u - cx) + (v - cy) * (v - cy))
+            let t = u + v - s0
+            if t > 0 { z += c * t * t }
+            for l in layers where abs(u - l.u) < l.hw && abs(v - l.v) < l.hh { z += l.t }
+            return z
+        })
+    }
+
+    /// A school contact book in a clear sleeve, Vision 29.1 %, 0.37 m, noise 0.6 %. Card: "craft 0.60 (someRelief)",
+    /// relief p50 1.9 % p90 3.0 % p98 5.3 %, raised 22.8 %, high 3.0 %, obj 3.0 % peak 9.7 %, rim 79 %, sheet p98 1.6 %.
+    static let contactBookSheet = S.quad(0.23, 0.27, 0.77, 0.81)
+    static var contactBook: DepthMap {
+        sheet(contactBookSheet, dist: 0.37, noise: 0.006, h0: 0, a: 0.0248, cx: 0.38, cy: 0.44, c: 0.066, s0: 1.56,
+              layers: [(0.78, 0.49, 0.20, 0.13, 0.0026), (0.77, 0.23, 0.10, 0.076, 0.0037), (1.0, 0.87, 0.095, 0.046, 0.0019)])
+    }
+
+    /// The child's layered paper collage, Vision 14.2 %, 0.35 m, noise 0.4 %. Card: "craft 0.60 (someRelief)", p50 1.8 %
+    /// p90 3.3 % p98 5.0 %, raised 45.2 %, high 3.0 %, obj 3.0 % peak 7.0 %, rim 62.5 %, sheet p98 1.7 %.
+    static let collageSheet = S.quad(0.31, 0.36, 0.69, 0.735)
+    static var collage: DepthMap {
+        sheet(collageSheet, dist: 0.35, noise: 0.004, h0: 0.0033, a: 0.0161, cx: 0.36, cy: 0.56, c: 0.015, s0: 1.27,
+              layers: [(0.74, 0.53, 0.11, 0.13, 0.006), (0.23, 0.35, 0.20, 0.062, 0.0014)])
+    }
+
+    /// A collage (cut paper glued in layers, edges lifted) from an older build, Vision 19.4 %, 0.32 m, noise 0.5 %.
+    /// Card: "craft 0.70 (tall)", p50 2.0 % p90 3.7 % p98 6.0 %, raised 49.2 %, high 4.6 %, obj 4.6 % peak 9.0 %, rim
+    /// 58.5 %, sheet p98 2.5 % raised 3.0 %.
+    static let earlierCollageSheet = S.quad(0.28, 0.33, 0.72, 0.77)
+    static var earlierCollage: DepthMap {
+        sheet(earlierCollageSheet, dist: 0.32, noise: 0.005, h0: 0.0036, a: 0.0062, cx: 0.77, cy: 0.40, c: 0.037, s0: 1.24,
+              layers: [(0.27, 0.59, 0.26, 0.17, 0.0016), (0.17, 0.56, 0.02, 0.12, 0.002), (0.44, 0.27, 0.07, 0.02, 0.0018),
+                       (0.30, 0.82, 0.16, 0.17, 0.0015)])
+    }
+
+    /// A transparent amber plastic cup at 0.22 m (1×, depth), a plant standing behind it and touching it in the photo, a
+    /// wall above; the detector's outline covers 86.1 %. Card: "craft 0.92 (tall)", plane all 78.7 %, p98 43.6 %,
+    /// high 20.3 %, edgeObj 6.8 %, obj 13.6 % split, peak 51.6 %.
+    static func amberTable(_ x: Double, _ y: Double) -> Double { 1 / 0.22 + 3.0 * (y - 0.5) }
+    static func amberHeight(_ x: Double, _ y: Double) -> Double {
+        if y < 0.08 { return 1 / amberTable(x, y) - 1.0 }
+        var z = 1 / amberTable(x, y)
+        if x < 0.45 && y < 0.4 {
+            var r = DeterministicRandom(seed: UInt64(0xA3B + Int(x * 30) * 64 + Int(y * 40)))
+            z = min(z, 1 / amberTable(x, 0.4) * (1.15 + 0.2 * (r.nextUnit() - 0.5)) - (0.4 - y) * 0.5)
+        }
+        if (0.35...0.65).contains(x) && (0.3...0.75).contains(y) {
+            let u = (x - 0.5) / 0.15
+            z = min(z, 1 / amberTable(x, 0.75) - (0.75 - y) / 0.45 * 0.075 + 0.02 * u * u)
+        }
+        return 1 / amberTable(x, y) - z
+    }
+    static var amberCup: DepthMap { S.map(columns: 120, rows: 160, table: amberTable, height: amberHeight) }
+    static let amberSheet = S.quad(0.02, 0.08, 0.98, 0.977)
+
+    /// A white cup on light wood at 0.26 m, no outline. Card: "craft 0.92 (tall)", plane ring 96 %, p90 39.5 %, p98 50 %,
+    /// high 21.6 %, obj 20.8 %, peak 53.9 %.
+    static func whiteTable(_ x: Double, _ y: Double) -> Double { 1 / 0.26 + 2.5 * (y - 0.5) }
+    static var whiteCup: DepthMap {
+        S.map(columns: 120, rows: 160, table: whiteTable, height: { x, y in
+            guard (0.36...0.64).contains(x), (0.3...0.72).contains(y) else { return 0 }
+            let u = (x - 0.5) / 0.14
+            let side = 1 / Round3Scene.whiteTable(x, 0.72) - (0.72 - y) / 0.42 * 0.11 + 0.02 * u * u
+            return 1 / Round3Scene.whiteTable(x, y) - side
+        })
+    }
+
+    /// An iPad standing in its case, leaning back, at 0.35 m; a pouch (left) and a wooden tray (right) stand behind it
+    /// and touch it in the photo; a wall above. Detector outline 78.6 %. Card: "craft 0.92 (tall)", plane all 56 %,
+    /// p98 44.9 %, high 29.4 %, obj 23.8 %, peak 49.5 %. Its cut-out pasted in the pouch and the tray.
+    static func iPadTable(_ x: Double, _ y: Double) -> Double { 1 / 0.35 + 2.0 * (y - 0.5) }
+    static func iPadHeight(_ x: Double, _ y: Double) -> Double {
+        if y < 0.14 { return 1 / iPadTable(x, y) - 1.2 }
+        var z = 1 / iPadTable(x, y)
+        if x <= 0.35 && (0.14...0.42).contains(y) { z = min(z, 1 / iPadTable(x, 0.42) - 0.04) }
+        if x >= 0.65 && (0.14...0.4).contains(y) { z = min(z, 1 / iPadTable(x, 0.4) - 0.025) }
+        if (0.28...0.72).contains(x) && (0.25...0.7).contains(y) {
+            z = min(z, 1 / iPadTable(x, 0.7) - (0.7 - y) / 0.45 * 0.11)
+        }
+        return 1 / iPadTable(x, y) - z
+    }
+    static var iPad: DepthMap { S.map(columns: 120, rows: 160, table: iPadTable, height: iPadHeight) }
+    static let iPadSheet = S.quad(0.025, 0.14, 0.975, 0.967)
+
+    /// The same amber cup on an older build's card: the detector's outline (15.2 %) landed on the plant behind the table.
+    /// Card: "unsure (edgeObject)", plane ring 49.0 % ~0.25 m, p98 70.8 %, high 83.3 %, edgeObj 83.2 %, obj 0.1 %.
+    static func plantTable(_ x: Double, _ y: Double) -> Double { 1 / 0.25 + 3.0 * (y - 0.5) }
+    static var plantBehind: DepthMap {
+        S.map(columns: 120, rows: 160, table: plantTable, height: { x, y in
+            var z = 1 / Round3Scene.plantTable(x, y)
+            if y < 0.12 { z = 1.0 }
+            if x >= 0.5 && y < 0.5 { z = min(z, 1 / Round3Scene.plantTable(x, 0.5) * 1.3 - (0.5 - y) * 0.4) }
+            if (0.15...0.42).contains(x) && (0.45...0.8).contains(y) {
+                let u = (x - 0.285) / 0.135
+                z = min(z, 1 / Round3Scene.plantTable(x, 0.8) - (0.8 - y) / 0.35 * 0.09 + 0.02 * u * u)
+            }
+            return 1 / Round3Scene.plantTable(x, y) - z
+        })
+    }
+    static let plantSheet = S.quad(0.55, 0.04, 0.93, 0.44)
+
+    /// The marker box on white marble (12/8, 1×, depth): 2 cm at 0.39 m in a corner of the detector's outline (half the
+    /// table). Card: p98 5.1 %, high 4.0 %, obj 4.0 %, peak 6.1 %.
+    static var markerBox: DepthMap {
+        S.map(table: { _, y in 1 / 0.39 + 1.5 * (y - 0.79) }, height: { x, y in
+            (0.53...0.70).contains(x) && (0.73...0.85).contains(y) ? 0.02 : 0
+        })
+    }
+}
+
+struct KindRound3Tests {
+    typealias S = SyntheticDepth
+
+    /// The contact book in its sleeve and the two collages: no question any more — on a sheet Vision found, low relief
+    /// that the sheet's own smooth surface explains is paper (`liftedPaper`). The full check on a 畫作 capture keeps it.
+    @Test func liftedPaperOnAVisionSheetIsNotAsked() {
+        let cards: [(String, Quad, DepthMap)] = [
+            ("contact book", Round3Scene.contactBookSheet, Round3Scene.contactBook),
+            ("collage", Round3Scene.collageSheet, Round3Scene.collage),
+            ("earlier collage", Round3Scene.earlierCollageSheet, Round3Scene.earlierCollage),
+        ]
+        for (name, sheet, map) in cards {
+            let s = KindClassifier.classify(depth: map, paperQuad: sheet)
+            #expect(s.kind == .flat && s.reason == "liftedPaper" && s.basis == .depth, "\(name)")
+            #expect(s.action(current: .flat) == .keep, "\(name)")
+            #expect(s.scores.peak < KindClassifier.paperPeak && s.scores.high <= KindClassifier.paperHigh, "\(name)")
+            #expect(s.scores.raised >= KindClassifier.paperRaised, "\(name)")
+            #expect((s.scores.sheetP98 ?? 1) < KindClassifier.paperResidual, "\(name)")
+            var paper = PaperDetection(quad: sheet, isGuess: false, method: .vision)
+            paper.detectorScore = 0.9
+            let cues = KindClassifier.imageCues(current: .flat, paper: paper, foreground: nil, scores: s.scores)
+            #expect(KindClassifier.combine(depth: s, cues: cues).action(current: .flat) == .keep, "\(name)")
+            // only a sheet Vision found counts as paper that way; the brightness detector's outline does not
+            let detector = KindClassifier.classify(depth: map, paperQuad: sheet, outlineTrusted: false)
+            #expect(detector.kind == .craft && detector.reason != "liftedPaper", "\(name)")
+        }
+    }
+
+    /// What still stands on a Vision sheet: clay (high well over 6 %) switches as before; a small clay ball on an
+    /// otherwise flat sheet (≈ 2 % of it, little of the sheet lifted) is still asked, in the middle or at the border.
+    @Test func objectsOnAVisionSheetAreStillCraft() {
+        let blobs = [S.dome(0.4, 0.42, 0.08, 0.03), S.dome(0.6, 0.5, 0.08, 0.03), S.dome(0.48, 0.65, 0.08, 0.03)]
+        let clay = KindClassifier.classify(depth: S.map(height: { x, y in blobs.map { $0(x, y) }.max() ?? 0 }), paperQuad: S.sheet)
+        #expect(clay.kind == .craft && clay.scores.high > KindClassifier.paperHigh)
+        #expect(clay.action(current: .flat) == .switchTo(.craft))
+        for cx in [0.45, 0.25] {
+            let ball = KindClassifier.classify(depth: S.map(height: S.dome(cx, 0.5, 0.06, 0.025)), paperQuad: S.sheet)
+            #expect(ball.kind == .craft && ball.reason != "liftedPaper")
+            #expect(ball.action(current: .flat) == .suggest(.craft))
+        }
+    }
+
+    /// The crafts of the round switch by themselves (depth sure: craft 0.92): the transparent amber cup (the plant behind
+    /// split off at the depth step), the white cup on wood, the iPad in its case.
+    @Test func round3CraftsSwitch() {
+        let amber = KindClassifier.classify(depth: Round3Scene.amberCup, paperQuad: Round3Scene.amberSheet, outlineTrusted: false)
+        #expect(amber.kind == .craft && amber.reason == "tall" && amber.basis == .depth)
+        #expect(amber.scores.planeSource == "all" && amber.scores.largestSplit && amber.scores.peak > 0.4)
+        #expect(amber.action(current: .flat) == .switchTo(.craft))
+        let white = KindClassifier.classify(depth: Round3Scene.whiteCup, paperQuad: nil)
+        #expect(white.kind == .craft && white.reason == "tall" && white.action(current: .flat) == .switchTo(.craft))
+        let iPad = KindClassifier.classify(depth: Round3Scene.iPad, paperQuad: Round3Scene.iPadSheet, outlineTrusted: false)
+        #expect(iPad.kind == .craft && iPad.reason == "tall" && iPad.scores.planeSource == "all")
+        #expect(iPad.action(current: .flat) == .switchTo(.craft))
+    }
+
+    /// The older amber-cup card (detector outline on the plant behind): with ce2ee55's rules depth asks (`tallAtEdge`), and
+    /// the photo cues ask too (the cup lies wholly beside the outline: `objectOnTable`), also when depth has no opinion.
+    @Test func earlierAmberCupCardAsks() {
+        let s = KindClassifier.classify(depth: Round3Scene.plantBehind, paperQuad: Round3Scene.plantSheet, outlineTrusted: false)
+        #expect(s.kind == .craft && s.reason == "tallAtEdge" && s.action(current: .flat) == .suggest(.craft))
+        #expect(s.scores.highAtEdge > 0.7 && s.scores.largestHigh < 0.01)
+        var paper = PaperDetection(quad: Round3Scene.plantSheet, isGuess: false, method: .detector)
+        paper.detectorScore = 0.67
+        #expect(abs(paper.quad.area - 0.152) < 1e-9)
+        let fg = ForegroundCues(area: 0.112, fill: 0.78, touchedSides: 0, instances: 1, iouWithQuad: 0, centralShare: 0)
+        #expect(fg.overlap(quadArea: paper.quad.area).map { $0.outside == 1 && $0.uncovered == 1 } == true)
+        let cues = KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg, scores: s.scores)
+        #expect(cues.reason == "objectOnTable")
+        #expect(KindClassifier.combine(depth: s, cues: cues).action(current: .flat) == .suggest(.craft))
+        let edge = KindSuggestion.unsure("edgeObject", basis: .depth, scores: s.scores)
+        #expect(KindClassifier.combine(depth: edge, cues: cues).action(current: .flat) == .suggest(.craft))
+    }
+
+    /// The marker box on white marble (no Vision paper: the detector took half the table) keeps its verdict — craft,
+    /// switched or asked, never silenced by the lifted-paper rule.
+    @Test func markerBoxIsStillCraft() {
+        let s = KindClassifier.classify(depth: Round3Scene.markerBox, paperQuad: S.quad(0.05, 0.3, 0.75, 0.98),
+                                        outlineTrusted: false)
+        #expect(s.kind == .craft && s.action(current: .flat) != .keep)
+        #expect(abs(s.scores.peak - 0.061) < 0.01 && s.scores.high < 0.05)
+    }
+
+    /// The iPad's cut-out pasted in the pouch and the tray standing behind it: the plain raised region was one piece with
+    /// them. Split at the depth step and kept to the iPad's own depth, only the iPad is completed.
+    @Test func iPadCutoutLeavesThePouchAndTrayBehind() throws {
+        let region = try #require(DepthCutout.raisedRegion(Round3Scene.iPad))
+        let w = region.width, h = region.height
+        func label(_ c: Components, _ fx: Double, _ fy: Double) -> Int32 { c.labels[Int(fy * Double(h)) * w + Int(fx * Double(w))] }
+        let plain = ImageOps.components(region.mask, w, h)
+        #expect(label(plain, 0.5, 0.5) != 0)
+        #expect(label(plain, 0.15, 0.3) == label(plain, 0.5, 0.5) && label(plain, 0.85, 0.3) == label(plain, 0.5, 0.5))
+        let W = 300, H = 400
+        func rect(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> [UInt8] {
+            var a = [UInt8](repeating: 0, count: W * H)
+            for y in Int(y0 * Double(H))..<Int(y1 * Double(H)) {
+                for x in Int(x0 * Double(W))..<Int(x1 * Double(W)) { a[y * W + x] = 255 }
+            }
+            return a
+        }
+        func value(_ a: [UInt8], _ fx: Double, _ fy: Double) -> UInt8 { a[Int(fy * Double(H)) * W + Int(fx * Double(W))] }
+        for mask in [rect(0.3, 0.27, 0.7, 0.68), rect(0.28, 0.25, 0.5, 0.7)] {
+            let u = try #require(DepthCutout.union(alpha: mask, width: W, height: H, labels: [], labelWidth: 0,
+                                                   labelHeight: 0, region: region))
+            #expect(value(u.alpha, 0.5, 0.26) == 255 && value(u.alpha, 0.6, 0.5) == 255)     // the iPad, completed
+            #expect(value(u.alpha, 0.15, 0.3) == 0 && value(u.alpha, 0.32, 0.2) == 0)        // the pouch behind
+            #expect(value(u.alpha, 0.85, 0.3) == 0)                                           // the tray behind
+        }
+    }
+}
+
 struct KindRealCueTests {
     /// Both cups, with the numbers from the owner's diagnostics cards (no usable depth): asked, never switched.
     /// 1: outline 23.2 % (det 0.82) on the cup's bright side; fg 16.9 %, fill 0.67, IoU 0.48, mid 0.53.
