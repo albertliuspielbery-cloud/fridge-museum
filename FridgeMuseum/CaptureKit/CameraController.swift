@@ -91,10 +91,22 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// Whether this camera has a flashlight (after `start()`).
     var hasTorch: Bool { device?.hasTorch ?? false }
 
-    /// Whether a tap on the preview can move the focus (after `start()`).
+    /// Whether a tap on the preview can move the focus (after `start()`): the virtual device and the camera it uses
+    /// right now — the ultra-wide of iPhone 11–15 (not Pro) has fixed focus, so at 0.5× there a tap does nothing.
     var canTapToFocus: Bool {
         guard let device else { return false }
+        return Self.focusesOnTap(device)
+    }
+
+    private static func focusesOnTap(_ device: AVCaptureDevice) -> Bool {
+        let optics = device.activePrimaryConstituent ?? device
         return device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)
+            && optics.isFocusPointOfInterestSupported && optics.isFocusModeSupported(.autoFocus)
+    }
+
+    /// Back to the camera's own focus after a tap (the session was interrupted: the scene may be another one now).
+    func resetFocus() {
+        sessionQueue.async { self.resetTapFocus() }
     }
 
     deinit {
@@ -107,8 +119,8 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// 「太近了」 watch keeps working (it reads the lens, whatever the focus mode).
     func focus(at devicePoint: CGPoint) {
         sessionQueue.async {
-            guard self.isConfigured, self.session.isRunning, let device = self.device,
-                  device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) else { return }
+            guard self.isConfigured, self.session.isRunning, let device = self.device, Self.focusesOnTap(device)
+            else { return }
             do {
                 try device.lockForConfiguration()
             } catch {

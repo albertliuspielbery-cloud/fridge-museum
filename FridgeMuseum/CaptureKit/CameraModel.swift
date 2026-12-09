@@ -223,7 +223,10 @@ final class CameraModel {
         let session = controller.session
         interruptionObservers = [
             center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isInterrupted = true }
+                MainActor.assumeIsolated {
+                    self?.isInterrupted = true
+                    self?.controller.resetFocus()   // a tapped focus would still hold the old scene when it comes back
+                }
             },
             center.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isInterrupted = false }

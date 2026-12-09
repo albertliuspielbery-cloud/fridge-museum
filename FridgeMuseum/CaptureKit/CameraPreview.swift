@@ -17,6 +17,7 @@ final class PreviewUIView: UIView {
     /// Tap to focus: the tapped point in capture-device coordinates → whether the camera focuses there.
     var onTapFocus: (@MainActor (CGPoint) -> Bool)?
     private let focusSquare = UIView()
+    private var lastLens: CameraLens?
     static let focusSquareSide: CGFloat = 76
 
     override init(frame: CGRect) {
@@ -34,7 +35,9 @@ final class PreviewUIView: UIView {
 
         // Brand yellow with a soft dark shadow, so it still shows on a white sheet.
         focusSquare.bounds = CGRect(x: 0, y: 0, width: Self.focusSquareSide, height: Self.focusSquareSide)
-        focusSquare.layer.borderColor = UIColor(Palette.yellow).cgColor
+        // The camera screen is always dark: resolve the dark variant once (a cgColor doesn't follow trait changes).
+        focusSquare.layer.borderColor = UIColor(Palette.yellow)
+            .resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)).cgColor
         focusSquare.layer.borderWidth = 2
         focusSquare.layer.cornerRadius = 8
         focusSquare.layer.cornerCurve = .continuous
@@ -71,7 +74,10 @@ final class PreviewUIView: UIView {
     /// Pops in at the tapped point, stays a moment, fades (no pop with Reduce Motion).
     private func showFocusSquare(at point: CGPoint) {
         focusSquare.layer.removeAllAnimations()
-        focusSquare.center = point
+        // Whole square on screen (corners, the Dynamic Island).
+        let half = Self.focusSquareSide / 2
+        let box = bounds.insetBy(dx: min(half, bounds.width / 2), dy: min(half, bounds.height / 2))
+        focusSquare.center = CGPoint(x: min(max(point.x, box.minX), box.maxX), y: min(max(point.y, box.minY), box.maxY))
         let still = UIAccessibility.isReduceMotionEnabled
         focusSquare.transform = still ? .identity : CGAffineTransform(scaleX: 1.35, y: 1.35)
         focusSquare.alpha = 1
@@ -83,6 +89,14 @@ final class PreviewUIView: UIView {
         UIView.animate(withDuration: 0.35, delay: 1.3, options: [.curveEaseIn]) {
             self.focusSquare.alpha = 0
         }
+    }
+
+    /// 0.5× ⇄ 1× resets the focus: the square goes at once.
+    func show(lens: CameraLens?) {
+        guard lens != lastLens else { return }
+        lastLens = lens
+        focusSquare.layer.removeAllAnimations()
+        focusSquare.alpha = 0
     }
 
     func show(_ quad: LiveQuad?) {
@@ -104,6 +118,8 @@ struct CameraPreview: UIViewRepresentable {
     let model: CameraModel
     /// Passed explicitly so SwiftUI re-runs updateUIView when it changes.
     let quad: LiveQuad?
+    /// 0.5× / 1× (nil: no choice); a switch clears the focus square.
+    let lens: CameraLens?
 
     func makeUIView(context: Context) -> PreviewUIView {
         let view = PreviewUIView(frame: .zero)
@@ -115,5 +131,6 @@ struct CameraPreview: UIViewRepresentable {
 
     func updateUIView(_ uiView: PreviewUIView, context: Context) {
         uiView.show(quad)
+        uiView.show(lens: lens)
     }
 }
