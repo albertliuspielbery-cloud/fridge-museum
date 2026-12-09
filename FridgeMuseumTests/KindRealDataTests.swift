@@ -280,37 +280,37 @@ struct KindRealCueTests {
 struct CloseFocusDetectorTests {
     @Test func lensStuckAtItsNearestFocusIsTooClose() {
         var d = CloseFocusDetector()
-        #expect(!d.update(lensPosition: 0, adjusting: true, now: 0))
-        #expect(!d.update(lensPosition: 0.01, adjusting: false, now: 0.5))
-        #expect(d.update(lensPosition: 0, adjusting: false, now: 0.85))
+        do { let r = d.update(lensPosition: 0, adjusting: true, now: 0); #expect(!r) }
+        do { let r = d.update(lensPosition: 0.01, adjusting: false, now: 0.5); #expect(!r) }
+        do { let r = d.update(lensPosition: 0, adjusting: false, now: 0.85); #expect(r) }
         // it stays until the lens has clearly moved off its limit, settled, for a moment
-        #expect(d.update(lensPosition: 0.08, adjusting: false, now: 1.0))
-        #expect(d.update(lensPosition: 0.3, adjusting: false, now: 1.2))
-        #expect(d.update(lensPosition: 0.3, adjusting: true, now: 1.5))
-        #expect(d.update(lensPosition: 0.3, adjusting: false, now: 1.6))
-        #expect(!d.update(lensPosition: 0.35, adjusting: false, now: 2.3))
+        do { let r = d.update(lensPosition: 0.08, adjusting: false, now: 1.0); #expect(r) }
+        do { let r = d.update(lensPosition: 0.3, adjusting: false, now: 1.2); #expect(r) }
+        do { let r = d.update(lensPosition: 0.3, adjusting: true, now: 1.5); #expect(r) }
+        do { let r = d.update(lensPosition: 0.3, adjusting: false, now: 1.6); #expect(r) }
+        do { let r = d.update(lensPosition: 0.35, adjusting: false, now: 2.3); #expect(!r) }
     }
 
     @Test func ordinaryFocusingNeverWarns() {
         var d = CloseFocusDetector()
         var t = 0.0
         for i in 0..<40 {
-            #expect(!d.update(lensPosition: 0.4, adjusting: i % 10 < 3, now: t))
+            do { let r = d.update(lensPosition: 0.4, adjusting: i % 10 < 3, now: t); #expect(!r) }
             t += 0.125
         }
         // passing the limit for a moment
-        #expect(!d.update(lensPosition: 0.02, adjusting: true, now: t))
-        #expect(!d.update(lensPosition: 0.1, adjusting: false, now: t + 0.125))
+        do { let r = d.update(lensPosition: 0.02, adjusting: true, now: t); #expect(!r) }
+        do { let r = d.update(lensPosition: 0.1, adjusting: false, now: t + 0.125); #expect(!r) }
     }
 
     @Test func endlessHuntingIsTooClose() {
         var d = CloseFocusDetector()
         var t = 0.0
         while t < 2.4 {
-            #expect(!d.update(lensPosition: 0.2, adjusting: true, now: t))
+            do { let r = d.update(lensPosition: 0.2, adjusting: true, now: t); #expect(!r) }
             t += 0.125
         }
-        #expect(d.update(lensPosition: 0.15, adjusting: true, now: 2.6))
+        do { let r = d.update(lensPosition: 0.15, adjusting: true, now: 2.6); #expect(r) }
         d.reset()
         #expect(!d.tooClose)
     }
