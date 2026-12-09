@@ -202,6 +202,7 @@
   - 「顯示畫作／勞作判斷的分數」：編輯器提示列上方的黑底小字，相機上方幾行深度狀態：ON 或為什麼沒開、`zoom 2.0 = 1×`、`switch auto/restricted/locked`（虛擬裝置的鏡頭切換設定）、`now WideAngleCamera／UltraWideCamera`（iOS 現在用哪顆，近拍時會變）、`last photo WITH/NO depth`（剛拍的那張有沒有深度）。編輯器的分數卡多了 `paper detector area 47.5% det 0.62`（area 是外框面積，不是信心；det 是亮度偵測器自己的分數）和 `fg … mid … doc …`（下面「判斷」）。
   - （`fix/camera-1x` 的「相機改用 0.5 倍（測試用）」已經拿掉，換成上面的「相機改用 1 倍（測試用）」；舊開關的設定值打開或關掉測試工具時會清掉。）
   - App Store 版連點沒有反應；從 TestFlight 換成 App Store 版時，開 App 會自動清掉（只在 StoreKit 確定是 App Store 版時才清；沒網路、查不到就保留）。
+- 沒有 Swift 編譯器時：`python3 tools/kind_port/check.py`（numpy、scipy）用判斷程式的 Python 逐行移植跑同樣的深度場景和預期，改門檻前先在這裡試；改了 Swift 的 `KindClassifier.classify` 要同步改 `tools/kind_port/classify.py`（沒移植視角、對焦距離檢查和照片線索）。
 - 單元測試：`FridgeMuseumTests/KindRealDataTests.swift`（12/9：紙杯場景的回歸測試——外框在杯子上、後面有牆，舊程式找到牆、放棄；新程式量得到 relief、判成勞作；外框退回畫面中間、外框說平但中間有高東西、沒量到不印 0、整張同值、視角不同、對焦距離不合、兩個杯子的真實數字會問、畫作不問、用遮罩量的杯子、深度沒答案時照片線索照樣問、「太近了」偵測、相機紀錄、EXIF 鏡頭、匯出檔案）。`FridgeMuseumTests/DepthKindTests.swift`（合成深度圖：平面、傾斜、凸起、雜訊加破洞、貼紙和棉花、黏土、捲紙、書上的畫、手、地板、去背補洞、相機開深度的規則；`fix/camera-1x` 加了 0.5／1 倍的規則、白桌上的盒子會問、畫作不會問（合成數值和合成遮罩各一組））。
 - **只能實機驗證**（12/9 起多了）：「太近了」提示的門檻（lensPosition 0.03／0.8 秒、一直對焦 2.5 秒）在真機上會不會太敏感或太遲鈍；Apple maker note 的對焦距離欄位是不是真的存在、單位是不是公尺；深度相機焦距（calibration）和照片焦距的比例實際是多少。以下是原本的：哪些手機真的拿得到深度；開深度後的快門延遲、發熱、近拍鏡頭切換（近拍時那張有沒有深度、會不會糊）；0.5／1 切換時預覽頓多久、手電筒會不會被關掉、連拍中切換；真實深度的雜訊和門檻；照片變多大；人像照片匯入；「白桌上的盒子會問」的門檻（只用合成數值測過）。
 - iPad：編輯器提示列的位置多了一張卡片（和「這張好像收過了」同一個位置），UI/UX 專家代理審過（GO）。卡片上的按鈕點擊範圍 44 pt。
