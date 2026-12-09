@@ -277,9 +277,13 @@ new rules printed by `tools/kind_port/check.py`):
 automatic switch stays (depth ≥ 0.75): the white cup, the transparent amber cup (plane all, split from the plant behind)
 and the iPad in its case switched correctly at craft 0.92.
 - `liftedPaper` (flat 0.65): on a Vision outline (`outlineTrusted`) a would-be craft verdict (`tall`, `someRelief`) is
-  paper when peak < `paperPeak` 12 %, high and the largest object ≤ `paperHigh` 6 % of the sheet, raised ≥ `paperRaised`
-  15 %, and `sheetP98` < `paperResidual` 3 % — or rim ≥ `curlRim` 50 %, p90 < `curlP90` 5 % and `sheetP98` under the high
-  line. Cards: a contact book in a clear sleeve (peak 9.7 %, high 3.0 %, rim 79 %, sheet p98 1.6 %) and two layered
+  paper when the TALLEST high object inside the photo (`KindScores.tallest`, card "top") < `paperPeak` 12 %, high and the
+  largest object ≤ `paperHigh` 6 % of the sheet, raised ≥ `paperRaised` 15 %, the smooth sheet surface leaves its
+  99.5th percentile (`sheetP995`, card "p99.5") under the high line, and `sheetP98` < `paperResidual` 3 % — or rim ≥
+  `curlRim` 50 %, p90 < `curlP90` 5 % and `sheetP98` under the high line. (704b5db used the largest object's peak and
+  p98 only: a 3 cm clay figure / 2.5 cm box / 10 cm post on a lifted sheet read as paper — review NO-GO; fixed, those
+  scenes are back to their ce2ee55 verdicts in `KindRound3Tests.smallCraftsOnALiftedSheetAreNotHidden`.) Known limit:
+  `method == .vision` also covers a confident Vision rectangle rescue (`PaperCandidates.decide`), not only documents. Cards: a contact book in a clear sleeve (peak 9.7 %, high 3.0 %, rim 79 %, sheet p98 1.6 %) and two layered
   collages (peak 7.0 / 9.0 %, high 3.0 / 4.6 %, sheet p98 1.7 / 2.5 %) were asked "craft"; now no question on a 畫作
   capture. Clay (high 16 %) still switches; a small clay ball on a flat sheet (raised 4 %) is still asked; detector
   outlines are not covered (the marker box on white marble, peak 6.1 %, keeps its verdict).
@@ -313,7 +317,8 @@ raised) are split into pieces where neighbouring disparities differ by > `DepthC
 (`KindClassifier.linkedComponents`, `DepthCutout.pieces`); only pieces no farther than the subject's far side (10th
 percentile of the raised readings under the mask) by more than `depthMargin` 8 % (`farLimit`), with ≥ `minOverlapShare`
 25 % of their pixels on the mask grown by `reach` 1 % of the long edge, are added (union only; small holes refilled;
-refused when it would add more than 3× the mask or cover > 70 %); Vision's instance labels grow into the added pixels so
+refused when it would add more than 3× the mask or cover > 70 %; fewer than `minSubjectReadings` 16 raised readings
+under the mask → nothing is added); Vision's instance labels grow into the added pixels so
 a completed part stays one part. Before the 12/9 third round a whole plain 4-connected region within 3 % of the mask was
 added, which pasted in things standing behind the craft. No Vision mask and the colour method failed: the same pieces,
 the largest plus any ≥ 15 % of it that doesn't stand further back than it (`reliefAlpha`), when believable.

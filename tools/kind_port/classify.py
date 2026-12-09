@@ -30,7 +30,8 @@ SPLIT_MIN_SHARE = 0.02
 EDGE_TALL_SHARE = 0.10
 EDGE_TALL_PEAK = 0.35
 # 12/9 round 3 (a contact book in a sleeve, two layered collages, all on a sheet Vision found): low things on a Vision
-# sheet are paper unless something clearly stands above the sheet's own smooth surface (KindClassifier.paperPeak ...)
+# sheet are paper unless something clearly stands above the sheet's own smooth surface (KindClassifier.paperPeak ...);
+# review fix: the TALLEST object (not the largest one's peak) and the sheet residual's p99.5 count too
 PAPER_PEAK = 0.12
 PAPER_HIGH = 0.06
 PAPER_RESIDUAL = 0.03
@@ -298,6 +299,8 @@ def evaluate(m, quad, base, trusted=True):
         if not atEdge[k] and inS[k] > (0 if largest == 0 else inS[largest]):
             largest = k
     s['obj'] = s['peak'] = s['elong'] = 0.0
+    # the tallest object inside the subject that doesn't run off the photo (not just the largest one's peak)
+    s['tallest'] = max([peak[k] for k in range(1, cnt + 1) if not atEdge[k]] + [0.0])
     s['split'] = largest > 0 and split[largest]
     if largest > 0:
         s['obj'] = inS[largest] / total
@@ -310,7 +313,7 @@ def evaluate(m, quad, base, trusted=True):
         interior = morph(subject, w, h, band, False)
         rim = int(np.sum(sel & (interior == 0) & finite & (rel > tR)))
         s['rim'] = rim / raisedCount
-    s['sheetRaised'] = None; s['sheetP98'] = None
+    s['sheetRaised'] = None; s['sheetP98'] = None; s['sheetP995'] = None
     if quad is not None and s['raised'] > 0.02:
         starts = [f['plane']]
         sidx = list(np.nonzero(sel)[0])
@@ -333,6 +336,7 @@ def evaluate(m, quad, base, trusted=True):
                 continue
             sr = np.sort(r2)
             s['sheetP98'] = float(sr[min(len(sr) - 1, int(len(sr) * 0.98))])
+            s['sheetP995'] = float(sr[min(len(sr) - 1, int(len(sr) * 0.995))])
             s['sheetRaised'] = rs
     cap = 1.0 if (f['noise'] <= CONF_NOISE and not m.low and not weak and not (quad is None and s['split'])) else UNCERTAIN
 
@@ -341,8 +345,8 @@ def evaluate(m, quad, base, trusted=True):
     # liftedPaper: on a sheet Vision found, low relief its smooth surface explains (booklet, sleeve edge, collage layers)
     paper = False
     sp = s['sheetP98']
-    if quad is not None and trusted and sp is not None and s['peak'] < PAPER_PEAK and s['high'] <= PAPER_HIGH \
-            and s['obj'] <= PAPER_HIGH and s['raised'] >= PAPER_RAISED:
+    if quad is not None and trusted and sp is not None and s['tallest'] < PAPER_PEAK and s['high'] <= PAPER_HIGH \
+            and s['obj'] <= PAPER_HIGH and s['raised'] >= PAPER_RAISED and s['sheetP995'] < float(tH):
         paper = sp < PAPER_RESIDUAL or (s['rim'] >= CURL_RIM and s['p90'] < CURL_P90 and sp < float(tH))
     if s['p98'] < max(LEVEL_P98, 3 * f['noise']) and s['raised'] < 0.02 and s['obj'] < 0.003 and s['edge'] < 0.02:
         return verdict('flat', 0.9, 'level')

@@ -277,7 +277,7 @@ expect("…into a Vision outline: edgeObject", r['reason'] == 'edgeObject' and K
 
 
 # ---- 12/9 third round (ce2ee55 on the device; KindRealDataTests.KindRound3Tests) ----
-def sheet_scene(dist, q, noise, h0, a, cx, cy, c, s0, layers):
+def sheet_scene(dist, q, noise, h0, a, cx, cy, c, s0, layers, extra=None):
     """A sheet Vision found (q) on a table at `dist`: lifted h0, rising a * r^2 from (cx, cy) and c * t^2 past u + v = s0
     (a curled corner), plus flat layers (u, v, half width, half height, thickness) — booklets, sleeves, collages."""
     x0, y0 = q[0]
@@ -297,7 +297,7 @@ def sheet_scene(dist, q, noise, h0, a, cx, cy, c, s0, layers):
         for (lu, lv, lw, lh, lt) in layers:
             if abs(u - lu) < lw and abs(v - lv) < lh:
                 z += lt
-        return z
+        return z if extra is None else z + extra(x, y)
     return smap(columns=120, rows=160, noise=noise, table=table, height=height)
 
 
@@ -326,6 +326,48 @@ for name, q, (dist, noise, *rest) in PAPER_CARDS:
     expect(f"{name}: now liftedPaper, no question", r['kind'] == 'flat' and r['reason'] == 'liftedPaper'
            and K.action(r, 'flat') == 'keep' and s['peak'] < 0.12 and s['high'] <= 0.06 and s['sheetP98'] < 0.03)
     expect(f"{name}: a detector outline is not trusted that way", K.classify(m, q, trusted=False)['reason'] != 'liftedPaper')
+# 12/9 review (NO-GO on 704b5db): small crafts on a lifted sheet were hidden (largest object's peak, p98 only).
+NOTEBOOK = quad(0.3, 0.3, 0.7, 0.75)
+
+
+def notebook(extra=None):
+    return sheet_scene(0.35, NOTEBOOK, 0.003, 0.01, 0, 0, 0, 0, 9, [], extra)
+
+
+clay3 = dome(0.5, 0.55, 0.03, 0.03)
+
+
+def box25(x, y):
+    return 0.025 if abs(x - 0.5) < 0.03 and abs(y - 0.55) < 0.04 else 0.0
+
+
+def post10(x, y):
+    return 0.10 if abs(x - 0.5) < 0.012 and abs(y - 0.55) < 0.012 else 0.0
+
+
+book_q, (book_d, book_n, *book_p) = PAPER_CARDS[1][1], PAPER_CARDS[1][2]
+coll_q, (coll_d, coll_n, *coll_p) = PAPER_CARDS[2][1], PAPER_CARDS[2][2]
+for name, q, m in [("contact book + 3 cm clay", book_q, sheet_scene(book_d, book_q, book_n, *book_p, clay3)),
+                   ("collage 2 + 3 cm clay", coll_q, sheet_scene(coll_d, coll_q, coll_n, *coll_p, clay3)),
+                   ("1 cm notebook + 3 cm clay", NOTEBOOK, notebook(clay3)),
+                   ("1 cm notebook + 2.5 cm box", NOTEBOOK, notebook(box25))]:
+    saved = K.PAPER_RAISED
+    K.PAPER_RAISED = 2.0
+    old = K.classify(m, q)
+    K.PAPER_RAISED = saved
+    r = K.classify(m, q)
+    expect(f"{name}: craft, switch (as before round 3: {old['reason']} {old['conf']:.2f})", r['kind'] == 'craft'
+           and r['reason'] != 'liftedPaper' and K.action(r, 'flat') == 'switch' and K.action(old, 'flat') == 'switch'
+           and r['s']['sheetP995'] >= 0.045)
+r = K.classify(sheet_scene(book_d, book_q, book_n, *book_p, post10), book_q)
+expect("contact book + 10 cm thin post: asked (the tallest object counts, not the largest one's peak)",
+       r['kind'] == 'craft' and r['reason'] != 'liftedPaper' and K.action(r, 'flat') == 'suggest'
+       and r['s']['tallest'] > r['s']['peak'] and r['s']['tallest'] >= K.PAPER_PEAK)
+r = K.classify(notebook(), NOTEBOOK)
+expect("1 cm notebook alone: liftedPaper, no question", r['reason'] == 'liftedPaper' and K.action(r, 'flat') == 'keep')
+for name, q, (dist, noise, *rest) in PAPER_CARDS:
+    r = K.classify(sheet_scene(dist, q, noise, *rest), q)
+    expect(f"{name}: sheet p99.5 {r['s']['sheetP995'] * 100:.1f} % under the high line", r['s']['sheetP995'] < 0.045)
 r = K.classify(smap(height=lambda x, y: max(b(x, y) for b in blobs)), SHEET)
 expect("clay on a Vision sheet stays craft (high > 6 %)", r['kind'] == 'craft' and r['s']['high'] > 0.06)
 for cx in (0.45, 0.25):

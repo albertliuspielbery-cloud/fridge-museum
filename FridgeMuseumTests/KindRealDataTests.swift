@@ -381,9 +381,11 @@ enum Round3Scene {
 
     /// A sheet Vision found (`q`) on a table at `dist` (tilted), lifted `h0` metres, rising `a × r²` from (`cx`, `cy`) of
     /// the sheet and `c × t²` past u + v = `s0` (a curled corner), plus flat layers (centre, half sizes, thickness): a
-    /// booklet in a clear sleeve, a layered paper collage. Portrait like the camera's maps.
+    /// booklet in a clear sleeve, a layered paper collage — and `extra` on the sheet (something standing on it, in photo
+    /// coordinates). Portrait like the camera's maps.
     static func sheet(_ q: Quad, dist: Double, noise: Double, h0: Double, a: Double, cx: Double, cy: Double, c: Double,
-                      s0: Double, layers: [(u: Double, v: Double, hw: Double, hh: Double, t: Double)]) -> DepthMap {
+                      s0: Double, layers: [(u: Double, v: Double, hw: Double, hh: Double, t: Double)],
+                      extra: @escaping (Double, Double) -> Double = { _, _ in 0 }) -> DepthMap {
         let x0 = q.topLeft.x, y0 = q.topLeft.y, x1 = q.bottomRight.x, y1 = q.bottomRight.y
         return S.map(columns: 120, rows: 160, noise: noise, table: { _, y in 1 / dist + 2.0 * (y - 0.5) }, height: { x, y in
             guard x >= x0, x <= x1, y >= y0, y <= y1 else { return 0 }
@@ -392,24 +394,33 @@ enum Round3Scene {
             let t = u + v - s0
             if t > 0 { z += c * t * t }
             for l in layers where abs(u - l.u) < l.hw && abs(v - l.v) < l.hh { z += l.t }
-            return z
+            return z + extra(x, y)
         })
     }
 
     /// A school contact book in a clear sleeve, Vision 29.1 %, 0.37 m, noise 0.6 %. Card: "craft 0.60 (someRelief)",
     /// relief p50 1.9 % p90 3.0 % p98 5.3 %, raised 22.8 %, high 3.0 %, obj 3.0 % peak 9.7 %, rim 79 %, sheet p98 1.6 %.
     static let contactBookSheet = S.quad(0.23, 0.27, 0.77, 0.81)
-    static var contactBook: DepthMap {
+    static var contactBook: DepthMap { contactBookWith { _, _ in 0 } }
+    static func contactBookWith(_ extra: @escaping (Double, Double) -> Double) -> DepthMap {
         sheet(contactBookSheet, dist: 0.37, noise: 0.006, h0: 0, a: 0.0248, cx: 0.38, cy: 0.44, c: 0.066, s0: 1.56,
-              layers: [(0.78, 0.49, 0.20, 0.13, 0.0026), (0.77, 0.23, 0.10, 0.076, 0.0037), (1.0, 0.87, 0.095, 0.046, 0.0019)])
+              layers: [(0.78, 0.49, 0.20, 0.13, 0.0026), (0.77, 0.23, 0.10, 0.076, 0.0037), (1.0, 0.87, 0.095, 0.046, 0.0019)],
+              extra: extra)
     }
 
     /// The child's layered paper collage, Vision 14.2 %, 0.35 m, noise 0.4 %. Card: "craft 0.60 (someRelief)", p50 1.8 %
     /// p90 3.3 % p98 5.0 %, raised 45.2 %, high 3.0 %, obj 3.0 % peak 7.0 %, rim 62.5 %, sheet p98 1.7 %.
     static let collageSheet = S.quad(0.31, 0.36, 0.69, 0.735)
-    static var collage: DepthMap {
+    static var collage: DepthMap { collageWith { _, _ in 0 } }
+    static func collageWith(_ extra: @escaping (Double, Double) -> Double) -> DepthMap {
         sheet(collageSheet, dist: 0.35, noise: 0.004, h0: 0.0033, a: 0.0161, cx: 0.36, cy: 0.56, c: 0.015, s0: 1.27,
-              layers: [(0.74, 0.53, 0.11, 0.13, 0.006), (0.23, 0.35, 0.20, 0.062, 0.0014)])
+              layers: [(0.74, 0.53, 0.11, 0.13, 0.006), (0.23, 0.35, 0.20, 0.062, 0.0014)], extra: extra)
+    }
+
+    /// 12/9 review: a 1 cm notebook (Vision 18 %) at 0.35 m — a sheet lifted all over — with something on it or not.
+    static let notebookSheet = S.quad(0.3, 0.3, 0.7, 0.75)
+    static func notebookWith(_ extra: @escaping (Double, Double) -> Double) -> DepthMap {
+        sheet(notebookSheet, dist: 0.35, noise: 0.003, h0: 0.01, a: 0, cx: 0, cy: 0, c: 0, s0: 9, layers: [], extra: extra)
     }
 
     /// A collage (cut paper glued in layers, edges lifted) from an older build, Vision 19.4 %, 0.32 m, noise 0.5 %.
@@ -522,6 +533,44 @@ struct KindRound3Tests {
             // only a sheet Vision found counts as paper that way; the brightness detector's outline does not
             let detector = KindClassifier.classify(depth: map, paperQuad: sheet, outlineTrusted: false)
             #expect(detector.kind == .craft && detector.reason != "liftedPaper", "\(name)")
+        }
+    }
+
+    /// 12/9 review (NO-GO on 704b5db): the rule compared the LARGEST object's peak and the sheet's p98, so a small craft on
+    /// a lifted sheet read as paper — a 3 cm clay figure on the contact book, the collage or a 1 cm notebook, a 2.5 cm box
+    /// on the notebook (all switched with ce2ee55), a 10 cm thin post on the contact book (asked). Now the tallest object
+    /// and the sheet's p99.5 count: they are back to their ce2ee55 verdicts. The notebook alone is paper (no question).
+    @Test func smallCraftsOnALiftedSheetAreNotHidden() {
+        let clay = S.dome(0.5, 0.55, 0.03, 0.03)
+        let box: (Double, Double) -> Double = { x, y in abs(x - 0.5) < 0.03 && abs(y - 0.55) < 0.04 ? 0.025 : 0 }
+        let post: (Double, Double) -> Double = { x, y in abs(x - 0.5) < 0.012 && abs(y - 0.55) < 0.012 ? 0.10 : 0 }
+        let switched: [(String, Quad, DepthMap)] = [
+            ("contact book + clay", Round3Scene.contactBookSheet, Round3Scene.contactBookWith(clay)),
+            ("collage + clay", Round3Scene.collageSheet, Round3Scene.collageWith(clay)),
+            ("notebook + clay", Round3Scene.notebookSheet, Round3Scene.notebookWith(clay)),
+            ("notebook + box", Round3Scene.notebookSheet, Round3Scene.notebookWith(box)),
+        ]
+        for (name, sheet, map) in switched {
+            let s = KindClassifier.classify(depth: map, paperQuad: sheet)
+            #expect(s.kind == .craft && s.reason != "liftedPaper", "\(name)")
+            #expect(s.action(current: .flat) == .switchTo(.craft), "\(name)")
+            #expect((s.scores.sheetP995 ?? 0) >= 0.045, "\(name)")
+        }
+        let onBook = KindClassifier.classify(depth: Round3Scene.contactBookWith(post), paperQuad: Round3Scene.contactBookSheet)
+        #expect(onBook.kind == .craft && onBook.reason != "liftedPaper")
+        #expect(onBook.action(current: .flat) == .suggest(.craft))
+        #expect(onBook.scores.tallest > onBook.scores.peak && onBook.scores.tallest >= KindClassifier.paperPeak)
+        #expect(onBook.scores.lines.contains { $0.contains(" top ") })
+        let notebook = KindClassifier.classify(depth: Round3Scene.notebookWith { _, _ in 0 }, paperQuad: Round3Scene.notebookSheet)
+        #expect(notebook.kind == .flat && notebook.reason == "liftedPaper" && notebook.action(current: .flat) == .keep)
+        // the three paper cards keep their p99.5 under the high line (4.0 / 3.0 / 2.2 % in the port; collage 1 is close)
+        let cards: [(Quad, DepthMap)] = [(Round3Scene.contactBookSheet, Round3Scene.contactBook),
+                                         (Round3Scene.collageSheet, Round3Scene.collage),
+                                         (Round3Scene.earlierCollageSheet, Round3Scene.earlierCollage)]
+        for (sheet, map) in cards {
+            let s = KindClassifier.classify(depth: map, paperQuad: sheet)
+            #expect(s.reason == "liftedPaper" && (s.scores.sheetP995 ?? 1) < 0.045)
+            #expect(s.scores.lines.contains { $0.hasPrefix("sheet p98") && $0.contains("p99.5") })
         }
     }
 

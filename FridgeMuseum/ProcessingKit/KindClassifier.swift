@@ -95,12 +95,17 @@ struct KindScores: Sendable, Equatable, Encodable {
     var largestHigh = 0.0
     var largestSplit = false
     var peak = 0.0
+    /// The highest point of any high object inside the photo (not only the largest one's): a small clay figure on a
+    /// lifted sheet is not the largest object there (12/9 review).
+    var tallest = 0.0
     var elongation = 0.0
     /// Share of the raised pixels in the outer band of the subject (curled sheet edges).
     var edgeShare = 0.0
     /// Paper outline only: relief left after a smooth (quadratic) sheet surface is taken out.
     var sheetP98: Double?
     var sheetRaised: Double?
+    /// …and its 99.5th percentile, which still sees an object covering ~0.5 % of the sheet (p98 needs ~2 %).
+    var sheetP995: Double?
     /// The outline's region could not be judged (its reason and ring inliers); the middle of the photo was used.
     var fallback = ""
     /// A flat verdict on the outline that the middle of the photo contradicted (its verdict).
@@ -154,8 +159,12 @@ struct KindScores: Sendable, Equatable, Encodable {
                 out.append("relief p50 \(pct(p50)) p90 \(pct(p90)) p98 \(pct(p98))")
                 let edgeTop = highAtEdge > 0 ? " (peak \(pct(edgePeak)))" : ""
                 let split = largestSplit ? " split" : ""
-                out.append("raised \(pct(raised)) high \(pct(high)) edgeObj \(pct(highAtEdge))\(edgeTop) · obj \(pct(largestHigh))\(split) peak \(pct(peak)) elong \(String(format: "%.1f", elongation)) · rim \(pct(edgeShare))")
-                if let sheetP98, let sheetRaised { out.append("sheet p98 \(pct(sheetP98)) raised \(pct(sheetRaised))") }
+                let top = tallest > peak ? " top \(pct(tallest))" : ""
+                out.append("raised \(pct(raised)) high \(pct(high)) edgeObj \(pct(highAtEdge))\(edgeTop) · obj \(pct(largestHigh))\(split) peak \(pct(peak))\(top) elong \(String(format: "%.1f", elongation)) · rim \(pct(edgeShare))")
+                if let sheetP98, let sheetRaised {
+                    let p995 = sheetP995.map { " p99.5 \(pct($0))" } ?? ""
+                    out.append("sheet p98 \(pct(sheetP98))\(p995) raised \(pct(sheetRaised))")
+                }
             } else {
                 out.append("relief not measured")
             }
@@ -370,11 +379,14 @@ enum KindClassifier {
     /// 12/9 third round: on a sheet Vision found (a trusted outline), low things are paper — a booklet's thickness, a
     /// clear sleeve's edge, lifted or curled collage layers — unless something clearly stands above the sheet's own
     /// smooth surface (cards: a contact book in a sleeve, peak 9.7 %, high 3.0 %, sheet p98 1.6 %; two layered collages,
-    /// peak 9.0 / 7.0 %, high 4.6 / 3.0 %, sheet p98 2.5 / 1.7 % — asked "craft" by `tall` / `someRelief`). Paper when the
-    /// highest object stays under `paperPeak` of the distance (≈ 4 cm at 35 cm), high pixels and that object are at most
-    /// `paperHigh` of the sheet, at least `paperRaised` of the sheet is lifted (layers and curl lift much of it; one object
-    /// on a flat sheet does not), and the smooth sheet surface leaves under `paperResidual` (its p98) — or the lifted part
-    /// is mostly the sheet's outer band (≥ `curlRim`) with p90 under `curlP90` and that leftover under the "high" line.
+    /// peak 9.0 / 7.0 %, high 4.6 / 3.0 %, sheet p98 2.5 / 1.7 % — asked "craft" by `tall` / `someRelief`). Paper when
+    /// every high object inside the photo stays under `paperPeak` of the distance (≈ 4 cm at 35 cm; `KindScores.tallest`),
+    /// high pixels and the largest object are at most `paperHigh` of the sheet, at least `paperRaised` of the sheet is
+    /// lifted (layers and curl lift much of it; one object on a flat sheet does not), nothing stands above the sheet's
+    /// smooth surface by the "high" line even at its 99.5th percentile (`sheetP995`: a 3 cm clay figure on a lifted sheet
+    /// covers too little of it for p98), and that surface leaves under `paperResidual` at its p98 — or the lifted part is
+    /// mostly the sheet's outer band (≥ `curlRim`) with p90 under `curlP90` and the p98 leftover under the "high" line.
+    /// (704b5db compared the largest object's peak and p98 only, which hid small crafts on a lifted sheet: review.)
     static let paperPeak = 0.12
     static let paperHigh = 0.06
     static let paperRaised = 0.15
@@ -689,6 +701,9 @@ enum KindClassifier {
             s.peak = Double(peakOf[largest])
             s.elongation = elongation(of: largest, labels: cc.labels, w: w, h: h)
         }
+        var tallest: Float = 0
+        for k in 1..<(cc.count + 1) where !atEdge[k] { tallest = max(tallest, peakOf[k]) }
+        s.tallest = Double(tallest)
         let ownHigh = s.high - s.highAtEdge
 
         // Where the raised pixels are: the sheet's outer band (curled edges) or its interior.
@@ -728,6 +743,7 @@ enum KindClassifier {
                 if let best = s.sheetRaised, best <= raisedShare { continue }
                 let sr = r2.sorted()
                 s.sheetP98 = Double(sr[min(sr.count - 1, Int(Double(sr.count) * 0.98))])
+                s.sheetP995 = Double(sr[min(sr.count - 1, Int(Double(sr.count) * 0.995))])
                 s.sheetRaised = raisedShare
             }
         }
@@ -742,8 +758,8 @@ enum KindClassifier {
         // On a sheet Vision found: lifted / curled paper, a booklet's thickness (`paperPeak` …). Checked before any craft
         // verdict below (`tall`, `someRelief`), never before "level", the hand rule or low relief.
         var liftedPaper = false
-        if quad != nil, outlineTrusted, let sp = s.sheetP98, s.peak < paperPeak, s.high <= paperHigh,
-           s.largestHigh <= paperHigh, s.raised >= paperRaised {
+        if quad != nil, outlineTrusted, let sp = s.sheetP98, let sp995 = s.sheetP995, sp995 < Double(tHigh),
+           s.tallest < paperPeak, s.high <= paperHigh, s.largestHigh <= paperHigh, s.raised >= paperRaised {
             liftedPaper = sp < paperResidual || (s.edgeShare >= curlRim && s.p90 < curlP90 && sp < Double(tHigh))
         }
         // 1. Nothing stands up from the table (drawings, stickers, flat collage).
