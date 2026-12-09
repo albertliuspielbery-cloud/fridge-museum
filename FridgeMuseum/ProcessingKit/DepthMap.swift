@@ -23,6 +23,12 @@ struct DepthMap: Sendable, Equatable {
     /// Size of the map as stored in the file (before `downsampled`), for the diagnostics line.
     var sourceWidth: Int = 0
     var sourceHeight: Int = 0
+    /// How the file stored it ("disparity16", "depth32", …), for the diagnostics line.
+    var storedType = ""
+    /// fix/kind-realdata: the depth camera's focal length over the long side of its reference frame (from
+    /// AVCameraCalibrationData, when the file has it). Compared with the photo's own (`PhotoInfo.focalOverLongSide`)
+    /// to catch a map that does not share the photo's field of view (e.g. another constituent camera, or a crop).
+    var focalOverLongSide: Double?
 
     init(width: Int, height: Int, disparity: [Float], isAbsolute: Bool = false, isFiltered: Bool = true,
          isLowQuality: Bool = false, sourceWidth: Int? = nil, sourceHeight: Int? = nil) {
@@ -73,8 +79,20 @@ struct DepthMap: Sendable, Equatable {
                 }
             }
         }
-        return DepthMap(width: w, height: h, disparity: out, isAbsolute: isAbsolute, isFiltered: isFiltered,
-                        isLowQuality: isLowQuality, sourceWidth: sourceWidth, sourceHeight: sourceHeight)
+        var small = DepthMap(width: w, height: h, disparity: out, isAbsolute: isAbsolute, isFiltered: isFiltered,
+                             isLowQuality: isLowQuality, sourceWidth: sourceWidth, sourceHeight: sourceHeight)
+        small.storedType = storedType
+        small.focalOverLongSide = focalOverLongSide
+        return small
+    }
+
+    /// Readings sorted (valid only), for robust whole-map statistics.
+    var sortedValidReadings: [Float] {
+        var v: [Float] = []
+        v.reserveCapacity(disparity.count)
+        for d in disparity where Self.isValid(d) { v.append(d) }
+        v.sort()
+        return v
     }
 }
 
@@ -95,6 +113,8 @@ enum DepthReader {
             break
         }
         guard var d = depth else { return nil }
+        let storedType = typeName(d.depthDataType)
+        let focal = focalOverLongSide(d)
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         var orientation = CGImagePropertyOrientation.up
         if let raw = props?[kCGImagePropertyOrientation as String] as? UInt32, let o = CGImagePropertyOrientation(rawValue: raw) {
@@ -112,6 +132,8 @@ enum DepthReader {
         map.isAbsolute = d.depthDataAccuracy == .absolute
         map.isFiltered = d.isDepthDataFiltered
         map.isLowQuality = d.depthDataQuality == .low
+        map.storedType = storedType
+        map.focalOverLongSide = focal
         // The photo's upright aspect ratio must match the map's, or the map no longer describes this picture.
         if let pw = (props?[kCGImagePropertyPixelWidth as String] as? NSNumber)?.doubleValue,
            let ph = (props?[kCGImagePropertyPixelHeight as String] as? NSNumber)?.doubleValue, pw > 0, ph > 0 {
@@ -121,6 +143,27 @@ enum DepthReader {
             guard abs(mapAspect / photoAspect - 1) < 0.03 else { return nil }
         }
         return map.downsampled(maxEdge: maxEdge)
+    }
+
+    /// fx / long side of the calibration's reference frame (square pixels: the same for any turn of the map).
+    static func focalOverLongSide(_ d: AVDepthData) -> Double? {
+        guard let cal = d.cameraCalibrationData else { return nil }
+        let k = cal.intrinsicMatrix
+        let fx = Double(k.columns.0.x), fy = Double(k.columns.1.y)
+        let ref = cal.intrinsicMatrixReferenceDimensions
+        let long = Double(max(ref.width, ref.height))
+        guard fx > 0, fy > 0, long > 0 else { return nil }
+        return (fx + fy) / 2 / long
+    }
+
+    static func typeName(_ t: OSType) -> String {
+        switch t {
+        case kCVPixelFormatType_DisparityFloat16: return "disparity16"
+        case kCVPixelFormatType_DisparityFloat32: return "disparity32"
+        case kCVPixelFormatType_DepthFloat16: return "depth16"
+        case kCVPixelFormatType_DepthFloat32: return "depth32"
+        default: return String(format: "0x%08x", t)
+        }
     }
 
     /// A one-component Float32 pixel buffer as a DepthMap (row 0 = top).

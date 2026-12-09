@@ -585,10 +585,11 @@ struct DepthCapturePolicyTests {
                                               zoomRanges: [2.0...5.0]) == zooms)
     }
 
-    /// The camera opens at 1× (depth on); the TestFlight 0.5× test opens it at 0.5× (depth off, as 1.5.0 did).
+    /// fix/kind-realdata: the camera opens at 0.5× again (as in 1.4: macro up close, usually no depth); 1× (depth) is the
+    /// parent's choice, and the TestFlight 1× test opens it there.
     @Test func startLensAndDepthPerFraming() {
-        #expect(DepthCapturePolicy.startLens(testsUltraWide: false) == .main)
-        #expect(DepthCapturePolicy.startLens(testsUltraWide: true) == .ultraWide)
+        #expect(DepthCapturePolicy.startLens(testsMain: false) == .ultraWide)
+        #expect(DepthCapturePolicy.startLens(testsMain: true) == .main)
         let zooms = LensZooms(ultraWide: 1, main: 2)
         #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
                                           zoomRanges: [2.0...2.0], zoom: zooms.zoom(for: .main)) == .enabled)
@@ -613,19 +614,19 @@ struct DepthCapturePolicyTests {
         s.zoomRanges = [2.0...2.0]
         s.reason = .zoomOutsideDepthRange
         s.lens = .ultraWide
-        s.ultraWideTest = true
         #expect(s.summary().contains("TripleCamera") && s.summary().contains("zoomOutsideDepthRange"))
-        #expect(s.summary().contains("0.5× test") && !s.summary().contains("last photo"))
+        #expect(s.summary().contains("= 0.5×") && !s.summary().contains("last photo") && !s.summary().contains("test"))
         s.reason = .enabled
         s.enabled = true
         s.zoom = 2
         s.lens = .main
-        s.ultraWideTest = false
+        s.mainTest = true
         s.switching = "auto"
         s.lastPhotoDepth = false
+        s.lastPhotoLens = "AVCaptureDeviceTypeBuiltInUltraWideCamera"
         let line = s.summary(activeLens: "AVCaptureDeviceTypeBuiltInUltraWideCamera")
-        #expect(line.contains("depth ON") && line.contains("= 1×") && line.contains("switch auto"))
-        #expect(line.contains("now UltraWideCamera") && line.contains("last photo NO depth"))
+        #expect(line.contains("depth ON") && line.contains("= 1× (1× test)") && line.contains("switch auto"))
+        #expect(line.contains("now UltraWideCamera") && line.contains("last photo NO depth by UltraWideCamera"))
     }
 }
 

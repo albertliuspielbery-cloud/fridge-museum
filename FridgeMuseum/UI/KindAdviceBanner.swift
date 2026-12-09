@@ -136,12 +136,18 @@ extension View {
 }
 
 /// 1.5 測試工具 (TestFlight / Debug only, Diagnostics): the numbers behind the automatic check, for the owner's
-/// real-device test round. Tap to fold it.
+/// real-device test round. Tap to fold it. fix/kind-realdata: how the photo was taken (the camera's record: which
+/// constituent camera, zoom, depth, focus) and 「匯出原始照片（含深度）」.
 struct KindDiagnosticsCard: View {
     let suggestion: KindSuggestion?
     /// Size of the stored original (depth adds to it).
     let originalBytes: Int
     let current: ArtworkKind
+    /// The camera's record of this photo (TestFlight capture log); nil for imports and photos taken without the tools.
+    var capture: CaptureRecord? = nil
+    /// Shares the original photo + a JSON (nil: no button).
+    var onExport: (() -> Void)? = nil
+    var exporting = false
     @State private var folded = false
 
     var body: some View {
@@ -150,6 +156,24 @@ struct KindDiagnosticsCard: View {
             if !folded {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line)
+                }
+                if let onExport {
+                    Button(action: onExport) {
+                        HStack(spacing: 6) {
+                            if exporting {
+                                ProgressView().controlSize(.mini).tint(.white)
+                            } else {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            Text("匯出原始照片（含深度）")
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(exporting)
                 }
             }
         }
@@ -169,5 +193,10 @@ struct KindDiagnosticsCard: View {
         return "TEST · original \(mb) · now \(current.rawValue) \(verdict)"
     }
 
-    private var lines: [String] { suggestion?.scores.lines ?? [] }
+    private var lines: [String] {
+        var out: [String] = []
+        if let capture { out.append(capture.summary) }
+        out += suggestion?.scores.lines ?? []
+        return out
+    }
 }

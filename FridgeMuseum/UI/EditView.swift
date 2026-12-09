@@ -102,6 +102,9 @@ struct EditView: View {
     @State private var autoKindChange: ArtworkKind?
     /// The check's numbers, for the TestFlight diagnostics card.
     @State private var kindDiagnostics: KindSuggestion?
+    /// fix/kind-realdata (測試工具): 「匯出原始照片（含深度）」 — the files being shared, and the export in progress.
+    @State private var diagnosticsExport: DiagnosticsExportFiles?
+    @State private var exportingDiagnostics = false
     @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
 
@@ -129,7 +132,9 @@ struct EditView: View {
 
     @ViewBuilder private var controls: some View {
         if diagnosticsOn, showsKindScores, !DemoMode.isActive {
-            KindDiagnosticsCard(suggestion: kindDiagnostics, originalBytes: model.originalData.count, current: model.recipe.kind)
+            KindDiagnosticsCard(suggestion: kindDiagnostics, originalBytes: model.originalData.count, current: model.recipe.kind,
+                                capture: CaptureLog.record(for: artwork.id), onExport: exportOriginal,
+                                exporting: exportingDiagnostics)
                 .padding(.horizontal, Metrics.gutter)
         }
         if let kindAdvice, showsKindAdvice {
@@ -229,6 +234,9 @@ struct EditView: View {
             if ready { checkDuplicate() }
         }
         .onDisappear { finishEditing() }
+        .sheet(item: $diagnosticsExport) { files in
+            ActivityShareSheet(items: files.urls)
+        }
         .overlay(alignment: .topLeading) {
             if demoReady { ReadyMarker() }
         }
@@ -319,6 +327,30 @@ struct EditView: View {
             if !Task.isCancelled { applyKindSuggestion(suggestion, beforePreview: false) }
         } else if diagnosticsOn, showsKindScores, kindDiagnostics == nil {
             kindDiagnostics = await model.fullKindSuggestion()
+        }
+    }
+
+    /// 測試工具: the original exactly as stored (with its depth map) + a JSON of how it was taken and what the check said.
+    private func exportOriginal() {
+        guard !exportingDiagnostics else { return }
+        exportingDiagnostics = true
+        let data = model.originalData, id = artwork.id, kind = model.recipe.kind, suggestion = kindDiagnostics
+        let capture = CaptureLog.record(for: id)
+        let appVersion = "\(Bundle.main.shortVersion) (\(Bundle.main.buildNumber))"
+        let system = "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
+        Task {
+            let detection = await model.cachedPaperDetection()
+            let urls = await Task.detached(priority: .userInitiated) {
+                try? DiagnosticsExport.write(original: data, artworkID: id, kindNow: kind, suggestion: suggestion,
+                                             capture: capture, detection: detection, device: DiagnosticsExport.machine,
+                                             app: appVersion, system: system, directory: DiagnosticsExport.freshDirectory())
+            }.value
+            exportingDiagnostics = false
+            if let urls {
+                diagnosticsExport = DiagnosticsExportFiles(urls: urls)
+            } else {
+                app.show(String(localized: "匯出失敗，再試一次"), style: .problem)
+            }
         }
     }
 

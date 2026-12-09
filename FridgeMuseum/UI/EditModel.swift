@@ -100,6 +100,11 @@ final class EditModel {
         return await processor.suggestKind(id: artworkID, originalData: originalData, current: recipe.kind, imageCues: false)
     }
 
+    /// The paper outline the processor found (cached; nil before any detection ran). For the diagnostics export.
+    func cachedPaperDetection() async -> PaperDetection? {
+        await processor.cachedDetection(id: artworkID)
+    }
+
     /// The check including the photo's own cues (paper outline, Vision's foreground mask) when depth has no answer.
     /// Slower; runs after the first preview. Without depth it is only ever a suggestion.
     func fullKindSuggestion() async -> KindSuggestion {

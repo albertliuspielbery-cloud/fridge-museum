@@ -5352,19 +5352,19 @@
         }
       }
     },
-    "相機改用 0.5 倍（測試用）" : {
+    "相機改用 1 倍（測試用）" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera Uses 0.5× (Test)"
+            "value" : "Camera Uses 1× (Test)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カメラを0.5倍にする（テスト用）"
+            "value" : "カメラを1倍にする（テスト用）"
           }
         }
       }
@@ -5875,6 +5875,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "テストツールをオフにする"
+          }
+        }
+      }
+    },
+    "匯出原始照片（含深度）" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Original Photo (with Depth)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の写真を書き出す（深度付き）"
           }
         }
       }
@@ -6846,6 +6863,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "撮影できませんでした。もう一度お試しください"
+          }
+        }
+      }
+    },
+    "匯出失敗，再試一次" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t export. Try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出せませんでした。もう一度お試しください"
           }
         }
       }
@@ -10164,36 +10198,36 @@
         }
       }
     },
-    "平常用這個，比較能分辨畫作和勞作" : {
+    "比較能分辨畫作和勞作，但不能拍太近" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use this most of the time. It tells drawings from crafts better."
+            "value" : "Tells drawings from crafts better, but can’t focus up close."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ふだんはこちら。絵と工作を見分けやすくなります"
+            "value" : "絵と工作を見分けやすくなります。近すぎるとピントが合いません"
           }
         }
       }
     },
-    "大張的畫拍不進去時用" : {
+    "平常用這個，靠近也拍得清楚" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For a big sheet that doesn’t fit."
+            "value" : "Use this most of the time. Sharp even up close."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "大きな絵が入りきらないときに"
+            "value" : "ふだんはこちら。近くでもくっきり撮れます"
           }
         }
       }
@@ -10211,6 +10245,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "絵が入りきらないときは「.5」で広く撮れます"
+          }
+        }
+      }
+    },
+    "太近了，退後一點或點 .5" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too close. Back up a little or tap “.5”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近すぎます。少し離れるか「.5」をタップ"
           }
         }
       }

@@ -35,6 +35,10 @@ final class CameraModel {
     var isSwitchingLens = false
     /// Diagnostics only: the constituent camera iOS is using right now ("WideAngleCamera", "UltraWideCamera" = macro).
     var activeLens: String?
+    /// fix/kind-realdata: at 1× the lens is stuck at its nearest focus (or hunting) — Bibi says 「太近了，退後一點或點 .5」.
+    var tooClose = false
+    /// How the last photo was taken (constituent camera, zoom, depth, focus), for the TestFlight capture log.
+    var lastCapture: CaptureRecord?
 
     let controller = CameraController()
 
@@ -94,6 +98,7 @@ final class CameraModel {
         _ = torch.leave(now: Self.now)
         torchOn = false
         isDim = false
+        tooClose = false
         controller.stop()        // also switches the flashlight off
         gravity.stop()
         liveQuad = nil
@@ -120,6 +125,7 @@ final class CameraModel {
 
     private func updateLight(_ status: CameraLightStatus) {
         if isDim != status.isDim { isDim = status.isDim }
+        if tooClose != status.tooClose { tooClose = status.tooClose }
         // The system switched it off (overheating, another app, an interruption): accept it, don't turn it back on.
         if torch.deviceReported(active: status.torchActive, available: status.torchAvailable, now: Self.now) {
             torchOn = false
@@ -152,6 +158,7 @@ final class CameraModel {
                                          coordinatorAngle: rotationCoordinator?.videoRotationAngleForHorizonLevelCapture)
         let data = try? await controller.capturePhoto(rotationAngle: angle)
         depthStatus = controller.depthStatus()   // diagnostics: whether this photo carried depth
+        lastCapture = data == nil ? nil : controller.lastCaptureRecord()
         return data
     }
 
@@ -160,6 +167,7 @@ final class CameraModel {
     func setLens(_ want: CameraLens) {
         guard state == .running, let current = lens, current != want, !isCapturing, !isSwitchingLens else { return }
         lens = want
+        if want == .ultraWide { tooClose = false }   // the hint is about 1× only
         isSwitchingLens = true
         Task {
             let status = await controller.setLens(want)

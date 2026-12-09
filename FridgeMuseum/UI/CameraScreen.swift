@@ -183,6 +183,8 @@ struct CameraScreen: View {
     private var hint: some View {
         let text: LocalizedStringKey
         switch (app.captureKind, camera.paperFound) {
+        // fix/kind-realdata: at 1× (depth) the main lens can't focus as close as 0.5× (iOS's macro): say so first.
+        case _ where showsTooClose: text = "太近了，退後一點或點 .5"
         case (.flat, true): text = "找到紙張了，按下快門"
         case (.flat, false) where camera.suggestsTorch: text = "有點暗，開手電筒會更清楚"
         case (.flat, false) where wideLensHint && camera.lens == .main: text = "畫太大放不進來？點「.5」拍寬一點"
@@ -193,7 +195,7 @@ struct CameraScreen: View {
         // The row below takes taps over 44 pt but looks 38 pt tall (3 pt more above and below, see `chipTapSlop`);
         // the spacing and the bottom padding are 3 pt smaller, so everything sits where it did with the 38 pt row.
         return VStack(spacing: 10 - Self.chipTapSlop) {
-            if burst {
+            if burst && !showsTooClose {
                 burstHint
             } else {
                 hintBubble(text)
@@ -213,8 +215,11 @@ struct CameraScreen: View {
     /// looks like. Drives `wideLensHint`.
     private var mayNotFitAtMain: Bool {
         camera.state == .running && !camera.isInterrupted && camera.lens == .main && app.captureKind == .flat
-            && !camera.paperFound && !camera.suggestsTorch && !burst
+            && !camera.paperFound && !camera.suggestsTorch && !burst && !camera.tooClose
     }
+
+    /// fix/kind-realdata: 1× and the lens is stuck at its nearest focus — 「太近了，退後一點或點 .5」 (also over 連拍's line).
+    private var showsTooClose: Bool { camera.tooClose && camera.lens == .main }
 
     /// 連拍 and 「.5｜1」 look 38 pt tall; this much more above and below takes taps (44 pt, the HIG minimum).
     private static let chipTapSlop: CGFloat = 3
@@ -273,8 +278,9 @@ struct CameraScreen: View {
     }
 
     /// 1.5: 0.5× / 1× beside 連拍, like the system Camera's lens buttons — only on phones with a dual-wide / triple
-    /// camera that give depth at 1× (`camera.lens` non-nil). 1× is where the camera opens: its photos carry depth, which
-    /// tells crafts from drawings; 0.5× fits a big sheet from closer up (no depth there). A tap while a photo is being
+    /// camera that give depth at 1× (`camera.lens` non-nil). 0.5× is where the camera opens again (fix/kind-realdata):
+    /// iOS moves to the macro lens up close and big sheets fit; 1× is the parent's choice — its photos carry depth,
+    /// which tells crafts from drawings, but the main lens can't focus as close (then 「太近了，退後一點或點 .5」). A tap while a photo is being
     /// taken or a switch is being applied is ignored (CameraModel.setLens); the control doesn't dim for that, which would
     /// flicker on every switch. Looks like 連拍: a 38 pt capsule, black 50 % with the white rim; the yellow dot sits on
     /// the chosen end, 3 pt in, like a switch knob. Each half takes taps over 44 × 44 pt (`chipTapSlop` above and below).
@@ -317,7 +323,7 @@ struct CameraScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(lens == .main ? Text("1 倍") : Text("0.5 倍廣角"))
-        .accessibilityHint(lens == .main ? Text("平常用這個，比較能分辨畫作和勞作") : Text("大張的畫拍不進去時用"))
+        .accessibilityHint(lens == .main ? Text("比較能分辨畫作和勞作，但不能拍太近") : Text("平常用這個，靠近也拍得清楚"))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityShowsLargeContentViewer()
     }
@@ -477,6 +483,7 @@ struct CameraScreen: View {
                 } else {
                     let a = app.ingest(data, kind: app.captureKind, child: currentChild, capturedAt: Date(), context: modelContext,
                                        opensEditor: true)
+                    if let record = camera.lastCapture { CaptureLog.save(record, for: a.id) }   // test tools only
                     onCaptured(a.id)
                 }
             } else {
@@ -493,6 +500,7 @@ struct CameraScreen: View {
     /// background now; the export waits until the burst ends (AppModel.beginBurst) and then runs one at a time.
     private func addBurstShot(_ data: Data) async {
         let a = app.ingest(data, kind: app.captureKind, child: currentChild, capturedAt: Date(), context: modelContext)
+        if let record = camera.lastCapture { CaptureLog.save(record, for: a.id) }   // test tools only
         let thumbData = await Task.detached(priority: .userInitiated) {
             ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 160).flatMap { ImageEncoding.jpegData($0, quality: 0.7) }
         }.value

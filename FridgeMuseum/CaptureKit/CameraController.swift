@@ -15,6 +15,8 @@ struct CameraLightStatus: Sendable, Equatable {
     var isDim = false
     var torchActive = false
     var torchAvailable = false
+    /// fix/kind-realdata: at 1×, the lens is stuck at its nearest focus (or hunting): too close to focus.
+    var tooClose = false
 }
 
 enum CameraError: Error {
@@ -42,6 +44,14 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var maxISO: Double = 0
     /// 1.5: what was decided about depth with each photo. Guarded by `lock`.
     private var depthStatusValue = CameraDepthStatus()
+    /// fix/kind-realdata: how each photo is being taken (filled at the shutter, completed with the photo) and the last
+    /// finished one. Guarded by `lock`.
+    private var pendingRecords: [Int64: CaptureRecord] = [:]
+    private var lastRecord: CaptureRecord?
+    /// The camera shows 1× (main lens): watch the focus for 「太近了」. Guarded by `lock`.
+    private var watchesFocus = false
+    /// The 「太近了」 state of the latest analysed frame (recorded with each photo). Guarded by `lock`.
+    private var lastTooClose = false
 
     // sessionQueue only
     private var isConfigured = false
@@ -58,6 +68,7 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var previousRectangle: Quad?
     private var lowLight = LowLightClassifier()
     private var lastLight: CameraLightStatus?
+    private var closeFocus = CloseFocusDetector()
 
     /// Set once configured; read on the main actor afterwards.
     private(set) var device: AVCaptureDevice?
@@ -82,7 +93,12 @@ final class CameraController: NSObject, @unchecked Sendable {
         lock.withLock { depthStatusValue }
     }
 
-    /// `isPhone`: an iPhone (the 1× default and the 0.5× / 1× choice are for phones only; iPads keep their view).
+    /// fix/kind-realdata: how the last photo was taken (for the TestFlight capture log).
+    func lastCaptureRecord() -> CaptureRecord? {
+        lock.withLock { lastRecord }
+    }
+
+    /// `isPhone`: an iPhone (the 0.5× / 1× choice is for phones only; iPads keep their view).
     func start(isPhone: Bool) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             sessionQueue.async {
@@ -114,6 +130,7 @@ final class CameraController: NSObject, @unchecked Sendable {
             self.lowLight.reset()
             self.lastLight = nil
             self.previousRectangle = nil
+            self.closeFocus.reset()
         }
     }
 
@@ -187,7 +204,11 @@ final class CameraController: NSObject, @unchecked Sendable {
                    connection.isVideoRotationAngleSupported(rotationAngle) {
                     connection.videoRotationAngle = rotationAngle
                 }
-                self.lock.withLock { self.pendingPhotos[settings.uniqueID] = cont }
+                let record = self.shutterRecord()
+                self.lock.withLock {
+                    self.pendingPhotos[settings.uniqueID] = cont
+                    self.pendingRecords[settings.uniqueID] = record
+                }
                 self.photoOutput.capturePhoto(with: settings, delegate: self)
             }
         }
@@ -231,12 +252,14 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// cut crafts out more completely. Its own configuration pass, after the preset has picked the active format and
     /// before the session runs (turning depth on in a running session briefly stalls the preview).
     ///
-    /// Phones with a dual-wide / triple camera that deliver depth at 1× open on the 1× main lens (zoom = the first
-    /// switch-over factor) and offer 0.5× / 1× (`DepthCapturePolicy.lensChoice`). The virtual device stays, so iOS
-    /// keeps switching to the ultra-wide by itself for close-ups (macro); whether such a photo still has depth is iOS's
-    /// call, and the editor's check copes either way. iPads, single-lens phones (SE, 16e) and anything without depth at
-    /// 1× keep the camera's own view (zoom 1.0) and take photos exactly as before, with depth only where that view
-    /// already allows it. TestFlight's 「相機改用 0.5 倍（測試用）」 makes a phone with the choice open at 0.5×.
+    /// Phones with a dual-wide / triple camera that deliver depth at 1× offer 0.5× / 1× (`DepthCapturePolicy.lensChoice`)
+    /// and, since fix/kind-realdata, open at 0.5× again (zoom 1.0, as in 1.4: iOS switches to the ultra-wide by itself
+    /// for close-ups; depth only where the system gives it at that zoom, usually not). 1× (zoom = the first switch-over
+    /// factor) turns depth on; with depth on iOS stays on the main lens, which can't focus as close — the camera then
+    /// watches the lens (`CloseFocusDetector`) for 「太近了，退後一點或點 .5」. iPads, single-lens phones (SE, 16e) and
+    /// anything without depth at 1× keep the camera's own view (zoom 1.0) and take photos exactly as before, with depth
+    /// only where that view already allows it. TestFlight's 「相機改用 1 倍（測試用）」 makes a phone with the choice
+    /// open at 1×.
     private func configureDepthIfNeeded(isPhone: Bool) {
         guard isConfigured, !depthConfigured, let device else { return }
         depthConfigured = true
@@ -255,14 +278,14 @@ final class CameraController: NSObject, @unchecked Sendable {
         lensZooms = DepthCapturePolicy.lensChoice(isPhone: isPhone, zooms: zooms, outputSupported: status.outputSupported,
                                                   hasDepthFormats: status.hasDepthFormats, zoomRanges: ranges)
         if let choice = lensZooms {
-            let start = DepthCapturePolicy.startLens(testsUltraWide: Diagnostics.cameraStartsUltraWide)
+            let start = DepthCapturePolicy.startLens(testsMain: Diagnostics.cameraStartsMain)
             if setZoom(choice.zoom(for: start), on: device) {
                 lens = start
             } else {
                 // The device refused the zoom: whatever it shows now (0.5× unless an earlier session left it at 1×).
                 lens = abs(Double(device.videoZoomFactor) - choice.main) < 0.001 ? .main : .ultraWide
             }
-            status.ultraWideTest = lens == .ultraWide && Diagnostics.cameraStartsUltraWide
+            status.mainTest = lens == .main && Diagnostics.cameraStartsMain
         } else if let restore = DepthCapturePolicy.zoomToRestore(current: Double(device.videoZoomFactor)) {
             // No choice here, but the shared device may still have a zoom an earlier camera session gave it: back to the
             // camera's own view, as in 1.4.
@@ -290,7 +313,7 @@ final class CameraController: NSObject, @unchecked Sendable {
                 self.previousRectangle = nil
             }
         }
-        lock.withLock { depthStatusValue.ultraWideTest = false }
+        lock.withLock { depthStatusValue.mainTest = false }
         updateDepth()
     }
 
@@ -330,7 +353,42 @@ final class CameraController: NSObject, @unchecked Sendable {
         status.enabled = photoOutput.isDepthDataDeliveryEnabled
         status.switching = Self.switchingName(device.activePrimaryConstituentDeviceSwitchingBehavior)
         let decided = status
-        lock.withLock { depthStatusValue = decided }
+        let watch = lensZooms != nil && lens == .main
+        lock.withLock {
+            depthStatusValue = decided
+            watchesFocus = watch
+        }
+    }
+
+    /// sessionQueue only: the camera's state as the shutter is pressed (completed with the photo in the delegate).
+    private func shutterRecord() -> CaptureRecord {
+        var r = CaptureRecord()
+        guard let device else { return r }
+        r.virtualDevice = device.deviceType.rawValue
+        r.constituentAtShutter = device.activePrimaryConstituent?.deviceType.rawValue
+        r.switching = Self.switchingName(device.activePrimaryConstituentDeviceSwitchingBehavior)
+        r.zoom = Double(device.videoZoomFactor)
+        r.lens = lensZooms == nil ? nil : lens.rawValue
+        r.depthRequested = photoOutput.isDepthDataDeliveryEnabled
+        let optics = device.activePrimaryConstituent ?? device
+        r.lensPosition = Double(optics.lensPosition)
+        r.focusMode = Self.focusModeName(optics.focusMode)
+        r.adjustingFocus = optics.isAdjustingFocus
+        r.minimumFocusDistanceMM = optics.minimumFocusDistance
+        r.iso = Double(optics.iso)
+        let t = optics.exposureDuration.seconds
+        r.exposureSeconds = t.isFinite ? t : nil
+        r.torchOn = device.torchMode == .on
+        return r
+    }
+
+    private static func focusModeName(_ m: AVCaptureDevice.FocusMode) -> String {
+        switch m {
+        case .locked: return "locked"
+        case .autoFocus: return "auto"
+        case .continuousAutoFocus: return "continuous"
+        @unknown default: return "\(m.rawValue)"
+        }
     }
 
     private static func switchingName(_ b: AVCaptureDevice.PrimaryConstituentDeviceSwitchingBehavior) -> String {
@@ -349,7 +407,9 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastDetection > 0.12 else { return }   // ~8 analyses per second is plenty
         lastDetection = now
-        let (enabled, handler, light, isoMax) = lock.withLock { (detectionEnabled, quadHandler, lightHandler, maxISO) }
+        let (enabled, handler, light, isoMax, watchFocus) = lock.withLock {
+            (detectionEnabled, quadHandler, lightHandler, maxISO, watchesFocus)
+        }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         // 1.2.2 low light (drawings and crafts; cheap: frame metadata + a sparse luma sample).
@@ -360,6 +420,15 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
                 status.torchActive = device.isTorchActive
                 status.torchAvailable = device.isTorchAvailable
             }
+            // fix/kind-realdata: at 1× the main lens can't focus as close as the ultra-wide (macro) iOS uses at 0.5×.
+            if watchFocus, let device {
+                let optics = device.activePrimaryConstituent ?? device
+                status.tooClose = closeFocus.update(lensPosition: optics.lensPosition, adjusting: optics.isAdjustingFocus,
+                                                    now: now)
+            } else if closeFocus.tooClose {
+                closeFocus.reset()
+            }
+            lock.withLock { lastTooClose = status.tooClose }
             if status != lastLight {
                 lastLight = status
                 light(status)
@@ -481,8 +550,36 @@ extension CameraController: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
         let hadDepth = photo.depthData != nil
+        // fix/kind-realdata: which constituent camera really took it (1× may have become the ultra-wide for a close-up).
+        let source = photo.sourceDeviceType?.rawValue
+        var details = CaptureRecord()
+        details.sourceDevice = source
+        details.depthInPhoto = hadDepth
+        if let d = photo.depthData {
+            details.depthType = DepthReader.typeName(d.depthDataType)
+            details.depthSize = "\(CVPixelBufferGetWidth(d.depthDataMap))×\(CVPixelBufferGetHeight(d.depthDataMap))"
+            details.depthAccuracy = d.depthDataAccuracy == .absolute ? "absolute" : "relative"
+            details.depthQuality = d.depthDataQuality == .high ? "high" : "low"
+            details.depthFiltered = d.isDepthDataFiltered
+            details.depthFocal = DepthReader.focalOverLongSide(d)
+        }
+        let dims = photo.resolvedSettings.photoDimensions
+        details.photoSize = "\(dims.width)×\(dims.height)"
         let cont: CheckedContinuation<Data, Error>? = lock.withLock {
             depthStatusValue.lastPhotoDepth = hadDepth   // diagnostics: did this one really carry depth (macro, 0.5×)?
+            depthStatusValue.lastPhotoLens = source
+            var record = pendingRecords.removeValue(forKey: id) ?? CaptureRecord()
+            record.sourceDevice = details.sourceDevice
+            record.depthInPhoto = details.depthInPhoto
+            record.depthType = details.depthType
+            record.depthSize = details.depthSize
+            record.depthAccuracy = details.depthAccuracy
+            record.depthQuality = details.depthQuality
+            record.depthFiltered = details.depthFiltered
+            record.depthFocal = details.depthFocal
+            record.photoSize = details.photoSize
+            record.tooCloseHint = lastTooClose
+            lastRecord = record
             return pendingPhotos.removeValue(forKey: id)
         }
         if let error {

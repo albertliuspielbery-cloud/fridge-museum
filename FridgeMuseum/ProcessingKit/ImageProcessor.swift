@@ -276,18 +276,23 @@ actor ImageProcessor {
         let key = "\(id.uuidString)|kind|\(current.rawValue)|\(imageCues)"
         if let cached = kindCache[key] { return cached }
         let detection = detectPaperSync(id: id, data: originalData)
+        let photo = PhotoInfo.read(from: originalData)
         var result = KindSuggestion.unsure("noDepth", basis: .nothing, scores: KindScores())
         if let depth = depthMap(id: id, originalData: originalData) {
-            result = KindClassifier.classify(depth: depth, paperQuad: detection.isGuess ? nil : detection.quad)
+            // The brightness detector's outline may be a bright object or the table (fix/kind-realdata): untrusted.
+            result = KindClassifier.classify(depth: depth, paperQuad: detection.isGuess ? nil : detection.quad,
+                                             outlineTrusted: detection.method == .vision, photo: photo)
         }
-        if imageCues, result.kind == nil || result.confidence < KindSuggestion.suggestConfidence {
+        // Depth with no (usable) signal still lets the photo's own cues ask.
+        if imageCues, KindClassifier.needsImageCues(result) {
             let cues = foregroundCues(id: id, data: originalData, current: current, detection: detection)
             let fallback = KindClassifier.imageCues(current: current, paper: detection, foreground: cues, scores: result.scores)
-            if fallback.kind != nil || result.kind == nil { result = fallback }
+            result = KindClassifier.combine(depth: result, cues: fallback)
         }
         result.scores.paper = detection.isGuess ? "guess" : detection.method.rawValue
         result.scores.paperArea = detection.isGuess ? 0 : detection.quad.area
         result.scores.paperScore = detection.detectorScore
+        result.scores.lens = photo?.lensSummary ?? ""
         if kindCache.count >= 24 { kindCache.removeAll() }
         kindCache[key] = result
         return result
