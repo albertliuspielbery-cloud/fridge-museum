@@ -45,6 +45,15 @@ OBJTOP_RAISED = 0.8
 # review: the route needs a real height — p50 x the table's distance under the subject >= 3.5 cm (the heart ~4.5 cm);
 # without a metric distance the relative 10 % stands but only asks (UNCERTAIN)
 OBJTOP_HEIGHT = 0.035
+# 12/10 round 5: an outline floating 2–3.5 cm (a 3 cm power bank's top) only asks, judged on the middle of the photo;
+# a rejected outline's middle-of-photo verdict may switch when that analysis is clean (STRONG_*)
+FLOAT_MIN = 0.02
+STRONG_INL = 0.7
+STRONG_OBJ = 0.05
+STRONG_HEIGHT = 0.035
+# a floating outline (>= 3.5 cm) the middle of the photo can't judge (its object is joined to something off the photo)
+# but whose surface is clearly not a sheet (the smooth-surface residual's p99.5 >= 3 %: a bowl's soup and walls) asks
+CURVED_TOP = 0.03
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -315,6 +324,8 @@ def evaluate(m, quad, base, trusted=True):
         s['obj'] = inS[largest] / total
         s['peak'] = peak[largest]
         s['elong'] = elongation(largest, lab, w, h)
+    zt = 1 / dtab if dtab > 0 else None
+    s['peakHeight'] = s['peak'] * zt if (zt is not None and 0.05 <= zt <= 10) else None
     ownHigh = s['high'] - s['edge']
     s['rim'] = 0.0
     if raisedCount > 0:
@@ -401,6 +412,33 @@ def evaluate(m, quad, base, trusted=True):
     return verdict('craft', 0.6, 'someRelief')
 
 
+def strong_center(c):
+    """The middle of the photo, judged after the outline was rejected, is clean enough to switch (12/10 round 5)."""
+    s = c['s']
+    return (c['kind'] == 'craft' and c['reason'] == 'tall' and c['conf'] >= SWITCH_CONF and s.get('accepted')
+            and not s.get('weak') and s['inl'] >= STRONG_INL and s['edge'] < 0.01 and s['obj'] >= STRONG_OBJ
+            and (s.get('peakHeight') or 0) >= STRONG_HEIGHT)
+
+
+def float_class(r):
+    """'top' (floats >= 3.5 cm, or by the relative 10 % without a distance), 'band' (2–3.5 cm), None."""
+    s = r['s']
+    if s.get('objectTop'):
+        return 'top'
+    h = s.get('objectTopHeight')
+    return 'band' if h is not None and h >= FLOAT_MIN else None
+
+
+def judged_on_middle(c, r):
+    """The middle of the photo's verdict, carrying what the floating outline showed."""
+    out = dict(c)
+    out['s'] = dict(c['s'])
+    out['s']['objectTop'] = r['s'].get('objectTop', False)
+    out['s']['objectTopHeight'] = r['s'].get('objectTopHeight')
+    out['s']['judgedOnMiddle'] = True
+    return out
+
+
 def map_stats(m):
     v = m.d[valid(m.d)]
     if len(v) < 40:
@@ -425,15 +463,32 @@ def classify(depth, paper_quad, trusted=True, focus=None):
     if quad is not None:
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
             c = evaluate(m, None, base)
-            c['s']['fallback'] = f"quad {r['reason']} {r['s'].get('inl', 0):.2f}"
-            if c['kind'] is not None:
+            c['s']['fallback'] = f"{r['reason']} ring {r['s'].get('inl', 0) * 100:.1f}%"
+            if c['kind'] is not None and not strong_center(c):
                 c['conf'] = min(c['conf'], UNCERTAIN)
+                c['s']['fallbackCapped'] = True
             r = c
-        elif r['kind'] == 'flat':
-            c = evaluate(m, None, base)
-            if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
-                r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
-                r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
+        else:
+            fc = float_class(r)
+            if fc is not None:
+                c = evaluate(m, None, base)
+                if fc == 'top' and r['kind'] != 'craft' and c['kind'] == 'craft':
+                    r = judged_on_middle(c, r)
+                    if c['reason'] != 'tall':
+                        r['conf'] = min(r['conf'], UNCERTAIN)
+                elif fc == 'top' and r['kind'] != 'craft' and (r['s'].get('sheetP995') or 0) >= CURVED_TOP:
+                    r = dict(kind='craft', conf=0.6, reason='floatingTop', s=r['s'])
+                elif fc == 'band':
+                    if r['kind'] == 'craft':
+                        r['conf'] = min(r['conf'], UNCERTAIN)
+                    elif c['kind'] == 'craft' and c['conf'] >= SUGGEST:
+                        r = judged_on_middle(c, r)
+                        r['conf'] = min(r['conf'], UNCERTAIN)
+            if r['kind'] == 'flat':
+                c = evaluate(m, None, base)
+                if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
+                    r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
+                    r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
     return r
 
 
@@ -448,6 +503,7 @@ SHEET_DOC_IOU = 0.5
 ACROSS_MIN_AREA, ACROSS_MAX_AREA, ACROSS_MAX_FILL = 0.03, 0.5, 0.8
 ACROSS_MIN_IOU, ACROSS_MAX_IOU, ACROSS_MIN_OUT, ACROSS_MIN_UNC = 0.05, 0.6, 0.12, 0.2
 SWITCH, SUGGEST = 0.75, 0.55
+SWITCH_CONF = SWITCH
 
 
 def overlap(fg, q):

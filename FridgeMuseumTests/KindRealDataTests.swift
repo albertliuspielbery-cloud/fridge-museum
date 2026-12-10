@@ -49,16 +49,25 @@ struct KindRealDepthTests {
         }
     }
 
-    /// An outline almost all on the wall: its ring can't give a table → the middle of the photo is judged instead, and
-    /// that only asks.
-    @Test func rejectedOutlineFallsBackToTheMiddleAndOnlyAsks() {
+    /// An outline almost all on the wall: its ring can't give a table → the middle of the photo is judged instead. 12/10
+    /// round 5 (a bowl in a restaurant, the outline on the room behind): when that analysis is clean — a sure table all
+    /// around, nothing high at the photo's edge, a big object several cm tall — it may switch (here: table 100 %, cup
+    /// ~17 cm); with a fold of a bed sheet running off the photo it only asks, as before.
+    @Test func rejectedOutlineFallsBackToTheMiddle() {
         let s = KindClassifier.classify(depth: CupScene.map, paperQuad: S.quad(0.1, 0.02, 0.9, 0.32), outlineTrusted: false)
-        #expect(s.kind == .craft && s.scores.region == "center")
-        #expect(s.scores.fallback.hasPrefix("noPlane"))
-        #expect(s.confidence <= KindClassifier.uncertainCap)
-        #expect(s.action(current: .flat) == .suggest(.craft))
+        #expect(s.kind == .craft && s.scores.region == "center" && s.reason == "tall")
+        #expect(s.scores.fallback.hasPrefix("noPlane") && !s.scores.fallbackCapped)
+        #expect(KindClassifier.isStrongMiddle(s) && (s.scores.peakHeight ?? 0) >= KindClassifier.strongHeight)
+        #expect(s.action(current: .flat) == .switchTo(.craft))
         #expect(s.action(current: .craft) == .keep)
-        #expect(s.scores.lines.contains { $0.hasPrefix("outline rejected") })
+        #expect(s.scores.lines.contains("outline rejected (\(s.scores.fallback)) → middle of photo"))
+        let folded = S.map(columns: 120, rows: 160, table: { x, y in CupScene.table(x, y) }, height: { x, y in
+            max(CupScene.cup(0.36, 0.64, 0.22, 0.78, 0.28)(x, y), (0.84...0.88).contains(y) ? 0.02 : 0)
+        })
+        let weak = KindClassifier.classify(depth: folded, paperQuad: S.quad(0.1, 0.02, 0.9, 0.32), outlineTrusted: false)
+        #expect(weak.kind == .craft && weak.scores.fallbackCapped && weak.scores.highAtEdge > 0.01)
+        #expect(weak.confidence <= KindClassifier.uncertainCap && weak.action(current: .flat) == .suggest(.craft))
+        #expect(weak.scores.lines.contains { $0.hasPrefix("outline rejected") && $0.hasSuffix(", ask only") })
     }
 
     /// An outline on the cup's smooth side can look like a bent sheet; with the cup standing tall in the middle of the
@@ -810,18 +819,22 @@ struct KindRound4Tests {
         #expect(unsure.confidence <= KindClassifier.uncertainCap && unsure.action(current: .flat) == .suggest(.craft))
     }
 
-    /// Review of 654c6d4: only a confident object-top verdict keeps the flat render off the outline. A drawing held
-    /// above the table floats too (the flag is set), but the hand runs to the photo's edge and depth has no verdict: it
-    /// is still straightened to its outline. The heart's outline is not.
+    /// Review of 654c6d4 / 12/10 round 5: only a craft verdict keeps the flat render off a floating outline (a question
+    /// is enough since round 5). A drawing held above the table floats too (the flag is set), but the hand runs to the
+    /// photo's edge, its sheet is flat and depth has no verdict: it is still straightened to its outline. The heart's
+    /// outline is not, nor is one depth only asks about.
     @Test func handHeldDrawingKeepsItsOutline() {
         let held = KindClassifier.classify(depth: Round4Scene.handHeld, paperQuad: Round4Scene.handHeldSheet, outlineTrusted: false)
         #expect(held.kind == nil && held.reason == "edgeObject" && held.scores.outlineOnObject)
-        #expect(!KindClassifier.outlineIsObjectTop(held))
+        #expect((held.scores.sheetP995 ?? 1) < KindClassifier.curvedTop)
+        #expect(!KindClassifier.flatRenderSkipsOutline(held))
         let heart = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
-        #expect(KindClassifier.outlineIsObjectTop(heart))
-        var unsure = heart
-        unsure.confidence = KindClassifier.uncertainCap
-        #expect(!KindClassifier.outlineIsObjectTop(unsure))
+        #expect(KindClassifier.flatRenderSkipsOutline(heart))
+        var asked = heart
+        asked.confidence = KindClassifier.uncertainCap
+        #expect(KindClassifier.flatRenderSkipsOutline(asked))
+        asked.confidence = 0.5
+        #expect(!KindClassifier.flatRenderSkipsOutline(asked))
     }
 
     /// Lifted paper is never an object's top: the contact book, both collages, a 1 cm notebook, a drawing on a 2.5 cm
@@ -924,6 +937,149 @@ struct KindRound4Tests {
         let lowRegion = try #require(DepthCutout.raisedRegion(low))
         let lowMask = Round4Scene.mask(400, 300) { fx, fy in (fx <= 0.5 && (0.25...0.75).contains(fy)) || piece(fx, fy) > 0 }
         #expect(DepthCutout.trimBackground(alpha: lowMask, width: 400, height: 300, region: lowRegion) == nil)
+    }
+}
+
+/// 12/10 round 5 (a6c4519 at a restaurant, 1×). Synthetic numbers only: the owner's photos stay private. The same scenes
+/// run through tools/kind_port (check.py) with the same results.
+enum Round5Scene {
+    typealias S = SyntheticDepth
+
+    /// A: a green melamine bowl (~12 cm, its side facing the camera) at 0.5 m on a restaurant table, the room 2–3 m
+    /// away above y = 0.22. The detector's 20.1 % outline lies on the room behind: its ring is no table (noPlane), the
+    /// middle of the photo is judged instead — table all around, nothing high at the photo's edge, a big object. Before
+    /// round 5 that was only asked, and the flat preview was warped to the outline (a strip of the room).
+    static func aTable(_ x: Double, _ y: Double) -> Double { 1 / 0.5 + 2.5 * (y - 0.5) }
+    static func aHeight(_ x: Double, _ y: Double) -> Double {
+        if y < 0.22 {
+            var r = DeterministicRandom(seed: UInt64(0x5A + Int(x * 25) * 64 + Int(y * 30)))
+            return 1 / aTable(x, y) - (2.0 + 1.0 * r.nextUnit())
+        }
+        if (0.3...0.7).contains(x) && (0.35...0.75).contains(y) {
+            let u = (x - 0.5) / 0.2
+            return 1 / aTable(x, y) - (1 / aTable(x, 0.75) - (0.75 - y) / 0.4 * 0.12 + 0.03 * u * u)
+        }
+        return 0
+    }
+    static var a: DepthMap { S.map(columns: 120, rows: 160, noise: 0.004, table: aTable, height: aHeight) }
+    static let aSheet = S.quad(0.2, 0.02, 0.8, 0.355)
+
+    /// B: a white bowl at 0.28 m — soup 5 cm up, the inside walls to the 8.7 cm rim, the outside down to the table — and
+    /// black plates (2.5 cm) either side running off the photo; `joined`: the right one meets the bowl's side (3.5 cm),
+    /// as the card's edgeObj suggests. The detector's 12.2 % outline lies on the bowl's inside.
+    static func bTable(_ x: Double, _ y: Double) -> Double { 1 / 0.28 + 3.0 * (y - 0.5) }
+    static func bBowl(_ x: Double, _ y: Double) -> Double {
+        let dx = abs(x - 0.5) / 0.27, dy = abs(y - 0.47) / 0.17
+        let r = (dx * dx * dx * dx + dy * dy * dy * dy).squareRoot().squareRoot()
+        if r >= 1 { return 0 }
+        if r < 0.55 { return 0.05 }
+        if r < 0.85 { return 0.05 + (r - 0.55) / 0.3 * 0.037 }
+        return 0.087 * (1 - (r - 0.85) / 0.15).squareRoot()
+    }
+    static func bPlates(_ x: Double, _ y: Double, joined: Bool) -> Double {
+        var h = (x < 0.09 || x > 0.91) && (0.25...0.6).contains(y) ? 0.025 : 0.0
+        if joined && x >= 0.75 && (0.4...0.54).contains(y) { h = max(h, 0.035) }
+        return h
+    }
+    static func b(joined: Bool) -> DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.008, table: bTable, height: { x, y in
+            max(Round5Scene.bBowl(x, y), Round5Scene.bPlates(x, y, joined: joined))
+        })
+    }
+    static let bSheet = S.quad(0.27, 0.325, 0.73, 0.59)
+
+    /// C: a 3.2 cm power bank at 0.24 m; the detector's 8.8 % outline lies on its blank top.
+    static func cTable(_ x: Double, _ y: Double) -> Double { 1 / 0.24 + 3.0 * (y - 0.5) }
+    static var c: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.002, table: cTable, height: { x, y in
+            (0.33...0.67).contains(x) && (0.38...0.7).contains(y) ? 0.032 : 0
+        })
+    }
+    static let cSheet = S.quad(0.35, 0.4, 0.65, 0.693)
+}
+
+struct KindRound5Tests {
+    /// A: the middle of the photo is clean (table ring ≥ 70 %, nothing high at the edge, a big object several cm tall):
+    /// the craft verdict may switch now. The flat preview no longer warps to the rejected outline.
+    @Test func cardAGreenBowlSwitches() {
+        let s = KindClassifier.classify(depth: Round5Scene.a, paperQuad: Round5Scene.aSheet, outlineTrusted: false)
+        #expect(s.kind == .craft && s.reason == "tall" && s.scores.region == "center")
+        #expect(s.scores.fallback.hasPrefix("noPlane") && !s.scores.fallbackCapped)
+        #expect(s.scores.planeInliers >= KindClassifier.strongInliers && s.scores.highAtEdge < 0.01)
+        #expect(s.scores.largestHigh >= KindClassifier.strongObject)
+        #expect((s.scores.peakHeight ?? 0) >= KindClassifier.strongHeight)
+        #expect(KindClassifier.isStrongMiddle(s))
+        #expect(s.action(current: .flat) == .switchTo(.craft))
+        #expect(KindClassifier.flatRenderSkipsOutline(s))
+    }
+
+    /// B: the outline floats ~5.6 cm on the bowl's inside. On its own the bowl is judged as the object: craft, switched.
+    /// Joined to a plate that runs off the photo (edgeObj ~100 %, as on the card) neither the outline nor the middle of
+    /// the photo gives a verdict — but the floating surface is curved (soup and walls, p99.5 ≥ 3 %): asked
+    /// (`floatingTop`). Either way the flat preview isn't warped to the bowl's inside.
+    @Test func cardBWhiteBowlIsJudgedAsAnObject() {
+        let alone = KindClassifier.classify(depth: Round5Scene.b(joined: false), paperQuad: Round5Scene.bSheet,
+                                            outlineTrusted: false)
+        #expect(alone.kind == .craft && alone.reason == "tall" && alone.scores.outlineOnObject)
+        #expect((alone.scores.objectTopHeight ?? 0) >= KindClassifier.objectTopHeight)
+        #expect(alone.action(current: .flat) == .switchTo(.craft))
+        #expect(KindClassifier.flatRenderSkipsOutline(alone))
+        let joined = KindClassifier.classify(depth: Round5Scene.b(joined: true), paperQuad: Round5Scene.bSheet,
+                                             outlineTrusted: false)
+        #expect(joined.kind == .craft && joined.reason == "floatingTop" && joined.scores.outlineOnObject)
+        #expect(joined.scores.highAtEdge > 0.9 && (joined.scores.sheetP995 ?? 0) >= KindClassifier.curvedTop)
+        #expect(joined.confidence <= KindClassifier.uncertainCap && joined.action(current: .flat) == .suggest(.craft))
+        #expect(KindClassifier.flatRenderSkipsOutline(joined))
+    }
+
+    /// C: the outline floats 3.2 cm (2–3.5 cm: no object top) and the middle of the photo says craft → asked (0.7), never
+    /// silent and never a switch; the flat preview isn't warped to the blank top.
+    @Test func cardCPowerBankAsks() {
+        let s = KindClassifier.classify(depth: Round5Scene.c, paperQuad: Round5Scene.cSheet, outlineTrusted: false)
+        #expect(s.kind == .craft && s.scores.judgedOnMiddle && !s.scores.outlineOnObject)
+        #expect(s.scores.objectTopHeight.map { abs($0 - 0.032) < 0.002 } == true)
+        #expect(KindClassifier.floatBand(s.scores) == .band)
+        #expect(s.confidence <= KindClassifier.uncertainCap && s.action(current: .flat) == .suggest(.craft))
+        #expect(s.scores.lines.contains { $0.hasPrefix("outline floats ~3.") && $0.hasSuffix("middle of photo, ask only") })
+        #expect(KindClassifier.flatRenderSkipsOutline(s))
+    }
+
+    /// Below 2 cm nothing changes: a drawing on a 1.5 cm book (at 1×, 0.22 m) is no floating outline, kept and warped.
+    /// A drawing on a 2.5 / 3 cm box may be asked about now (and then not warped) — never switched.
+    @Test func floatingBandLimits() {
+        let low = KindClassifier.classify(depth: Round4Scene.drawingOnABox(dist: 0.22, box: 0.015),
+                                          paperQuad: Round4Scene.boxSheet, outlineTrusted: false)
+        #expect(KindClassifier.floatBand(low.scores) == nil)
+        #expect(low.action(current: .flat) == .keep && !KindClassifier.flatRenderSkipsOutline(low))
+        for (dist, box) in [(0.22, 0.025), (0.25, 0.03)] {
+            let s = KindClassifier.classify(depth: Round4Scene.drawingOnABox(dist: dist, box: box),
+                                            paperQuad: Round4Scene.boxSheet, outlineTrusted: false)
+            #expect(KindClassifier.floatBand(s.scores) == .band, "\(dist) m, \(box) m")
+            #expect(s.action(current: .flat) != .switchTo(.craft), "\(dist) m, \(box) m")
+        }
+    }
+
+    /// The earlier cards keep their answers: the hand-held drawing (no verdict, straightened), the heart (switch, not
+    /// warped), and lifted paper — the contact book, the collage, a 1 cm notebook: no question under Vision's outline,
+    /// never a switch under the detector's, always straightened.
+    @Test func earlierCardsKeepTheirAnswers() {
+        let held = KindClassifier.classify(depth: Round4Scene.handHeld, paperQuad: Round4Scene.handHeldSheet,
+                                           outlineTrusted: false)
+        #expect(held.kind == nil && held.reason == "edgeObject" && !KindClassifier.flatRenderSkipsOutline(held))
+        let heart = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect(heart.action(current: .flat) == .switchTo(.craft) && KindClassifier.flatRenderSkipsOutline(heart))
+        let sheets: [(String, Quad, DepthMap)] = [
+            ("contact book", Round3Scene.contactBookSheet, Round3Scene.contactBook),
+            ("collage", Round3Scene.collageSheet, Round3Scene.collage),
+            ("notebook", Round3Scene.notebookSheet, Round3Scene.notebookWith { _, _ in 0 }),
+        ]
+        for (name, sheet, map) in sheets {
+            let vision = KindClassifier.classify(depth: map, paperQuad: sheet)
+            #expect(vision.action(current: .flat) == .keep && !KindClassifier.flatRenderSkipsOutline(vision), "\(name)")
+            let detector = KindClassifier.classify(depth: map, paperQuad: sheet, outlineTrusted: false)
+            #expect(detector.action(current: .flat) != .switchTo(.craft), "\(name)")
+            #expect(!KindClassifier.flatRenderSkipsOutline(detector), "\(name)")
+        }
     }
 }
 

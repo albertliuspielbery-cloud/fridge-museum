@@ -99,6 +99,8 @@ struct KindScores: Sendable, Equatable, Encodable {
     var largestHigh = 0.0
     var largestSplit = false
     var peak = 0.0
+    /// …that peak in metres (× the table's distance under the subject), when the disparity looks metric.
+    var peakHeight: Double?
     /// The highest point of any high object inside the photo (not only the largest one's): a small clay figure on a
     /// lifted sheet is not the largest object there (12/9 review).
     var tallest = 0.0
@@ -112,10 +114,14 @@ struct KindScores: Sendable, Equatable, Encodable {
     var sheetP995: Double?
     /// The outline's region could not be judged (its reason and ring inliers); the middle of the photo was used.
     var fallback = ""
+    /// …and that verdict was held to a question (12/10 round 5: unless the middle is clean, `isStrongMiddle`).
+    var fallbackCapped = false
+    /// 12/10 round 5: the outline floats (an object's top, or 2–3.5 cm) and the middle of the photo gave the verdict.
+    var judgedOnMiddle = false
     /// A flat verdict on the outline that the middle of the photo contradicted (its verdict).
     var crossCheck = ""
     /// 12/9 round 4: the (brightness detector's) outline floats wholesale above the table — the top of an object, not a
-    /// sheet (`KindClassifier.objectTopHeight`). The render doesn't warp to a confident one (`outlineIsObjectTop`).
+    /// sheet (`KindClassifier.objectTopHeight`). The render doesn't warp to it on a craft verdict (`flatRenderSkipsOutline`).
     var outlineOnObject = false
     /// …and how high it floats (metres: p50 × the table's distance under it), when the disparity looks metric.
     var objectTopHeight: Double?
@@ -177,12 +183,17 @@ struct KindScores: Sendable, Equatable, Encodable {
             } else {
                 out.append("relief not measured")
             }
-            if !fallback.isEmpty { out.append("outline rejected (\(fallback)) → middle of photo, ask only") }
+            if !fallback.isEmpty {
+                out.append("outline rejected (\(fallback)) → middle of photo" + (fallbackCapped ? ", ask only" : ""))
+            }
             if !crossCheck.isEmpty { out.append("middle of photo says \(crossCheck) → no flat verdict") }
             if outlineOnObject {
                 let cm = objectTopHeight.map { String(format: " ~%.1fcm", $0 * 100) } ?? ""
                 out.append("outline floats above the table\(cm) → an object's top, not a sheet")
+            } else if judgedOnMiddle, let h = objectTopHeight {
+                out.append(String(format: "outline floats ~%.1fcm → middle of photo, ask only", h * 100))
             }
+            if judgedOnMiddle, outlineOnObject { out.append("judged on the middle of the photo") }
         } else {
             out.append("depth none")
         }
@@ -417,6 +428,21 @@ enum KindClassifier {
     static let objectTopHeight = 0.035
     static let objectTopP50 = 0.10
     static let objectTopRaised = 0.8
+    /// 12/10 round 5 (a restaurant table at 1×: a melamine bowl, a white bowl, a power bank). A floating outline:
+    /// - ≥ `objectTopHeight` (an object's top): when the inside's own verdict isn't craft (the bowl under the outline is
+    ///   joined to something running off the photo: edgeObject), the middle of the photo judges the whole object (only
+    ///   asks unless it says `tall`); when that has no craft verdict either, a clearly curved top (the smooth surface
+    ///   leaves `curvedTop` or more at p99.5: soup and walls; a held sheet is flat) still asks (`floatingTop`, 0.6).
+    /// - `floatMinHeight` … `objectTopHeight` (a 3 cm power bank — or a drawing on a 3 cm box): a craft verdict, its own
+    ///   or the middle of the photo's, only asks.
+    /// A rejected outline's middle-of-photo verdict may switch when that analysis is clean: a full verdict (`tall`,
+    /// ≥ 0.75), a sure plane with ≥ `strongInliers` of the margin on it, nothing high at the photo's edge, the object
+    /// ≥ `strongObject` of the region and ≥ `strongHeight` tall. Otherwise it only asks, as before.
+    static let floatMinHeight = 0.02
+    static let curvedTop = 0.03
+    static let strongInliers = 0.7
+    static let strongObject = 0.05
+    static let strongHeight = 0.035
     /// Without a paper outline the subject is the photo minus this margin; the margin is where the table is fitted.
     static let centerMargin = 0.12
     /// Readings this far behind the table (the floor beyond its edge, a far wall) are not part of the subject.
@@ -481,20 +507,45 @@ enum KindClassifier {
         if quad != nil {
             if result.kind == nil, fallbackReasons.contains(result.reason) {
                 // The outline's surroundings are no table (an outline on an object: the ring is the object, the wall
-                // behind, …): judge the middle of the photo instead, and only ask.
+                // behind, …): judge the middle of the photo instead — only a question, unless that analysis is clean.
                 var center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                 center.scores.fallback = String(format: "%@ ring %.1f%%", result.reason, result.scores.planeInliers * 100)
-                if center.kind != nil { center.confidence = min(center.confidence, uncertainCap) }
+                if center.kind != nil, !isStrongMiddle(center) {
+                    center.confidence = min(center.confidence, uncertainCap)
+                    center.scores.fallbackCapped = true
+                }
                 result = center
-            } else if result.kind == .flat {
-                // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
-                // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
-                let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
-                let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
-                if center.kind == .craft, center.confidence >= bar {
-                    var s = result.scores
-                    s.crossCheck = center.short
-                    result = .unsure("outlineDisagrees", basis: .depth, scores: s)
+            } else {
+                // 12/10 round 5: a floating outline is judged with the middle of the photo (`floatMinHeight`).
+                if let floats = floatBand(result.scores) {
+                    let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
+                    if floats == .top, result.kind != .craft {
+                        if center.kind == .craft {
+                            result = judgedOnMiddle(center, outline: result.scores)
+                            if center.reason != "tall" { result.confidence = min(result.confidence, uncertainCap) }
+                        } else if (result.scores.sheetP995 ?? 0) >= curvedTop {
+                            result = KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "floatingTop",
+                                                    scores: result.scores)
+                        }
+                    } else if floats == .band {
+                        if result.kind == .craft {
+                            result.confidence = min(result.confidence, uncertainCap)
+                        } else if center.kind == .craft, center.confidence >= KindSuggestion.suggestConfidence {
+                            result = judgedOnMiddle(center, outline: result.scores)
+                            result.confidence = min(result.confidence, uncertainCap)
+                        }
+                    }
+                }
+                if result.kind == .flat {
+                    // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
+                    // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
+                    let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
+                    let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
+                    if center.kind == .craft, center.confidence >= bar {
+                        var s = result.scores
+                        s.crossCheck = center.short
+                        result = .unsure("outlineDisagrees", basis: .depth, scores: s)
+                    }
                 }
             }
         }
@@ -503,11 +554,41 @@ enum KindClassifier {
         return result
     }
 
-    /// 12/9 round 4 (review): the flat render must not warp to this (detector) outline — depth's verdict on it is a
-    /// confident craft judged as an object's top. A hand-held drawing floats too, but the hand runs to the photo's edge
-    /// and depth has no verdict: its outline is kept and straightened (`ImageProcessor.renderDetection`).
-    static func outlineIsObjectTop(_ s: KindSuggestion) -> Bool {
-        s.kind == .craft && s.reason == "tall" && s.scores.outlineOnObject && s.confidence >= KindSuggestion.switchConfidence
+    /// The flat render must not warp to this (detector) outline (`ImageProcessor.renderDetection`): depth has a craft
+    /// verdict (switch or question) and the outline was rejected (its ring is no table: the room behind, 12/10 round 5)
+    /// or floats ≥ `floatMinHeight` (an object's top: a heart, a bowl, a power bank). The whole photo is used instead,
+    /// the outline is the crop tool's start, so 保持畫作 never shows a warped strip or a blank face. A hand-held drawing
+    /// floats too, but depth has no verdict on it (the arm runs to the photo's edge): it is still straightened.
+    static func flatRenderSkipsOutline(_ s: KindSuggestion) -> Bool {
+        guard s.kind == .craft, s.confidence >= KindSuggestion.suggestConfidence else { return false }
+        let rejected = fallbackReasons.contains { s.scores.fallback.hasPrefix($0) }
+        return rejected || s.scores.outlineOnObject || (s.scores.objectTopHeight ?? 0) >= floatMinHeight
+    }
+
+    /// How an (untrusted) outline floats: `.top` — an object's top (`outlineOnObject`); `.band` — 2–3.5 cm; nil.
+    enum FloatBand { case top, band }
+
+    static func floatBand(_ s: KindScores) -> FloatBand? {
+        if s.outlineOnObject { return .top }
+        if let h = s.objectTopHeight, h >= floatMinHeight { return .band }
+        return nil
+    }
+
+    /// The middle of the photo, judged after the outline was rejected, is clean enough to switch (12/10 round 5).
+    static func isStrongMiddle(_ c: KindSuggestion) -> Bool {
+        let s = c.scores
+        return c.kind == .craft && c.reason == "tall" && c.confidence >= KindSuggestion.switchConfidence
+            && s.planeAccepted && !s.weakPlane && s.planeInliers >= strongInliers && s.highAtEdge < 0.01
+            && s.largestHigh >= strongObject && (s.peakHeight ?? 0) >= strongHeight
+    }
+
+    /// The middle of the photo's verdict, carrying what the floating outline showed.
+    static func judgedOnMiddle(_ center: KindSuggestion, outline: KindScores) -> KindSuggestion {
+        var r = center
+        r.scores.outlineOnObject = outline.outlineOnObject
+        r.scores.objectTopHeight = outline.objectTopHeight
+        r.scores.judgedOnMiddle = true
+        return r
     }
 
     /// Metres for a disparity that looks like 1/metres (5 cm … 10 m); nil otherwise.
@@ -732,6 +813,7 @@ enum KindClassifier {
             s.peak = Double(peakOf[largest])
             s.elongation = elongation(of: largest, labels: cc.labels, w: w, h: h)
         }
+        if let z = metricDistance(tableUnder) { s.peakHeight = s.peak * z }
         var tallest: Float = 0
         for k in 1..<(cc.count + 1) where !atEdge[k] { tallest = max(tallest, peakOf[k]) }
         s.tallest = Double(tallest)

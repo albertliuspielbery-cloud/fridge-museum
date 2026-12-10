@@ -386,10 +386,11 @@ actor ImageProcessor {
     }
 
     /// The outline a flat render warps to (`detectPaper`, `detectCorners`, a flat render without corners). 12/9 round 4:
-    /// a brightness-detector outline that depth judges a confident craft as an object's top
-    /// (`KindClassifier.outlineIsObjectTop`: the top of a stuffed heart) is no sheet — the whole photo is used instead, the
-    /// outline becomes the crop tool's starting corners (`cachedCropSuggestion`). A hand-held drawing (no verdict),
-    /// Vision outlines, guesses and photos without depth: unchanged.
+    /// a brightness-detector outline that is no sheet — depth has a craft verdict and the outline floats (an object's top:
+    /// a stuffed heart, a bowl, a power bank) or was rejected (12/10 round 5: it lay on the room behind) —
+    /// (`KindClassifier.flatRenderSkipsOutline`): the whole photo is used instead, the outline becomes the crop tool's
+    /// starting corners (`cachedCropSuggestion`). A hand-held drawing (no verdict), Vision outlines, guesses and photos
+    /// without depth: unchanged.
     /// The kind check keeps reading the detection itself (`detectPaperSync`).
     private func renderDetection(id: UUID, data: Data) -> PaperDetection {
         let detection = detectPaperSync(id: id, data: data)
@@ -401,8 +402,8 @@ actor ImageProcessor {
         } else {
             let photo = PhotoInfo.read(from: data)
             floats = depthMap(id: id, originalData: data).map {
-                KindClassifier.outlineIsObjectTop(KindClassifier.classify(depth: $0, paperQuad: detection.quad,
-                                                                          outlineTrusted: false, photo: photo))
+                KindClassifier.flatRenderSkipsOutline(KindClassifier.classify(depth: $0, paperQuad: detection.quad,
+                                                                              outlineTrusted: false, photo: photo))
             } ?? false
             if objectTopCache.count >= 24 { objectTopCache.removeAll() }
             objectTopCache[key] = floats

@@ -122,8 +122,19 @@ for trusted in (False, True):
            r['kind'] == 'craft' and r['reason'] == 'tall' and s.get('measured') and s['p98'] > 0.1
            and abs(s['dist'] - 0.4) < 0.02 and s['bg'] > 0.1)
 r = K.classify(m, quad(0.1, 0.02, 0.9, 0.32), trusted=False)
-expect("rejected outline falls back to the middle (ask)", r['kind'] == 'craft' and r['conf'] <= 0.7
-       and r['s']['region'] == 'center' and r['s'].get('fallback', '').startswith('quad noPlane'))
+expect("rejected outline → the middle of the photo; clean there (12/10 round 5: table 100 %, nothing at the edge, cup "
+       "~17 cm) → switches", r['kind'] == 'craft' and r['conf'] >= 0.75 and K.action(r, 'flat') == 'switch'
+       and r['s']['region'] == 'center' and r['s'].get('fallback', '').startswith('noPlane') and not r['s'].get('fallbackCapped'))
+
+
+def cup_with_fold(x, y):
+    fold = 0.02 if 0.84 <= y <= 0.88 else 0.0                      # a bed-sheet fold across the photo, to both sides
+    return max(cup(0.36, 0.64, 0.22, 0.78, 0.28)(x, y), fold)
+
+
+r = K.classify(smap(columns=120, rows=160, table=table, height=cup_with_fold), quad(0.1, 0.02, 0.9, 0.32), trusted=False)
+expect("rejected outline, middle not clean (a fold running off the photo): still only asks", r['kind'] == 'craft'
+       and r['conf'] <= 0.7 and K.action(r, 'flat') == 'suggest' and r['s'].get('fallbackCapped') and r['s']['edge'] > 0.01)
 for trusted in (False, True):
     r = K.classify(m, quad(0.3, 0.12, 0.7, 0.5), trusted=trusted)
     expect(f"outline on the cup never says flat (trusted={trusted})", r['kind'] != 'flat' and K.action(r, 'craft') == 'keep')
@@ -544,10 +555,10 @@ def heart_height(x, y):
 
 HEART_Q = quad(0.365, 0.35, 0.635, 0.65)          # the detector's 8.1 % outline on its top
 heart = smap(columns=120, rows=160, table=heart_table, height=heart_height)
-saved = K.OBJTOP_P50, K.OBJTOP_HEIGHT
-K.OBJTOP_P50, K.OBJTOP_HEIGHT = 9.0, 9.0
+saved = K.OBJTOP_P50, K.OBJTOP_HEIGHT, K.FLOAT_MIN
+K.OBJTOP_P50, K.OBJTOP_HEIGHT, K.FLOAT_MIN = 9.0, 9.0, 9.0
 r_old = K.classify(heart, HEART_Q, trusted=False)
-K.OBJTOP_P50, K.OBJTOP_HEIGHT = saved
+K.OBJTOP_P50, K.OBJTOP_HEIGHT, K.FLOAT_MIN = saved
 expect("heart (before): raisedSheet vetoed by the middle → outlineDisagrees, nothing asked",
        r_old['reason'] == 'outlineDisagrees' and K.action(r_old, 'flat') == 'keep')
 r = K.classify(heart, HEART_Q, trusted=False)
@@ -701,17 +712,27 @@ expect("heart with a non-metric disparity: object top by the relative 10 %, only
        r['s']['objectTop'] and r['s'].get('objectTopHeight') is None and r['conf'] <= K.UNCERTAIN and K.action(r, 'flat') == 'suggest')
 
 
-def object_top_outline(r):
-    """KindClassifier.outlineIsObjectTop: the flat render doesn't warp to this outline."""
-    return r['kind'] == 'craft' and r['reason'] == 'tall' and r['s'].get('objectTop') and r['conf'] >= 0.75
+def skips_outline(r):
+    """KindClassifier.flatRenderSkipsOutline (12/10 round 5; was outlineIsObjectTop): the flat preview doesn't warp to
+    the outline (whole photo instead) — a craft verdict (switch or question) on a rejected or floating outline."""
+    sc = r['s']
+    if r['kind'] != 'craft' or r['conf'] < 0.55:
+        return False
+    rejected = any(sc.get('fallback', '').startswith(x) for x in K.FALLBACK_REASONS)
+    return bool(rejected or sc.get('objectTop') or (sc.get('objectTopHeight') or 0) >= K.FLOAT_MIN)
 
 
 held = smap(columns=120, rows=160, table=lambda x, y: 1 / 0.3 + 2.0 * (y - 0.5),
             height=lambda x, y: 0.06 if (0.25 <= x <= 0.75 and 0.25 <= y <= 0.75) or (x < 0.25 and 0.45 <= y <= 0.6) else 0.0)
 r = K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)
 expect("hand-held drawing: floats (flag set) but no verdict (edgeObject) → still straightened to its outline",
-       r['kind'] is None and r['reason'] == 'edgeObject' and r['s']['objectTop'] and not object_top_outline(r))
-expect("heart: its outline is not warped to", object_top_outline(K.classify(heart, HEART_Q, trusted=False)))
+       r['kind'] is None and r['reason'] == 'edgeObject' and r['s']['objectTop'] and not skips_outline(r)
+       and r['s']['sheetP995'] < K.CURVED_TOP)
+r = K.classify(heart, HEART_Q, trusted=False)
+expect("heart: its outline is not warped to", skips_outline(r))
+asked = dict(r, conf=K.UNCERTAIN)
+expect("…nor when depth only asks (12/10 round 5)", skips_outline(asked))
+expect("…but a weaker craft (0.5) is no verdict: warped", not skips_outline(dict(r, conf=0.5)))
 T35 = lambda x, y: 1 / 0.35 + 1.5 * (y - 0.5)
 left, right = dome(0.1, 0.5, 0.18, 0.03), dome(0.65, 0.5, 0.12, 0.04)
 reg = C.raised_region(smap(table=T35, height=lambda x, y: max(left(x, y), right(x, y))))
@@ -722,6 +743,103 @@ reg = C.raised_region(smap(table=T35, height=lambda x, y: 0.02 if x <= 0.5 and 0
 expect("no trim: a big 2 cm craft off the edge beside a 5 cm small piece",
        reg is not None and C.trim_keep(mask_alpha(400, 300, lambda fx, fy: (fx <= 0.5 and 0.25 <= fy <= 0.75) or piece(fx, fy) > 0),
                                        400, 300, reg) is None)
+
+
+
+# ---- 12/10 round 5 (a6c4519 in a restaurant, 1x; KindRealDataTests.KindRound5Tests) ----
+def a_table(x, y):
+    return 1 / 0.5 + 2.5 * (y - 0.5)
+
+
+def a_height(x, y):
+    """A: a melamine bowl (~12 cm along the ray) at 0.5 m on a restaurant table; the room (2–3 m) above y = 0.22."""
+    if y < 0.22:
+        j = Rng(0x5A + int(x * 25) * 64 + int(y * 30)).unit()
+        return 1 / a_table(x, y) - (2.0 + 1.0 * j)
+    if 0.3 <= x <= 0.7 and 0.35 <= y <= 0.75:
+        u = (x - 0.5) / 0.2
+        return 1 / a_table(x, y) - (1 / a_table(x, 0.75) - (0.75 - y) / 0.4 * 0.12 + 0.03 * u * u)
+    return 0.0
+
+
+A_Q = quad(0.2, 0.02, 0.8, 0.355)                  # the detector's 20.1 % outline on the room behind
+r = K.classify(smap(columns=120, rows=160, noise=0.004, table=a_table, height=a_height), A_Q, trusted=False)
+expect("A: outline rejected (noPlane), the middle is clean (table ring, nothing at the edge, cm-tall) → switch, no warp",
+       r['kind'] == 'craft' and r['reason'] == 'tall' and K.action(r, 'flat') == 'switch' and r['s']['region'] == 'center'
+       and r['s'].get('fallback', '').startswith('noPlane') and not r['s'].get('fallbackCapped') and skips_outline(r)
+       and r['s']['inl'] >= K.STRONG_INL and r['s']['edge'] < 0.01 and r['s']['obj'] >= K.STRONG_OBJ
+       and r['s']['peakHeight'] >= K.STRONG_HEIGHT)
+
+
+def b_table(x, y):
+    return 1 / 0.28 + 3.0 * (y - 0.5)
+
+
+def b_bowl(x, y):
+    """B: a white bowl at 0.28 m — soup 5 cm, inside walls up to the 8.7 cm rim, the outside down to the table."""
+    dx, dy = abs(x - 0.5) / 0.27, abs(y - 0.47) / 0.17
+    rr = math.sqrt(math.sqrt(dx * dx * dx * dx + dy * dy * dy * dy))   # (Swift: same products, two square roots)
+    if rr >= 1:
+        return 0.0
+    if rr < 0.55:
+        return 0.05
+    if rr < 0.85:
+        return 0.05 + (rr - 0.55) / 0.3 * 0.037
+    return 0.087 * math.sqrt(1 - (rr - 0.85) / 0.15)
+
+
+def b_plates(x, y, joined):
+    """Black plates (2.5 cm) either side, running off the photo; `joined`: the right one meets the bowl's side."""
+    h = 0.025 if (x < 0.09 or x > 0.91) and 0.25 <= y <= 0.6 else 0.0
+    if joined and x >= 0.75 and 0.4 <= y <= 0.54:
+        h = max(h, 0.035)
+    return h
+
+
+B_Q = quad(0.27, 0.325, 0.73, 0.59)                 # the detector's 12.2 % outline on its inside
+for joined in (False, True):
+    m = smap(columns=120, rows=160, noise=0.008, table=b_table, height=lambda x, y, j=joined: max(b_bowl(x, y), b_plates(x, y, j)))
+    r = K.classify(m, B_Q, trusted=False)
+    if not joined:
+        expect("B: the outline floats ~5.6 cm on the bowl; on its own → craft 0.92, switch, no warp",
+               r['reason'] == 'tall' and K.action(r, 'flat') == 'switch' and r['s']['objectTop'] and skips_outline(r)
+               and r['s']['objectTopHeight'] >= K.OBJTOP_HEIGHT)
+    else:
+        expect("B: the bowl joined to a plate off the photo (edgeObj, as on the card) → its curved floating top still asks, no warp",
+               r['kind'] == 'craft' and r['reason'] == 'floatingTop' and K.action(r, 'flat') == 'suggest' and r['s']['objectTop']
+               and r['s']['edge'] > 0.9 and r['s']['sheetP995'] >= K.CURVED_TOP and skips_outline(r))
+
+
+def c_table(x, y):
+    return 1 / 0.24 + 3.0 * (y - 0.5)
+
+
+C_Q = quad(0.35, 0.4, 0.65, 0.693)                  # the detector's 8.8 % outline on its top
+r = K.classify(smap(columns=120, rows=160, noise=0.002, table=c_table,
+                    height=lambda x, y: 0.032 if 0.33 <= x <= 0.67 and 0.38 <= y <= 0.7 else 0.0), C_Q, trusted=False)
+expect("C: a 3.2 cm power bank (2–3.5 cm band), the middle says craft → asks (0.7), no warp",
+       r['kind'] == 'craft' and r['conf'] <= 0.7 and K.action(r, 'flat') == 'suggest' and r['s'].get('judgedOnMiddle')
+       and not r['s']['objectTop'] and K.float_class(r) == 'band'
+       and abs(r['s']['objectTopHeight'] - 0.032) < 0.002 and skips_outline(r))
+r = K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)
+expect("hand-held drawing: floats 6 cm but flat (no curved top) and its arm reaches the edge → no verdict, warped",
+       r['kind'] is None and not skips_outline(r) and r['s']['sheetP995'] < K.CURVED_TOP)
+expect("heart: switches, not warped", skips_outline(K.classify(heart, HEART_Q, trusted=False)))
+r = K.classify(drawing_on_a_box(0.22, 0.015), quad(0.2, 0.25, 0.8, 0.75), trusted=False)
+expect("drawing on a 1.5 cm book at 0.22 m: below 2 cm, as before (no band, kept, warped)",
+       K.float_class(r) is None and K.action(r, 'flat') == 'keep' and not skips_outline(r))
+for dist, box in ((0.22, 0.025), (0.25, 0.03)):
+    r = K.classify(drawing_on_a_box(dist, box), quad(0.2, 0.25, 0.8, 0.75), trusted=False)
+    expect(f"drawing on a {box * 100:.1f} cm box at {dist} m: in the band, never switches (may ask now: {K.action(r, 'flat')})",
+           K.float_class(r) == 'band' and K.action(r, 'flat') != 'switch')
+for name, q, m in [("contact book", book_q, sheet_scene(book_d, book_q, book_n, *book_p)),
+                   ("collage 2", coll_q, sheet_scene(coll_d, coll_q, coll_n, *coll_p)),
+                   ("1 cm notebook", NOTEBOOK, notebook())]:
+    r = K.classify(m, q, trusted=True)
+    expect(f"{name} (Vision): no question, warped", K.action(r, 'flat') == 'keep' and not skips_outline(r))
+    r = K.classify(m, q, trusted=False)
+    expect(f"{name} (detector, as before round 5: {r['reason']}): never switched, warped",
+           K.action(r, 'flat') != 'switch' and not skips_outline(r))
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

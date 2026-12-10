@@ -297,13 +297,38 @@ and the iPad in its case switched correctly at craft 0.92.
   metric distance: p50 ≥ `objectTopP50` 10 % instead, capped at `uncertainCap` (ask). A stuffed heart (p50 14 %, ~4.5 cm,
   raised 97 %, ring 87.7 %) was `raisedSheet` → `outlineDisagrees` → no question; now craft 0.92 (switch). (654c6d4 used
   10 % of the distance: at 1× a drawing on a 2.5–3 cm book reads 10–12 % — review.) Flat renders don't warp to such an
-  outline when depth's verdict on it is a confident object top (`KindClassifier.outlineIsObjectTop`: craft, "tall",
-  flag, ≥ 0.75 — a hand-held drawing, flag set but no verdict, is still straightened): `ImageProcessor.renderDetection`
+  outline when depth's verdict on it is a confident object top (654c6d4 review: `outlineIsObjectTop`: craft, "tall",
+  flag, ≥ 0.75 — a hand-held drawing, flag set but no verdict, is still straightened; 12/10 round 5 widened it to
+  `flatRenderSkipsOutline`, below): `ImageProcessor.renderDetection`
   (used by `detectPaper` / `detectCorners`, `estimateOrientation` and a flat render without corners, classified with the
   photo's `PhotoInfo`) returns a guess with the outline as `suggestion`, and `cachedCropSuggestion` starts the crop tool
   there; the kind check keeps the raw detection. The photo cues can't tell the heart (IoU 0.85, fill 0.57) from a tilted sheet: unchanged.
 - Cut-out: `DepthCutout.trimBackground` (before `union`, Vision and colour masks, depth-assisted recipes) removes what
   stands behind the craft from the mask — see the cut-out paragraph.
+
+12/10 fifth round (a6c4519 at a restaurant, 1×: a melamine bowl, a white bowl, a power bank; `KindRealDataTests.Round5Scene`
+/ `KindRound5Tests`, `check.py`):
+- Rejected outline (its ring is no table: `fallbackReasons`) → the middle of the photo, as before; that verdict keeps
+  its confidence (may switch) only when the middle is clean (`KindClassifier.isStrongMiddle`: craft "tall" ≥ 0.75, an
+  accepted, non-weak plane with ≥ `strongInliers` 70 % inliers, `highAtEdge` < 1 %, `largestHigh` ≥ `strongObject` 5 %,
+  `KindScores.peakHeight` (peak × the table's distance) ≥ `strongHeight` 3.5 cm); otherwise capped at `uncertainCap`
+  (`KindScores.fallbackCapped`, card "…→ middle of photo, ask only"). `fallback` now carries the ring's inliers ("noPlane ring 28.2%"). The
+  melamine bowl (outline on the room behind, middle: ring ≥ 70 %, edgeObj 0, several cm) was only asked; now switched.
+- Floating outline (`KindClassifier.floatBand`, untrusted outlines only): `.top` (`outlineOnObject`, ≥ 3.5 cm) — when
+  the outline's own verdict isn't craft, the middle of the photo's is used (`judgedOnMiddle`; capped unless "tall");
+  when that isn't craft either and the floating surface is curved (`sheetP995` ≥ `curvedTop` 3 %; a held sheet is
+  flat) → craft 0.6 `floatingTop` (ask). `.band` (`objectTopHeight` ≥ `floatMinHeight` 2 cm, < 3.5 cm) — a craft
+  verdict on the outline, or the middle's craft ≥ `suggestConfidence`, is capped at `uncertainCap` (ask, never silent,
+  never a switch; card "outline floats ~3.2cm → middle of photo, ask only"). Below 2 cm: unchanged. The white bowl
+  (outline on its inside, ~5.6 cm) switches when the bowl stands alone; joined by depth to plates running off the photo
+  (edgeObj, as its card) the middle has no verdict (like a hand-held drawing) and `floatingTop` asks. The power bank
+  (3.2 cm, nothing asked) now asks.
+- `KindClassifier.flatRenderSkipsOutline` (replaces `outlineIsObjectTop`, used by `renderDetection`): craft ≥
+  `suggestConfidence` (switch or question) and the outline was rejected or floats (`outlineOnObject` or
+  `objectTopHeight` ≥ 2 cm) → the flat render uses the whole photo, the outline is the crop tool's start, so 保持畫作 / 改回畫作
+  after depth's craft verdict never show a warped strip or a blank top. A hand-held drawing (no verdict) is still
+  straightened. Trade-off: a drawing on a 2–3.5 cm box under a detector outline is now asked and, if kept, not
+  straightened (crop corners preset).
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
