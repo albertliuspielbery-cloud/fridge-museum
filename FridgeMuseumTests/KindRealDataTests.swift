@@ -996,6 +996,24 @@ enum Round5Scene {
         })
     }
     static let cSheet = S.quad(0.35, 0.4, 0.65, 0.693)
+
+    /// Review of 814b49b: a drawing held `lift` above a table at `dist` (as `Round4Scene.handHeld`: the arm runs to the
+    /// photo's left edge), a thumb pressing on its front — x0, x1, y0, y1 in the photo and its height above the sheet.
+    typealias Thumb = (x0: Double, x1: Double, y0: Double, y1: Double, h: Double)
+    static func handHeld(lift: Double = 0.06, dist: Double = 0.3, thumb: Thumb? = nil) -> DepthMap {
+        S.map(columns: 120, rows: 160, table: { _, y in 1 / dist + 2.0 * (y - 0.5) }, height: { x, y in
+            if let t = thumb, x >= t.x0, x <= t.x1, y >= t.y0, y <= t.y1 { return lift + t.h }
+            let sheet = (0.25...0.75).contains(x) && (0.25...0.75).contains(y)
+            let arm = x < 0.25 && (0.45...0.6).contains(y)
+            return sheet || arm ? lift : 0
+        })
+    }
+    static let handHeldSheet = S.quad(0.25, 0.25, 0.75, 0.75)
+    /// A thumb at the sheet's left edge (where the arm is): `share` of the 0.5 × 0.5 sheet, `high` above it.
+    static func thumbOnSheet(share: Double, high: Double) -> Thumb {
+        let half = share * 0.25 / 0.05 / 2
+        return (x0: 0.25, x1: 0.30, y0: 0.525 - half, y1: 0.525 + half, h: high)
+    }
 }
 
 struct KindRound5Tests {
@@ -1057,6 +1075,37 @@ struct KindRound5Tests {
             #expect(KindClassifier.floatBand(s.scores) == .band, "\(dist) m, \(box) m")
             #expect(s.action(current: .flat) != .switchTo(.craft), "\(dist) m, \(box) m")
         }
+    }
+
+    /// Review of 814b49b: a thumb pressing on a held drawing (0.7–2 % of the sheet, 1–1.5 cm, at 0.3–0.4 m) moves the
+    /// sheet's p99.5 to 3–6.5 %: `floatingTop` asked and the preview lost the outline. The curved part must also cover
+    /// ≥ `curvedTopArea` 8 % of the outline (the joined bowl: 16 %; a thumb: 1–2 %) — back to no verdict, straightened.
+    /// A drawing held 10 cm up is asked (`tallAtEdge`, about the arm reaching in, as before) and still straightened.
+    @Test func thumbOnAHeldDrawingIsNoCurvedTop() {
+        var movedP995 = 0
+        for share in [0.007, 0.01, 0.02] {
+            for high in [0.01, 0.015] {
+                for dist in [0.3, 0.4] {
+                    let thumb = Round5Scene.thumbOnSheet(share: share, high: high)
+                    let s = KindClassifier.classify(depth: Round5Scene.handHeld(dist: dist, thumb: thumb),
+                                                    paperQuad: Round5Scene.handHeldSheet, outlineTrusted: false)
+                    let label = "\(share) of the sheet, \(high) m, \(dist) m"
+                    #expect(s.kind == nil && s.reason == "edgeObject" && s.scores.outlineOnObject, "\(label)")
+                    #expect((s.scores.sheetRaised ?? 1) < KindClassifier.curvedTopArea, "\(label)")
+                    #expect(!KindClassifier.flatRenderSkipsOutline(s), "\(label)")
+                    if (s.scores.sheetP995 ?? 0) >= KindClassifier.curvedTop { movedP995 += 1 }
+                }
+            }
+        }
+        #expect(movedP995 >= 6)   // p99.5 alone would have asked about most of them (11 of 12 in the port)
+        let bowl = KindClassifier.classify(depth: Round5Scene.b(joined: true), paperQuad: Round5Scene.bSheet,
+                                           outlineTrusted: false)
+        #expect(bowl.reason == "floatingTop" && (bowl.scores.sheetRaised ?? 0) >= KindClassifier.curvedTopArea)
+        let up = KindClassifier.classify(depth: Round5Scene.handHeld(lift: 0.10), paperQuad: Round5Scene.handHeldSheet,
+                                         outlineTrusted: false)
+        #expect(up.kind == .craft && up.reason == "tallAtEdge" && up.scores.outlineOnObject)
+        #expect(up.action(current: .flat) == .suggest(.craft))
+        #expect(!KindClassifier.flatRenderSkipsOutline(up))
     }
 
     /// The earlier cards keep their answers: the hand-held drawing (no verdict, straightened), the heart (switch, not

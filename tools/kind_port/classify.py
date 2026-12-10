@@ -54,6 +54,8 @@ STRONG_HEIGHT = 0.035
 # a floating outline (>= 3.5 cm) the middle of the photo can't judge (its object is joined to something off the photo)
 # but whose surface is clearly not a sheet (the smooth-surface residual's p99.5 >= 3 %: a bowl's soup and walls) asks
 CURVED_TOP = 0.03
+# …over a large part of it (review of 814b49b: a thumb on a held sheet moves p99.5 too, but covers ~1–2 % of it)
+CURVED_AREA = 0.08
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -476,7 +478,8 @@ def classify(depth, paper_quad, trusted=True, focus=None):
                     r = judged_on_middle(c, r)
                     if c['reason'] != 'tall':
                         r['conf'] = min(r['conf'], UNCERTAIN)
-                elif fc == 'top' and r['kind'] != 'craft' and (r['s'].get('sheetP995') or 0) >= CURVED_TOP:
+                elif (fc == 'top' and r['kind'] != 'craft' and (r['s'].get('sheetP995') or 0) >= CURVED_TOP
+                      and (r['s'].get('sheetRaised') or 0) >= CURVED_AREA):
                     r = dict(kind='craft', conf=0.6, reason='floatingTop', s=r['s'])
                 elif fc == 'band':
                     if r['kind'] == 'craft':

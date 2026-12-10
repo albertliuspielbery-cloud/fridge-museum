@@ -316,15 +316,18 @@ and the iPad in its case switched correctly at craft 0.92.
   melamine bowl (outline on the room behind, middle: ring ≥ 70 %, edgeObj 0, several cm) was only asked; now switched.
 - Floating outline (`KindClassifier.floatBand`, untrusted outlines only): `.top` (`outlineOnObject`, ≥ 3.5 cm) — when
   the outline's own verdict isn't craft, the middle of the photo's is used (`judgedOnMiddle`; capped unless "tall");
-  when that isn't craft either and the floating surface is curved (`sheetP995` ≥ `curvedTop` 3 %; a held sheet is
-  flat) → craft 0.6 `floatingTop` (ask). `.band` (`objectTopHeight` ≥ `floatMinHeight` 2 cm, < 3.5 cm) — a craft
+  when that isn't craft either and the floating surface is curved over a large part (`sheetP995` ≥ `curvedTop` 3 % and
+  `sheetRaised` ≥ `curvedTopArea` 8 %: the joined bowl 16 %) → craft 0.6 `floatingTop` (ask). (Review of 814b49b: a
+  held sheet is flat only without a finger on it — a thumb, 1–2 % of the sheet and 1–1.5 cm, moves p99.5 to 3–6.5 %;
+  p99.5 alone asked about 11 of 12 such drawings and dropped their outline.) `.band` (`objectTopHeight` ≥ `floatMinHeight` 2 cm, < 3.5 cm) — a craft
   verdict on the outline, or the middle's craft ≥ `suggestConfidence`, is capped at `uncertainCap` (ask, never silent,
   never a switch; card "outline floats ~3.2cm → middle of photo, ask only"). Below 2 cm: unchanged. The white bowl
   (outline on its inside, ~5.6 cm) switches when the bowl stands alone; joined by depth to plates running off the photo
   (edgeObj, as its card) the middle has no verdict (like a hand-held drawing) and `floatingTop` asks. The power bank
   (3.2 cm, nothing asked) now asks.
 - `KindClassifier.flatRenderSkipsOutline` (replaces `outlineIsObjectTop`, used by `renderDetection`): craft ≥
-  `suggestConfidence` (switch or question) and the outline was rejected or floats (`outlineOnObject` or
+  `suggestConfidence` (switch or question), not `tallAtEdge` (that question is about what reaches in from the photo's
+  edge — a sheet held 10 cm up stays asked and straightened), and the outline was rejected or floats (`outlineOnObject` or
   `objectTopHeight` ≥ 2 cm) → the flat render uses the whole photo, the outline is the crop tool's start, so 保持畫作 / 改回畫作
   after depth's craft verdict never show a warped strip or a blank top. A hand-held drawing (no verdict) is still
   straightened. Trade-off: a drawing on a 2–3.5 cm box under a detector outline is now asked and, if kept, not

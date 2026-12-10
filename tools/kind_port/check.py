@@ -714,9 +714,10 @@ expect("heart with a non-metric disparity: object top by the relative 10 %, only
 
 def skips_outline(r):
     """KindClassifier.flatRenderSkipsOutline (12/10 round 5; was outlineIsObjectTop): the flat preview doesn't warp to
-    the outline (whole photo instead) — a craft verdict (switch or question) on a rejected or floating outline."""
+    the outline (whole photo instead) — a craft verdict (switch or question) on a rejected or floating outline; not
+    tallAtEdge (about something reaching in from the photo's edge, not the outline: review of 814b49b)."""
     sc = r['s']
-    if r['kind'] != 'craft' or r['conf'] < 0.55:
+    if r['kind'] != 'craft' or r['reason'] == 'tallAtEdge' or r['conf'] < 0.55:
         return False
     rejected = any(sc.get('fallback', '').startswith(x) for x in K.FALLBACK_REASONS)
     return bool(rejected or sc.get('objectTop') or (sc.get('objectTopHeight') or 0) >= K.FLOAT_MIN)
@@ -824,6 +825,46 @@ expect("C: a 3.2 cm power bank (2–3.5 cm band), the middle says craft → asks
 r = K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)
 expect("hand-held drawing: floats 6 cm but flat (no curved top) and its arm reaches the edge → no verdict, warped",
        r['kind'] is None and not skips_outline(r) and r['s']['sheetP995'] < K.CURVED_TOP)
+
+
+def held_with(lift=0.06, dist=0.3, thumb=None):
+    """KindRealDataTests.Round5Scene.handHeld: a drawing held `lift` above a table at `dist`, the arm to the photo's left
+    edge, and a thumb pressing on its front (x0, x1, y0, y1 in the photo, its height above the sheet)."""
+    def h(x, y):
+        if thumb is not None and thumb[0] <= x <= thumb[1] and thumb[2] <= y <= thumb[3]:
+            return lift + thumb[4]
+        return lift if (0.25 <= x <= 0.75 and 0.25 <= y <= 0.75) or (x < 0.25 and 0.45 <= y <= 0.6) else 0.0
+    return smap(columns=120, rows=160, table=lambda x, y: 1 / dist + 2.0 * (y - 0.5), height=h)
+
+
+def thumb_on_sheet(share, high):
+    """A thumb at the sheet's left edge (where the arm is), `share` of the 0.5 × 0.5 sheet, `high` above it."""
+    half = share * 0.25 / 0.05 / 2
+    return (0.25, 0.30, 0.525 - half, 0.525 + half, high)
+
+
+# review of 814b49b: a thumb on a held sheet moved p99.5 to 3–6.5 % → floatingTop asked, whole-photo preview
+HELD_Q = quad(0.25, 0.25, 0.75, 0.75)
+grid = [(sh, hi, d) for sh in (0.007, 0.01, 0.02) for hi in (0.01, 0.015) for d in (0.3, 0.4)]
+saved = K.CURVED_AREA
+K.CURVED_AREA = 0.0
+asked_before = sum(K.classify(held_with(dist=d, thumb=thumb_on_sheet(sh, hi)), HELD_Q, trusted=False)['reason'] == 'floatingTop'
+                   for sh, hi, d in grid)
+K.CURVED_AREA = saved
+expect(f"held drawing + thumb, p99.5 only (814b49b): {asked_before} of {len(grid)} asked (floatingTop)", asked_before >= 6)
+for sh, hi, d in grid:
+    r = K.classify(held_with(dist=d, thumb=thumb_on_sheet(sh, hi)), HELD_Q, trusted=False)
+    expect(f"held drawing + {sh * 100:.1f} % thumb {hi * 100:.1f} cm at {d} m (p99.5 {r['s']['sheetP995'] * 100:.1f} %, "
+           f"area {r['s']['sheetRaised'] * 100:.1f} %): no verdict, warped",
+           r['kind'] is None and r['reason'] == 'edgeObject' and not skips_outline(r))
+r = K.classify(smap(columns=120, rows=160, noise=0.008, table=b_table, height=lambda x, y: max(b_bowl(x, y), b_plates(x, y, True))),
+               B_Q, trusted=False)
+expect(f"B joined: the curved top covers {r['s']['sheetRaised'] * 100:.0f} % of the outline (>= 8 %): still asks",
+       r['reason'] == 'floatingTop' and r['s']['sheetRaised'] >= K.CURVED_AREA)
+r = K.classify(held_with(lift=0.10), HELD_Q, trusted=False)
+expect("a drawing held 10 cm up: tallAtEdge asks (as before), still straightened to its outline",
+       r['kind'] == 'craft' and r['reason'] == 'tallAtEdge' and K.action(r, 'flat') == 'suggest' and r['s']['objectTop']
+       and not skips_outline(r))
 expect("heart: switches, not warped", skips_outline(K.classify(heart, HEART_Q, trusted=False)))
 r = K.classify(drawing_on_a_box(0.22, 0.015), quad(0.2, 0.25, 0.8, 0.75), trusted=False)
 expect("drawing on a 1.5 cm book at 0.22 m: below 2 cm, as before (no band, kept, warped)",

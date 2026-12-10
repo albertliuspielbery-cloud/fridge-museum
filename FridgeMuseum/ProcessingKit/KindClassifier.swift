@@ -432,7 +432,8 @@ enum KindClassifier {
     /// - ≥ `objectTopHeight` (an object's top): when the inside's own verdict isn't craft (the bowl under the outline is
     ///   joined to something running off the photo: edgeObject), the middle of the photo judges the whole object (only
     ///   asks unless it says `tall`); when that has no craft verdict either, a clearly curved top (the smooth surface
-    ///   leaves `curvedTop` or more at p99.5: soup and walls; a held sheet is flat) still asks (`floatingTop`, 0.6).
+    ///   leaves `curvedTop` or more at p99.5, over ≥ `curvedTopArea` of the outline: soup and walls; a held sheet is
+    ///   flat — a thumb on it moves p99.5 too, but covers ~1–2 %) still asks (`floatingTop`, 0.6).
     /// - `floatMinHeight` … `objectTopHeight` (a 3 cm power bank — or a drawing on a 3 cm box): a craft verdict, its own
     ///   or the middle of the photo's, only asks.
     /// A rejected outline's middle-of-photo verdict may switch when that analysis is clean: a full verdict (`tall`,
@@ -440,6 +441,7 @@ enum KindClassifier {
     /// ≥ `strongObject` of the region and ≥ `strongHeight` tall. Otherwise it only asks, as before.
     static let floatMinHeight = 0.02
     static let curvedTop = 0.03
+    static let curvedTopArea = 0.08
     static let strongInliers = 0.7
     static let strongObject = 0.05
     static let strongHeight = 0.035
@@ -523,7 +525,8 @@ enum KindClassifier {
                         if center.kind == .craft {
                             result = judgedOnMiddle(center, outline: result.scores)
                             if center.reason != "tall" { result.confidence = min(result.confidence, uncertainCap) }
-                        } else if (result.scores.sheetP995 ?? 0) >= curvedTop {
+                        } else if (result.scores.sheetP995 ?? 0) >= curvedTop,
+                                  (result.scores.sheetRaised ?? 0) >= curvedTopArea {
                             result = KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "floatingTop",
                                                     scores: result.scores)
                         }
@@ -558,9 +561,12 @@ enum KindClassifier {
     /// verdict (switch or question) and the outline was rejected (its ring is no table: the room behind, 12/10 round 5)
     /// or floats ≥ `floatMinHeight` (an object's top: a heart, a bowl, a power bank). The whole photo is used instead,
     /// the outline is the crop tool's start, so 保持畫作 never shows a warped strip or a blank face. A hand-held drawing
-    /// floats too, but depth has no verdict on it (the arm runs to the photo's edge): it is still straightened.
+    /// floats too, but depth has no verdict on it (the arm runs to the photo's edge): it is still straightened — and so
+    /// is one held high enough for `tallAtEdge` (that question is about what reaches in from the edge, not the outline).
     static func flatRenderSkipsOutline(_ s: KindSuggestion) -> Bool {
-        guard s.kind == .craft, s.confidence >= KindSuggestion.suggestConfidence else { return false }
+        guard s.kind == .craft, s.reason != "tallAtEdge", s.confidence >= KindSuggestion.suggestConfidence else {
+            return false
+        }
         let rejected = fallbackReasons.contains { s.scores.fallback.hasPrefix($0) }
         return rejected || s.scores.outlineOnObject || (s.scores.objectTopHeight ?? 0) >= floatMinHeight
     }
