@@ -98,6 +98,8 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// whether only a depth edge keeps it apart from something running off the photo's edge (`splitMinShare`).
     var largestHigh = 0.0
     var largestSplit = false
+    /// …and that piece is big and clearly tall, so the split doesn't hold the verdict to a question (12/10 round 6).
+    var splitSure = false
     var peak = 0.0
     /// …that peak in metres (× the table's distance under the subject), when the disparity looks metric.
     var peakHeight: Double?
@@ -125,6 +127,9 @@ struct KindScores: Sendable, Equatable, Encodable {
     var outlineOnObject = false
     /// …and how high it floats (metres: p50 × the table's distance under it), when the disparity looks metric.
     var objectTopHeight: Double?
+    /// 12/10 round 6: the outline floated this high and was furniture-sized — a table top (`KindClassifier.tableTopHeight`);
+    /// the verdict is about what lies on it, measured on its own plane.
+    var tableTopHeight: Double?
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -173,7 +178,7 @@ struct KindScores: Sendable, Equatable, Encodable {
             if measured {
                 out.append("relief p50 \(pct(p50)) p90 \(pct(p90)) p98 \(pct(p98))")
                 let edgeTop = highAtEdge > 0 ? " (peak \(pct(edgePeak)))" : ""
-                let split = largestSplit ? " split" : ""
+                let split = largestSplit ? (splitSure ? " split (sure)" : " split") : ""
                 let top = tallest > peak ? " top \(pct(tallest))" : ""
                 out.append("raised \(pct(raised)) high \(pct(high)) edgeObj \(pct(highAtEdge))\(edgeTop) · obj \(pct(largestHigh))\(split) peak \(pct(peak))\(top) elong \(String(format: "%.1f", elongation)) · rim \(pct(edgeShare))")
                 if let sheetP98, let sheetRaised {
@@ -194,6 +199,10 @@ struct KindScores: Sendable, Equatable, Encodable {
                 out.append(String(format: "outline floats ~%.1fcm → middle of photo, ask only", h * 100))
             }
             if judgedOnMiddle, outlineOnObject { out.append("judged on the middle of the photo") }
+            if let t = tableTopHeight {
+                out.append(String(format: "outline floats ~%.1fcm, furniture-sized → a table top: judged on its own plane",
+                                  t * 100))
+            }
         } else {
             out.append("depth none")
         }
@@ -442,6 +451,24 @@ enum KindClassifier {
     static let floatMinHeight = 0.02
     static let curvedTop = 0.03
     static let curvedTopArea = 0.08
+    /// 12/10 round 6 (cards from the a6c4519 build). The tallest object on a sheet (`KindScores.tallest`, paper checks)
+    /// only counts when it lies on it: ≥ `tallestInside` of its high pixels inside the outline and ≥ `tallestMinShare`
+    /// of the outline (not a sliver of something beside it, not a glare speck on a clear sleeve: a folder of school
+    /// papers read "top 21.7 %" and was asked).
+    static let tallestInside = 0.5
+    static let tallestMinShare = 0.001
+    /// …without an outline, a big object (≥ `splitSureObject` of the region) kept apart from an edge object only by a
+    /// depth step may switch when it is clearly tall (peak ≥ `splitSureHeight`): a tumbler between a cup and a jar that
+    /// run off the photo was only asked.
+    static let splitSureObject = 0.10
+    static let splitSureHeight = 0.05
+    /// …a floating untrusted outline that is furniture-sized — ≥ `tableTopHeight` above the ring's plane, and
+    /// ≥ `tableTopArea` of the photo or running off its edge (`highAtEdge` ≥ `tableTopEdge`) — is a table top seen from
+    /// standing height (the ring is the floor), not an object's top: what lies on it is judged, on the table top's own
+    /// plane (`KindScores.tableTopHeight`, plane "top"). A drawing on a coffee table was asked "craft?".
+    static let tableTopHeight = 0.15
+    static let tableTopArea = 0.4
+    static let tableTopEdge = 0.5
     static let strongInliers = 0.7
     static let strongObject = 0.05
     static let strongHeight = 0.035
@@ -503,6 +530,12 @@ enum KindClassifier {
         let usable: Quad? = paperQuad.flatMap { q -> Quad? in q.isConvex && q.area >= 0.05 && q.area <= 0.97 ? q : nil }
         let quad: Quad? = aligned ? usable : nil
         var result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base)
+        if quad != nil, result.reason == "tableTop" {
+            // 12/10 round 6: the outline is a table top (the ring is the floor): judge what lies on it, on its plane.
+            var onTop = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, onTop: true)
+            onTop.scores.tableTopHeight = result.scores.tableTopHeight
+            result = onTop
+        }
         if !aligned, usable != nil {
             result.scores.fallback = String(format: "fov ×%.2f", base.fovRatio ?? 0)
         }
@@ -563,12 +596,21 @@ enum KindClassifier {
     /// the outline is the crop tool's start, so 保持畫作 never shows a warped strip or a blank face. A hand-held drawing
     /// floats too, but depth has no verdict on it (the arm runs to the photo's edge): it is still straightened — and so
     /// is one held high enough for `tallAtEdge` (that question is about what reaches in from the edge, not the outline).
+    ///
+    /// 12/10 round 6: `s` may be the editor's answer with the photo's cues (`combine`): a rejected outline the cues ask
+    /// about (a hairbrush, a globe: depth had no verdict) isn't warped to either. A cue verdict counts only there.
     static func flatRenderSkipsOutline(_ s: KindSuggestion) -> Bool {
         guard s.kind == .craft, s.reason != "tallAtEdge", s.confidence >= KindSuggestion.suggestConfidence else {
             return false
         }
-        let rejected = fallbackReasons.contains { s.scores.fallback.hasPrefix($0) }
+        let rejected = outlineRejected(s.scores)
+        guard s.basis == .depth else { return rejected }
         return rejected || s.scores.outlineOnObject || (s.scores.objectTopHeight ?? 0) >= floatMinHeight
+    }
+
+    /// The outline's ring was no table (`fallbackReasons`): the middle of the photo was judged instead.
+    static func outlineRejected(_ s: KindScores) -> Bool {
+        fallbackReasons.contains { s.fallback.hasPrefix($0) }
     }
 
     /// How an (untrusted) outline floats: `.top` — an object's top (`outlineOnObject`); `.band` — 2–3.5 cm; nil.
@@ -605,7 +647,9 @@ enum KindClassifier {
     }
 
     /// One region's verdict: the sheet (`quad`), or the middle of the photo (nil). `outlineTrusted`: see `classify`.
-    private static func evaluate(_ map: DepthMap, quad: Quad?, outlineTrusted: Bool, base: KindScores) -> KindSuggestion {
+    /// `onTop`: the outline is a table top (`tableTopHeight`): its own readings are the plane (12/10 round 6).
+    private static func evaluate(_ map: DepthMap, quad: Quad?, outlineTrusted: Bool, base: KindScores,
+                                 onTop: Bool = false) -> KindSuggestion {
         let w = map.width, h = map.height, n = w * h
         var s = base
 
@@ -658,7 +702,13 @@ enum KindClassifier {
             everything.reserveCapacity(n)
             for i in 0..<n where nearEnough(i) { everything.append(i) }
         }
-        let fitPoints = useRing ? ring : everything
+        var fitPoints = useRing ? ring : everything
+        if onTop {
+            fitPoints = []
+            fitPoints.reserveCapacity(subjectCount)
+            for i in 0..<n where subject[i] != 0 && nearEnough(i) { fitPoints.append(i) }
+            s.planeSource = "top"
+        }
         guard var fit = TablePlane.fit(map, points: fitPoints) else {
             return .unsure("noPlane", basis: .depth, scores: s)
         }
@@ -821,7 +871,11 @@ enum KindClassifier {
         }
         if let z = metricDistance(tableUnder) { s.peakHeight = s.peak * z }
         var tallest: Float = 0
-        for k in 1..<(cc.count + 1) where !atEdge[k] { tallest = max(tallest, peakOf[k]) }
+        // …only one lying on the subject (most of it inside, not a speck: 12/10 round 6)
+        for k in 1..<(cc.count + 1) where !atEdge[k] && Double(inSubject[k]) >= tallestInside * Double(cc.area[k])
+            && Double(inSubject[k]) >= tallestMinShare * total {
+            tallest = max(tallest, peakOf[k])
+        }
         s.tallest = Double(tallest)
         let ownHigh = s.high - s.highAtEdge
 
@@ -869,7 +923,10 @@ enum KindClassifier {
 
         // Noisy or low-quality depth, a table taken from the lower margin only, or (no outline) the main object kept
         // apart from the photo's edge only by a depth edge: at most a question.
-        let sure = fit.noise <= confidentNoise && !map.isLowQuality && !weak && !(quad == nil && s.largestSplit)
+        // (12/10 round 6: not when that piece is big and clearly tall — `splitSureObject`, `splitSureHeight`.)
+        s.splitSure = s.largestSplit && s.largestHigh >= splitSureObject && (s.peakHeight ?? 0) >= splitSureHeight
+        let sure = fit.noise <= confidentNoise && !map.isLowQuality && !weak
+            && !(quad == nil && s.largestSplit && !s.splitSure)
         let cap = sure ? 1.0 : uncertainCap
         func verdict(_ k: ArtworkKind, _ c: Double, _ why: String) -> KindSuggestion {
             KindSuggestion(kind: k, confidence: min(c, cap), basis: .depth, reason: why, scores: s)
@@ -896,6 +953,13 @@ enum KindClassifier {
             } else if s.p50 >= objectTopP50 {
                 s.outlineOnObject = true
                 objectTopUnsure = true
+            }
+            // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor).
+            if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight,
+               q.area >= tableTopArea || s.highAtEdge >= tableTopEdge {
+                s.outlineOnObject = false
+                s.tableTopHeight = top
+                return .unsure("tableTop", basis: .depth, scores: s)
             }
         }
         if tallArea || tallPeak {

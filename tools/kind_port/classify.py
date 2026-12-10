@@ -56,6 +56,20 @@ STRONG_HEIGHT = 0.035
 CURVED_TOP = 0.03
 # …over a large part of it (review of 814b49b: a thumb on a held sheet moves p99.5 too, but covers ~1–2 % of it)
 CURVED_AREA = 0.08
+# 12/10 round 6 (cards from the a6c4519 build):
+# - the tallest object on a sheet only counts when it is ON the sheet: >= TALLEST_INSIDE of its high pixels inside the
+#   outline and >= TALLEST_MIN of the outline (not a sliver of something beside it, not a glare speck on a sleeve)
+TALLEST_INSIDE = 0.5
+TALLEST_MIN = 0.001
+# - without an outline, a big object kept apart from an edge object only by a depth step may switch when it is clearly
+#   tall (a tumbler between a cup and a jar that run off the photo)
+SPLIT_SURE_OBJ = 0.10
+SPLIT_SURE_HEIGHT = 0.05
+# - a floating untrusted outline that is furniture-sized (>= 15 cm, and >= 40 % of the photo or running off its edge)
+#   is a table top, not an object's top: what lies on it is judged, on the table top's own plane
+TABLE_TOP_HEIGHT = 0.15
+TABLE_TOP_AREA = 0.4
+TABLE_TOP_EDGE = 0.5
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -189,7 +203,7 @@ def subject_mask(w, h, quad):
     return ((fx >= CENTER_MARGIN) & (fx <= 1 - CENTER_MARGIN) & (fy >= CENTER_MARGIN) & (fy <= 1 - CENTER_MARGIN)).astype(np.uint8)
 
 
-def evaluate(m, quad, base, trusted=True):
+def evaluate(m, quad, base, trusted=True, on_top=False):
     w, h, n = m.w, m.h, m.w * m.h
     s = dict(base)
     subject = subject_mask(w, h, quad)
@@ -212,6 +226,10 @@ def evaluate(m, quad, base, trusted=True):
     s['planeSource'] = 'ring' if use_ring else 'all'
     allpts = [i for i in range(n) if not (valid(m.d[i]) and m.d[i] < far_cut)]
     pts = ring if use_ring else allpts
+    if on_top:
+        # 12/10 round 6: the outline is a table top — its own readings are the plane
+        pts = [i for i in np.nonzero(subject != 0)[0] if not (valid(m.d[i]) and m.d[i] < far_cut)]
+        s['planeSource'] = 'top'
     f = fit(m, pts)
     if f is None:
         return unsure('noPlane', s)
@@ -319,8 +337,10 @@ def evaluate(m, quad, base, trusted=True):
         if not atEdge[k] and inS[k] > (0 if largest == 0 else inS[largest]):
             largest = k
     s['obj'] = s['peak'] = s['elong'] = 0.0
-    # the tallest object inside the subject that doesn't run off the photo (not just the largest one's peak)
-    s['tallest'] = max([peak[k] for k in range(1, cnt + 1) if not atEdge[k]] + [0.0])
+    # the tallest object inside the subject that doesn't run off the photo (not just the largest one's peak); round 6:
+    # only one that lies on it (most of it inside, not a speck)
+    s['tallest'] = max([peak[k] for k in range(1, cnt + 1) if not atEdge[k] and inS[k] >= TALLEST_INSIDE * cc['area'][k]
+                        and inS[k] >= TALLEST_MIN * total] + [0.0])
     s['split'] = largest > 0 and split[largest]
     if largest > 0:
         s['obj'] = inS[largest] / total
@@ -360,7 +380,10 @@ def evaluate(m, quad, base, trusted=True):
             s['sheetP98'] = float(sr[min(len(sr) - 1, int(len(sr) * 0.98))])
             s['sheetP995'] = float(sr[min(len(sr) - 1, int(len(sr) * 0.995))])
             s['sheetRaised'] = rs
-    cap = 1.0 if (f['noise'] <= CONF_NOISE and not m.low and not weak and not (quad is None and s['split'])) else UNCERTAIN
+    big_split = s['split'] and s['obj'] >= SPLIT_SURE_OBJ and (s['peakHeight'] or 0) >= SPLIT_SURE_HEIGHT
+    s['splitSure'] = big_split
+    cap = 1.0 if (f['noise'] <= CONF_NOISE and not m.low and not weak
+                  and not (quad is None and s['split'] and not big_split)) else UNCERTAIN
 
     def verdict(k, c, why):
         return dict(kind=k, conf=min(c, cap), reason=why, s=s)
@@ -384,6 +407,12 @@ def evaluate(m, quad, base, trusted=True):
         elif s['p50'] >= OBJTOP_P50:
             s['objectTop'] = True
             objtop_unsure = True
+        h = s.get('objectTopHeight')
+        if h is not None and h >= TABLE_TOP_HEIGHT and (quad_area(quad) >= TABLE_TOP_AREA or s['edge'] >= TABLE_TOP_EDGE):
+            # 12/10 round 6: furniture-sized — a table top (the floor is the ring), not an object's top
+            s['objectTop'] = False
+            s['tableTopHeight'] = h
+            return unsure('tableTop', s)
     if tallArea or tallPeak:
         if quad is not None and s['objectTop']:
             # the outline is the top of an object (round 4): judged as that object, no sheet checks
@@ -462,6 +491,10 @@ def classify(depth, paper_quad, trusted=True, focus=None):
         return unsure('flatMap', base)
     quad = paper_quad if (paper_quad is not None and 0.05 <= quad_area(paper_quad) <= 0.97) else None
     r = evaluate(m, quad, base, trusted)
+    if quad is not None and r['reason'] == 'tableTop':
+        t = evaluate(m, quad, base, trusted, on_top=True)
+        t['s']['tableTopHeight'] = r['s']['tableTopHeight']
+        r = t
     if quad is not None:
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
             c = evaluate(m, None, base)

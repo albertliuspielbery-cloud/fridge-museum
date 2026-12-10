@@ -253,6 +253,25 @@ enum PaperCandidateScoring {
         return best.pick
     }
 
+    /// 12/10 round 6: paper outlines lying inside a table top that the brightness detector took for the paper (depth
+    /// said so): fully inside it, at most `nestedMaxShare` of it, at least `nestedMinArea` of the photo, sheet-like
+    /// (aspect score ≥ 0.9) and scoring at least `suggestionScore` — best first. (`pick` prefers inner outlines only
+    /// on a tray and never trades a confident detector outline for a weaker one; here the outer one is known to be no
+    /// sheet.)
+    static func sheetsOnTable(_ candidates: [PaperCandidate], table: Quad, imageAspect: Double) -> [PaperCandidate] {
+        var found: [(candidate: PaperCandidate, score: Double)] = []
+        for c in candidates where c.quad.isConvex && contains(table, c.quad) {
+            guard c.quad.area <= table.area * nestedMaxShare, c.quad.area >= nestedMinArea,
+                  aspectScore(sheetAspect(c.quad, imageAspect: imageAspect)) >= 0.9 else { continue }
+            let s = score(c, imageAspect: imageAspect)
+            if s >= suggestionScore { found.append((candidate: c, score: s)) }
+        }
+        return found.sorted { $0.score > $1.score }.map { $0.candidate }
+    }
+
+    static let nestedMaxShare = 0.85
+    static let nestedMinArea = 0.03
+
     /// The kind of Vision document 1.2.1 looked at (confidence ≥ 0.5, plausible size).
     static func isStrongDocument(_ c: PaperCandidate) -> Bool {
         c.source == .document && c.confidence >= 0.5 && c.quad.area >= 0.12

@@ -182,6 +182,42 @@ enum PaperDetector {
         return Result(quad: q, isGuess: false, score: b.score, candidate: q, fit: b.fit, areaFraction: b.af)
     }
 
+    /// 12/10 round 6: the detector on `outer` alone — a table top it took for the paper (depth said so). Everything
+    /// outside `outer` is painted with the colour just inside its sides (the median of a band 10 % deep: the table's),
+    /// so the sheet lying on the table is what stands out, as on an empty table. nil when nothing confident is found
+    /// inside `outer` (at most 85 % of it).
+    static func detectInside(_ outer: Quad, in img: RGBA8Image) -> Result? {
+        let w = img.width, h = img.height
+        guard outer.isConvex, w > 8, h > 8 else { return nil }
+        let inner = outer.scaledAboutCenter(0.9)
+        var rs: [UInt8] = [], gs: [UInt8] = [], bs: [UInt8] = []
+        var outside: [Int] = []
+        for y in 0..<h {
+            let fy = (Double(y) + 0.5) / Double(h)
+            for x in 0..<w {
+                let fx = (Double(x) + 0.5) / Double(w)
+                let i = y * w + x
+                if !outer.containsNormalized(x: fx, y: fy) {
+                    outside.append(i)
+                } else if !inner.containsNormalized(x: fx, y: fy) {
+                    rs.append(img.pixels[i * 4]); gs.append(img.pixels[i * 4 + 1]); bs.append(img.pixels[i * 4 + 2])
+                }
+            }
+        }
+        guard rs.count >= 16 else { return nil }
+        func median(_ a: [UInt8]) -> UInt8 { a.sorted()[a.count / 2] }
+        let r = median(rs), g = median(gs), b = median(bs)
+        var painted = img
+        for i in outside {
+            painted.pixels[i * 4] = r; painted.pixels[i * 4 + 1] = g; painted.pixels[i * 4 + 2] = b
+            painted.pixels[i * 4 + 3] = 255
+        }
+        let found = detectFull(painted)
+        guard !found.isGuess, found.quad.isConvex, PaperCandidateScoring.contains(outer, found.quad),
+              found.quad.area <= outer.area * 0.85 else { return nil }
+        return found
+    }
+
     /// Snaps a quad from Vision to the strongest straight edges nearby (±2 % of the long edge) when that clearly
     /// raises the edge contrast. Returns the (possibly unchanged) quad and the robust edge contrast of the result.
     /// Exactly the 1.2.1 function (raw contrast, -1 only when no side could be measured).

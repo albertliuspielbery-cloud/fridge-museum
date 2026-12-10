@@ -333,6 +333,31 @@ and the iPad in its case switched correctly at craft 0.92.
   straightened. Trade-off: a drawing on a 2–3.5 cm box under a detector outline is now asked and, if kept, not
   straightened (crop corners preset).
 
+12/10 sixth round (ten cards taken with the a6c4519 build — round 5 never reached the phone; each was first run through
+the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Tests`, `check.py`):
+- Table top: an untrusted outline whose `objectTopHeight` ≥ `tableTopHeight` 15 cm and whose area ≥ `tableTopArea`
+  40 % or whose raised part runs off the photo (`highAtEdge` ≥ `tableTopEdge` 50 %) is furniture, not an object's top:
+  `evaluate` returns "tableTop" and `classify` judges the outline again with the plane fitted on its own readings
+  (`onTop`, plane "top", `KindScores.tableTopHeight`, card "…furniture-sized → a table top: judged on its own plane").
+  A drawing on a coffee table shot from standing height (the detector's 57 % outline = the table top, the ring = the
+  floor, ~27 cm) was tallAtEdge (asked); now flat. `ImageProcessor.renderDetection` then looks for the sheet on it
+  (`sheetOnTable`): the detection's other candidates (`candidateCache`) and `PaperDetector.detectInside` (the detector
+  on the table top alone, everything outside painted with the colour of a band just inside it), filtered by
+  `PaperCandidateScoring.sheetsOnTable` (inside, ≤ `nestedMaxShare` 85 % of it, ≥ `nestedMinArea` 3 % of the photo,
+  aspect score ≥ 0.9, score ≥ `suggestionScore`, best first) and kept when depth says it lies flat on the table (no
+  craft verdict, no float band, not rejected); none → the table top stays the outline.
+- `tallest` counts an object only when ≥ `tallestInside` 50 % of its high pixels are inside the subject and they are
+  ≥ `tallestMinShare` 0.1 % of it. A folder of school papers (Vision, liftedPaper otherwise) read "top 21.7 %" and was
+  asked (someRelief): a glare speck or a sliver of something beside the outline. The round-3 review's 10 cm post (≈
+  0.14 %) and 3 cm clay still count.
+- No outline, `largestSplit`: no longer capped when the piece is ≥ `splitSureObject` 10 % and its peak ≥
+  `splitSureHeight` 5 cm (`KindScores.splitSure`, card "split (sure)"): a tumbler between a cup and a jar running off
+  the photo's edges was asked at 0.70; now switched.
+- Render: `flatRenderSkipsOutline` takes the editor's answer with the photo's cues; for a cue verdict only a rejected
+  outline (`outlineRejected`) counts. `renderDetection` asks for the cues (`suggestKind(…, current: .flat, imageCues:
+  true)`) when the outline was rejected and depth needs them: a hairbrush and a globe (rejected outlines, cues asked)
+  were warped strips; now the whole photo. `objectTopCache` became `renderCache` (the render detection itself).
+
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
 thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3σ), < 2 % raised) → flat 0.9. A high

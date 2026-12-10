@@ -132,8 +132,11 @@ actor ImageProcessor {
     private var depthCache: [String: DepthMap?] = [:]
     private var raisedCache: [String: RaisedRegion?] = [:]
     private var kindCache: [String: KindSuggestion] = [:]
-    /// 12/9 round 4: the detector's outline floats above the table (an object's top), per artwork (`renderDetection`).
-    private var objectTopCache: [String: Bool] = [:]
+    /// What a flat render warps to, per artwork (`renderDetection`): the detection, the whole photo (12/9 round 4: the
+    /// detector's outline is an object's top) or the sheet on a table top (12/10 round 6).
+    private var renderCache: [String: PaperDetection] = [:]
+    /// The paper candidates of the last detection, per artwork (12/10 round 6: a sheet nested in a table top).
+    private var candidateCache: [String: [PaperCandidate]] = [:]
 
     init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -250,7 +253,8 @@ actor ImageProcessor {
         depthCache = depthCache.filter { !$0.key.hasPrefix(prefix) }
         raisedCache = raisedCache.filter { !$0.key.hasPrefix(prefix) }
         kindCache = kindCache.filter { !$0.key.hasPrefix(prefix) }
-        objectTopCache = objectTopCache.filter { !$0.key.hasPrefix(prefix) }
+        renderCache = renderCache.filter { !$0.key.hasPrefix(prefix) }
+        candidateCache = candidateCache.filter { !$0.key.hasPrefix(prefix) }
     }
 
     // MARK: - 1.5 Depth: 自動判斷畫作／勞作, depth-assisted cut-out
@@ -370,6 +374,8 @@ actor ImageProcessor {
         if let d = document, d.confidence >= 0.5, d.original.isPlausible { result.document = d.refined }
         if let q = det.candidate, q.isConvex { result.detectorScore = det.score }
         detections[key] = result
+        if candidateCache.count >= 24 { candidateCache.removeAll() }
+        candidateCache[key] = candidates
         return result
     }
 
@@ -377,39 +383,70 @@ actor ImageProcessor {
     func cachedDetection(id: UUID) -> PaperDetection? { detections[id.uuidString] }
 
     /// Where the crop tool's corners start when the whole photo is used (cached, no detection run): the best weak
-    /// outline — or, 12/9 round 4, the detector's outline the render didn't warp to because it is an object's top.
+    /// outline — or, 12/9 round 4, the detector's outline the render didn't warp to (an object's top, a rejected one).
     func cachedCropSuggestion(id: UUID) -> Quad? {
         let key = id.uuidString
         guard let detection = detections[key] else { return nil }
-        if objectTopCache[key] == true, !detection.isGuess { return detection.quad }
+        if let render = renderCache[key], render.isGuess, !detection.isGuess, let s = render.suggestion { return s }
         return detection.suggestion
     }
 
     /// The outline a flat render warps to (`detectPaper`, `detectCorners`, a flat render without corners). 12/9 round 4:
     /// a brightness-detector outline that is no sheet — depth has a craft verdict and the outline floats (an object's top:
-    /// a stuffed heart, a bowl, a power bank) or was rejected (12/10 round 5: it lay on the room behind) —
+    /// a stuffed heart, a bowl, a power bank) or was rejected (12/10 round 5: it lay on the room behind; round 6: also
+    /// when depth had no verdict there and the photo's cues ask — a hairbrush, a globe) —
     /// (`KindClassifier.flatRenderSkipsOutline`): the whole photo is used instead, the outline becomes the crop tool's
-    /// starting corners (`cachedCropSuggestion`). A hand-held drawing (no verdict), Vision outlines, guesses and photos
-    /// without depth: unchanged.
-    /// The kind check keeps reading the detection itself (`detectPaperSync`).
+    /// starting corners (`cachedCropSuggestion`). 12/10 round 6: an outline that is a table top (depth:
+    /// `KindScores.tableTopHeight`) is replaced by the sheet lying on it when one is found (`sheetOnTable`), else kept
+    /// (warping the table top straightens what lies on it). A hand-held drawing (no verdict), Vision outlines, guesses
+    /// and photos without depth: unchanged. The kind check keeps reading the detection itself (`detectPaperSync`).
     private func renderDetection(id: UUID, data: Data) -> PaperDetection {
         let detection = detectPaperSync(id: id, data: data)
         guard !detection.isGuess, detection.method == .detector else { return detection }
         let key = id.uuidString
-        let floats: Bool
-        if let known = objectTopCache[key] {
-            floats = known
-        } else {
+        if let known = renderCache[key] { return known }
+        var render = detection
+        if let depth = depthMap(id: id, originalData: data) {
             let photo = PhotoInfo.read(from: data)
-            floats = depthMap(id: id, originalData: data).map {
-                KindClassifier.flatRenderSkipsOutline(KindClassifier.classify(depth: $0, paperQuad: detection.quad,
-                                                                              outlineTrusted: false, photo: photo))
-            } ?? false
-            if objectTopCache.count >= 24 { objectTopCache.removeAll() }
-            objectTopCache[key] = floats
+            var s = KindClassifier.classify(depth: depth, paperQuad: detection.quad, outlineTrusted: false, photo: photo)
+            if s.scores.tableTopHeight != nil {
+                if let sheet = sheetOnTable(id: id, data: data, table: detection.quad, depth: depth, photo: photo) {
+                    render = sheet
+                }
+            } else {
+                if KindClassifier.outlineRejected(s.scores), KindClassifier.needsImageCues(s) {
+                    s = suggestKind(id: id, originalData: data, current: .flat, imageCues: true)
+                }
+                if KindClassifier.flatRenderSkipsOutline(s) {
+                    render = PaperDetection(quad: .full, isGuess: true, method: .none, suggestion: detection.quad)
+                }
+            }
         }
-        guard floats else { return detection }
-        return PaperDetection(quad: .full, isGuess: true, method: .none, suggestion: detection.quad)
+        if renderCache.count >= 24 { renderCache.removeAll() }
+        renderCache[key] = render
+        return render
+    }
+
+    /// 12/10 round 6: the sheet lying on a table top the brightness detector took for the paper — a paper candidate
+    /// inside it (Vision's, or the detector run again on the table top alone: `PaperDetector.detectInside`), sheet-like
+    /// (`PaperCandidateScoring.sheetsOnTable`), lying flat on the table (depth: no craft verdict, not floating, its
+    /// ring a table). nil: none found (the table top stays the outline).
+    private func sheetOnTable(id: UUID, data: Data, table: Quad, depth: DepthMap, photo: PhotoInfo?) -> PaperDetection? {
+        guard let small = try? smallImage(id: id, data: data) else { return nil }
+        let aspect = Double(small.width) / Double(max(1, small.height))
+        var candidates = candidateCache[id.uuidString] ?? []
+        if let inner = PaperDetector.detectInside(table, in: small) {
+            let e = PaperDetector.edgeMeasure(inner.quad, planes: PaperDetector.Planes(small))
+            candidates.append(PaperCandidate(quad: inner.quad, source: .detector, confidence: inner.score,
+                                             edgeSupport: e.contrast, fit: inner.fit, edgeSides: e.sides))
+        }
+        for c in PaperCandidateScoring.sheetsOnTable(candidates, table: table, imageAspect: aspect) {
+            let s = KindClassifier.classify(depth: depth, paperQuad: c.quad, outlineTrusted: false, photo: photo)
+            guard s.kind != .craft, KindClassifier.floatBand(s.scores) == nil, !KindClassifier.outlineRejected(s.scores),
+                  s.scores.tableTopHeight == nil else { continue }
+            return PaperDetection(quad: c.quad, isGuess: false, method: c.source == .detector ? .detector : .vision)
+        }
+        return nil
     }
 
     /// Small upright copy for paper detection and edge fill.
@@ -475,7 +512,7 @@ actor ImageProcessor {
         guard let cg = makeCGImage(&rgba, whiteStrokes: recipe.activeStrokes) else { throw ProcessingError.renderFailed }
 
         var notes: [ProcessingNote] = []
-        if let det = detections[id.uuidString], det.isGuess || objectTopCache[id.uuidString] == true, quad == .full {
+        if let det = detections[id.uuidString], det.isGuess || renderCache[id.uuidString]?.isGuess == true, quad == .full {
             notes.append(.paperNotFound)
         }
         if model.mode == .colored { notes.append(.notWhitePaper) }

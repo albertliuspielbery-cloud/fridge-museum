@@ -720,6 +720,8 @@ def skips_outline(r):
     if r['kind'] != 'craft' or r['reason'] == 'tallAtEdge' or r['conf'] < 0.55:
         return False
     rejected = any(sc.get('fallback', '').startswith(x) for x in K.FALLBACK_REASONS)
+    if r.get('basis', 'depth') != 'depth':
+        return rejected                                   # 12/10 round 6: the photo's cues count on a rejected outline
     return bool(rejected or sc.get('objectTop') or (sc.get('objectTopHeight') or 0) >= K.FLOAT_MIN)
 
 
@@ -881,6 +883,217 @@ for name, q, m in [("contact book", book_q, sheet_scene(book_d, book_q, book_n, 
     r = K.classify(m, q, trusted=False)
     expect(f"{name} (detector, as before round 5: {r['reason']}): never switched, warped",
            K.action(r, 'flat') != 'switch' and not skips_outline(r))
+
+
+# ---- 12/10 round 6 (cards from the a6c4519 build, 1x; KindRealDataTests.Round6Scene / KindRound6Tests) ----
+def round5(fn):
+    """Runs fn with the rules of 2069f8d (round 5): every object counts for `tallest`, a split piece always caps
+    without an outline, no table-top rule."""
+    saved = K.TALLEST_INSIDE, K.TALLEST_MIN, K.SPLIT_SURE_OBJ, K.TABLE_TOP_HEIGHT
+    K.TALLEST_INSIDE, K.TALLEST_MIN, K.SPLIT_SURE_OBJ, K.TABLE_TOP_HEIGHT = 0.0, 0.0, 9.0, 9.0
+    try:
+        return fn()
+    finally:
+        K.TALLEST_INSIDE, K.TALLEST_MIN, K.SPLIT_SURE_OBJ, K.TABLE_TOP_HEIGHT = saved
+
+
+def r6_drawing_cotton(x, y):
+    """(1) a drawing with cotton wool glued on, Vision 14 %, 0.43 m."""
+    if not (0.31 <= x <= 0.69 and 0.36 <= y <= 0.73):
+        return 0.0
+    u, v = (x - 0.31) / 0.38, (y - 0.36) / 0.37
+    h = 0.002 + 0.006 * ((u - 0.5) * (u - 0.5) + (v - 0.4) * (v - 0.4))
+    if 0.2 <= u <= 0.8 and 0.15 <= v <= 0.7:
+        h += 0.0075                                              # the cotton layer
+    if 0.42 <= u <= 0.52 and 0.3 <= v <= 0.42:
+        h += 0.013                                               # a thick tuft
+    return h
+
+
+R6_COTTON = smap(columns=120, rows=160, noise=0.003, table=lambda x, y: 1 / 0.43 + 2.0 * (y - 0.5), height=r6_drawing_cotton)
+R6_COTTON_Q = quad(0.31, 0.36, 0.69, 0.73)
+
+
+def r6_floor(x, y):
+    return 1 / 0.94 + 0.6 * (y - 0.5)
+
+
+def r6_table_top(x, y):
+    return 1 / 0.66 + 2.0 * (y - 0.5)
+
+
+def r6_on_table(x, y):
+    return 0.205 <= y <= 0.875 and x <= 0.92 + 0.08 * (y - 0.21) / 0.66
+
+
+def r6_living_room(x, y):
+    """(2) a coffee table seen from standing height: the floor at ~0.94 m, the table top ~0.28 m above it (its own
+    plane), off the photo's left edge, magazines (2 cm) at the left edge, a TV cabinet and a basket stool behind."""
+    if y < 0.15:
+        return 0.35
+    if x > 0.84 and 0.06 <= y <= 0.3 and not r6_on_table(x, y):
+        return 0.40
+    if r6_on_table(x, y):
+        h = 1 / r6_floor(x, y) - 1 / r6_table_top(x, y)
+        if x < 0.1 and 0.4 <= y <= 0.62:
+            h += 0.02
+        return h
+    return 0.0
+
+
+R6_LIVING = smap(columns=120, rows=160, noise=0.009, table=r6_floor, height=r6_living_room)
+R6_TABLE_Q = [(0.02, 0.22), (0.92, 0.21), (0.97, 0.85), (0.02, 0.87)]   # the detector's 57 % outline: the table top
+R6_SHEET_Q = quad(0.33, 0.52, 0.707, 0.72)                               # the drawing on it
+
+
+R6_CAT = smap(columns=120, rows=160, noise=0.004, table=lambda x, y: 1 / 0.69 + 1.5 * (y - 0.5), height=dome(0.42, 0.5, 0.22, 0.27))
+R6_CAT_Q = quad(0.25, 0.3, 0.75, 0.78)
+_folio = smap(columns=120, rows=160, noise=0.007, table=lambda x, y: 1 / 0.36 + 2.0 * (y - 0.5),
+              height=lambda x, y: 0.002 if 0.35 <= x <= 0.65 and 0.4 <= y <= 0.79 else 0.0)
+R6_FOLIO = DepthMap(_folio.w, _folio.h, _folio.d, low=True)
+R6_FOLIO_Q = quad(0.35, 0.4, 0.65, 0.79)
+
+
+def r6_cushion(x, y):
+    """(8) a quilted cloud cushion (~4 cm) on a black desk at 0.30 m, a monitor stand along the top, a mat at the
+    right."""
+    h = dome(0.5, 0.52, 0.2, 0.039)(x, y)
+    if y < 0.1:
+        h = max(h, 0.05)
+    if x > 0.92:
+        h = max(h, 0.012)
+    return h
+
+
+R6_CUSHION = smap(columns=120, rows=160, noise=0.003, table=lambda x, y: 1 / 0.30 + 2.0 * (y - 0.5), height=r6_cushion)
+
+
+def r6_counter(x, y):
+    return 1 / 0.43 + 2.5 * (y - 0.5)
+
+
+def r6_kitchen(x, y, tumbler=True, size=1.0):
+    """(9) a tumbler (~20 cm) on a kitchen counter at 0.43 m; a clear cup off the left edge, a glass behind touching
+    both in the photo, a jar off the right edge; the kitchen 1.5–2 m behind. `size` scales the tumbler's width."""
+    t = 1 / r6_counter(x, y)
+    if y < 0.3:
+        j = Rng(0x9C + int(x * 20) * 64 + int(y * 30)).unit()
+        return t - (1.5 + 0.5 * j)
+    h = 0.0
+    half = 0.17 * size
+    if tumbler and 0.5 - half <= x <= 0.5 + half and 0.3 <= y <= 0.74:
+        u = (x - 0.5) / half
+        h = t - (1 / r6_counter(x, 0.74) + 0.02 * u * u)
+    elif x < 0.17 and 0.36 <= y <= 0.72:
+        h = t - (1 / r6_counter(x, 0.72) + 0.02)
+    elif 0.15 <= x < 0.5 - half and 0.31 <= y <= 0.46:
+        h = t - (1 / r6_counter(x, 0.46) + 0.01)
+    elif x > 0.76 and 0.29 <= y <= 0.56:
+        h = t - (1 / r6_counter(x, 0.56) + 0.01)
+    return max(0.0, h)
+
+
+def r6_folder(x, y, speck=True, beside=True):
+    """(10) school papers in a clear folder (~1 cm) on a desk at 0.46 m (Vision 20.5 %), a bag beside its corner
+    (10 cm, a sliver inside the outline) and a glare speck on the sleeve (1–2 readings at 10 cm)."""
+    h = 0.0
+    if 0.27 <= x <= 0.76 and 0.3 <= y <= 0.72:
+        h = 0.0088 + 0.0035 * (x - 0.27) / 0.49
+    if beside:
+        h = max(h, dome(0.835, 0.255, 0.075, 0.10)(x, y))
+    if speck and 0.300 <= x <= 0.310 and 0.680 <= y <= 0.688:
+        h = 0.10
+    return h
+
+
+def r6_folder_map(speck=True, beside=True):
+    return smap(columns=120, rows=160, noise=0.004, table=lambda x, y: 1 / 0.46 + 2.0 * (y - 0.5),
+                height=lambda x, y: r6_folder(x, y, speck, beside))
+
+
+R6_FOLDER_Q = quad(0.27, 0.3, 0.76, 0.72)
+
+# (1) cotton-wool drawing: liftedPaper, no question — before and now
+for name, fn in (("2069f8d", lambda: round5(lambda: K.classify(R6_COTTON, R6_COTTON_Q))), ("now", lambda: K.classify(R6_COTTON, R6_COTTON_Q))):
+    r = fn()
+    expect(f"(1) cotton-wool drawing ({name}): liftedPaper, no question",
+           r['reason'] == 'liftedPaper' and K.action(r, 'flat') == 'keep' and r['s']['high'] > 0.01 and r['s']['raised'] >= 0.15)
+# (2) the table top
+r_old = round5(lambda: K.classify(R6_LIVING, R6_TABLE_Q, trusted=False))
+expect(f"(2) table top as the outline, 2069f8d: floats ~{r_old['s']['objectTopHeight'] * 100:.0f} cm, edge "
+       f"{r_old['s']['edge'] * 100:.0f} % → tallAtEdge asks", r_old['reason'] == 'tallAtEdge' and K.action(r_old, 'flat') == 'suggest')
+r = K.classify(R6_LIVING, R6_TABLE_Q, trusted=False)
+expect(f"(2) now: furniture-sized ({r['s'].get('tableTopHeight', 0) * 100:.0f} cm) → judged on the table top's plane: "
+       f"{r['reason']} {r['conf']:.2f}, no question",
+       r['kind'] == 'flat' and K.action(r, 'flat') == 'keep' and r['s']['planeSource'] == 'top'
+       and r['s'].get('tableTopHeight', 0) >= K.TABLE_TOP_HEIGHT and not r['s'].get('objectTop') and not skips_outline(r))
+r = K.classify(R6_LIVING, R6_SHEET_Q, trusted=False)
+expect(f"(2) the drawing's own outline lies flat on the table: {r['reason']}, not floating, kept",
+       r['kind'] != 'craft' and K.float_class(r) is None and not r['s'].get('fallback') and 'tableTopHeight' not in r['s'])
+craft_on_table = smap(columns=120, rows=160, noise=0.009, table=r6_floor,
+                      height=lambda x, y: r6_living_room(x, y) + dome(0.55, 0.55, 0.1, 0.08)(x, y))
+r = K.classify(craft_on_table, R6_TABLE_Q, trusted=False)
+expect(f"(2) an 8 cm craft standing on that table: craft {r['reason']} {r['conf']:.2f} (switch)",
+       r['kind'] == 'craft' and K.action(r, 'flat') == 'switch' and r['s'].get('tableTopHeight'))
+# not furniture: the heart, the bowls, the power bank, hand-held drawings, a tall box craft's top
+for name, m, q in (("heart", heart, HEART_Q), ("hand-held drawing", held, quad(0.25, 0.25, 0.75, 0.75)),
+                   ("drawing held 10 cm up", held_with(lift=0.10), HELD_Q)):
+    r = K.classify(m, q, trusted=False)
+    expect(f"{name}: no table top", 'tableTopHeight' not in r['s'])
+box_craft = smap(columns=120, rows=160, noise=0.004, table=lambda x, y: 1 / 0.45 + 2.0 * (y - 0.5),
+                 height=lambda x, y: 0.18 if 0.35 <= x <= 0.65 and 0.35 <= y <= 0.62 else 0.0)
+r = K.classify(box_craft, quad(0.38, 0.38, 0.62, 0.6), trusted=False)
+expect(f"an 18 cm box craft, the detector on its top (small, inside the photo): object top, {r['reason']} switch, no table",
+       r['s'].get('objectTop') and 'tableTopHeight' not in r['s'] and K.action(r, 'flat') == 'switch')
+# (4) cat, (6) folio, (8) cushion: unchanged
+for name, fn, want in (("(4) cat on a rug", lambda: K.classify(R6_CAT, R6_CAT_Q, trusted=False), 'switch'),
+                       ("(6) iPad folio", lambda: K.classify(R6_FOLIO, R6_FOLIO_Q, trusted=False), 'keep'),
+                       ("(8) cloud cushion", lambda: K.classify(R6_CUSHION, None), 'switch')):
+    r, o = fn(), round5(fn)
+    expect(f"{name}: {r['kind']} {r['reason']} {r['conf']:.2f} → {want}, as with 2069f8d",
+           K.action(r, 'flat') == want and K.action(o, 'flat') == want and r['reason'] == o['reason'])
+r = K.classify(R6_FOLIO, R6_FOLIO_Q, trusted=False)
+expect("(6) folio: flat level (low-quality map: 0.70), not skipped", r['reason'] == 'level' and not skips_outline(r))
+# (9) the tumbler between a cup and a jar off the edges
+m9 = smap(columns=120, rows=160, noise=0.003, table=r6_counter, height=r6_kitchen)
+o = round5(lambda: K.classify(m9, None))
+r = K.classify(m9, None)
+expect(f"(9) tumbler, 2069f8d: split → craft 0.70, asked", o['s']['split'] and o['conf'] <= 0.7 and K.action(o, 'flat') == 'suggest')
+expect(f"(9) now: obj {r['s']['obj'] * 100:.0f} %, ~{r['s']['peakHeight'] * 100:.0f} cm, split but sure → switch",
+       r['s']['split'] and r['s']['splitSure'] and r['reason'] == 'tall' and K.action(r, 'flat') == 'switch'
+       and r['s']['edge'] > 0.02)
+r = K.classify(smap(columns=120, rows=160, noise=0.003, table=r6_counter, height=lambda x, y: r6_kitchen(x, y, tumbler=False)), None)
+expect(f"(9) without the tumbler (only things off the edges): {r['reason']}, never a switch", K.action(r, 'flat') != 'switch')
+r = K.classify(smap(columns=120, rows=160, noise=0.003, table=r6_counter, height=lambda x, y: r6_kitchen(x, y, size=0.3)), None)
+expect(f"(9) a small split piece (obj {r['s']['obj'] * 100:.1f} %): still only asked",
+       r['s']['split'] and not r['s']['splitSure'] and K.action(r, 'flat') != 'switch')
+# (10) the folder of school papers
+for speck, beside in ((True, True), (True, False), (False, True)):
+    m10 = r6_folder_map(speck, beside)
+    o = round5(lambda: K.classify(m10, R6_FOLDER_Q))
+    r = K.classify(m10, R6_FOLDER_Q)
+    tag = ("speck" if speck else "") + (" + bag beside" if beside else "")
+    if speck:
+        expect(f"(10) folder, {tag}, 2069f8d: top {o['s']['tallest'] * 100:.0f} % → asked ({o['reason']})",
+               o['s']['tallest'] >= K.PAPER_PEAK and K.action(o, 'flat') == 'suggest')
+    expect(f"(10) folder, {tag}, now: top {r['s']['tallest'] * 100:.1f} % → {r['reason']}, no question",
+           r['s']['tallest'] < K.PAPER_PEAK and K.action(r, 'flat') == 'keep' and r['reason'] in ('liftedPaper', 'outlineDisagrees'))
+# the round-3 review crafts on lifted sheets still count (a 10 cm post, 3 cm clay): checked above with the new rule
+# (5) hairbrush, (7) globe: depth has no verdict on the rejected outline; the photo's cues ask → no warp
+for name, fallback, paper_area, fg in (
+        ("(5) hairbrush", "noisy ring 80.3%", 0.239, dict(area=0.079, fill=0.30, sides=0, n=1, iou=0.22, mid=0.49)),
+        ("(7) globe", "noPlane ring 33.7%", 0.694, dict(area=0.201, fill=0.77, sides=0, n=1, iou=0.27, mid=0.79))):
+    depth = dict(kind=None, conf=0.0, reason='noPlane', s=dict(fallback=fallback))
+    cues = K.image_cues('flat', dict(method='detector', guess=False, area=paper_area, document=False), fg)
+    final = dict(K.combine(depth, cues))
+    final.setdefault('s', depth['s'])
+    expect(f"{name}: cues {cues['reason']} ask; rejected outline → whole photo (2069f8d: depth alone, warped)",
+           K.action(final, 'flat') == 'suggest' and skips_outline(final) and not skips_outline(depth))
+    plain = dict(final, s=dict())
+    expect(f"{name}: the same question on an outline that wasn't rejected: still straightened", not skips_outline(plain))
+held_cues = dict(kind='craft', conf=0.6, reason='objectOnTable', basis='imageCues',
+                 s=K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)['s'])
+expect("hand-held drawing + a cue question (floating outline, not rejected): still straightened", not skips_outline(held_cues))
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

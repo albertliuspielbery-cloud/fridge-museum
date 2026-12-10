@@ -1132,6 +1132,288 @@ struct KindRound5Tests {
     }
 }
 
+/// 12/10 round 6: ten cards the owner took with the a6c4519 build (round 4 — round 5 never reached his phone), 1×.
+/// Synthetic numbers only: the photos stay private. The same scenes run through tools/kind_port (check.py).
+enum Round6Scene {
+    typealias S = SyntheticDepth
+
+    /// (1) A drawing with cotton wool glued on (a layer ~7 mm, a thick tuft), Vision 14 %, 0.43 m. Card: liftedPaper,
+    /// high 1.5 %, raised 34.8 %, sheet p98 3.0 % → no question (correct, kept).
+    static var cottonDrawing: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.003, table: { _, y in 1 / 0.43 + 2.0 * (y - 0.5) }, height: { x, y in
+            guard (0.31...0.69).contains(x), (0.36...0.73).contains(y) else { return 0 }
+            let u = (x - 0.31) / 0.38, v = (y - 0.36) / 0.37
+            var h = 0.002 + 0.006 * ((u - 0.5) * (u - 0.5) + (v - 0.4) * (v - 0.4))
+            if (0.2...0.8).contains(u) && (0.15...0.7).contains(v) { h += 0.0075 }
+            if (0.42...0.52).contains(u) && (0.3...0.42).contains(v) { h += 0.013 }
+            return h
+        })
+    }
+    static let cottonSheet = S.quad(0.31, 0.36, 0.69, 0.73)
+
+    /// (2) An A4 drawing on a coffee table seen from standing height: the floor ~0.94 m away, the table top ~0.28 m
+    /// above it (its own plane), running off the photo's left edge; magazines (2 cm) at the left edge, a TV cabinet
+    /// and a basket stool behind. The brightness detector's outline (57 %) is the table top. Card: ring 61.9 % ~0.94 m,
+    /// p50 29.8 %, edgeObj 88.9 % (peak 43.9 %), "outline floats ~27.4cm" → tallAtEdge, asked, whole-photo preview.
+    static func floorPlane(_ x: Double, _ y: Double) -> Double { 1 / 0.94 + 0.6 * (y - 0.5) }
+    static func tableTop(_ x: Double, _ y: Double) -> Double { 1 / 0.66 + 2.0 * (y - 0.5) }
+    static func onTable(_ x: Double, _ y: Double) -> Bool { y >= 0.205 && y <= 0.875 && x <= 0.92 + 0.08 * (y - 0.21) / 0.66 }
+    static func livingRoomHeight(_ x: Double, _ y: Double) -> Double {
+        if y < 0.15 { return 0.35 }
+        if x > 0.84 && (0.06...0.3).contains(y) && !onTable(x, y) { return 0.40 }
+        if onTable(x, y) {
+            var h = 1 / floorPlane(x, y) - 1 / tableTop(x, y)
+            if x < 0.1 && (0.4...0.62).contains(y) { h += 0.02 }
+            return h
+        }
+        return 0
+    }
+    static var livingRoom: DepthMap { S.map(columns: 120, rows: 160, noise: 0.009, table: floorPlane, height: livingRoomHeight) }
+    static let tableSheet = Quad(topLeft: .init(x: 0.02, y: 0.22), topRight: .init(x: 0.92, y: 0.21),
+                                 bottomRight: .init(x: 0.97, y: 0.85), bottomLeft: .init(x: 0.02, y: 0.87))
+    /// The drawing on it (A4 in the photo's pixels: 0.377 × 0.75 ≈ 1.414 × 0.2).
+    static let drawingOnTable = S.quad(0.33, 0.52, 0.707, 0.72)
+
+    /// (4) A cat lying on a rug at 0.69 m, the detector's outline 24 % on it. Card: craft 0.92 (correct, kept).
+    static var cat: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.004, table: { _, y in 1 / 0.69 + 1.5 * (y - 0.5) },
+              height: S.dome(0.42, 0.5, 0.22, 0.27))
+    }
+    static let catSheet = S.quad(0.25, 0.3, 0.75, 0.78)
+
+    /// (6) A closed iPad folio (the map sees ~2 mm) on a black desk at 0.36 m, a low-quality map. Card: flat 0.70 level.
+    static var folio: DepthMap {
+        let m = S.map(columns: 120, rows: 160, noise: 0.007, table: { _, y in 1 / 0.36 + 2.0 * (y - 0.5) }, height: { x, y in
+            (0.35...0.65).contains(x) && (0.4...0.79).contains(y) ? 0.002 : 0
+        })
+        return DepthMap(width: m.width, height: m.height, disparity: m.disparity, isLowQuality: true)
+    }
+    static let folioSheet = S.quad(0.35, 0.4, 0.65, 0.79)
+
+    /// (8) A quilted cloud cushion (~4 cm) on a black desk at 0.30 m, a monitor stand along the top, a mat at the right;
+    /// no paper. Card: craft 0.92 (correct, kept).
+    static var cushion: DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.003, table: { _, y in 1 / 0.30 + 2.0 * (y - 0.5) }, height: { x, y in
+            var h = S.dome(0.5, 0.52, 0.2, 0.039)(x, y)
+            if y < 0.1 { h = max(h, 0.05) }
+            if x > 0.92 { h = max(h, 0.012) }
+            return h
+        })
+    }
+
+    /// (9) A tumbler (~20 cm) on a kitchen counter at 0.43 m; a clear cup off the left edge, a glass behind touching
+    /// both in the photo, a jar off the right edge, the kitchen 1.5–2 m behind. `size` scales the tumbler's width.
+    /// Card: obj 25.5 % split, edgeObj 11.5 % → craft 0.70, asked.
+    static func counter(_ x: Double, _ y: Double) -> Double { 1 / 0.43 + 2.5 * (y - 0.5) }
+    static func kitchen(tumbler: Bool = true, size: Double = 1) -> DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.003, table: counter, height: { x, y in
+            let t = 1 / Round6Scene.counter(x, y)
+            if y < 0.3 {
+                var r = DeterministicRandom(seed: UInt64(0x9C + Int(x * 20) * 64 + Int(y * 30)))
+                return t - (1.5 + 0.5 * r.nextUnit())
+            }
+            var h = 0.0
+            let half = 0.17 * size
+            if tumbler && x >= 0.5 - half && x <= 0.5 + half && (0.3...0.74).contains(y) {
+                let u = (x - 0.5) / half
+                h = t - (1 / Round6Scene.counter(x, 0.74) + 0.02 * u * u)
+            } else if x < 0.17 && (0.36...0.72).contains(y) {
+                h = t - (1 / Round6Scene.counter(x, 0.72) + 0.02)
+            } else if x >= 0.15 && x < 0.5 - half && (0.31...0.46).contains(y) {
+                h = t - (1 / Round6Scene.counter(x, 0.46) + 0.01)
+            } else if x > 0.76 && (0.29...0.56).contains(y) {
+                h = t - (1 / Round6Scene.counter(x, 0.56) + 0.01)
+            }
+            return max(0, h)
+        })
+    }
+
+    /// (10) School papers in a clear folder (~1 cm) on a desk at 0.46 m, Vision 20.5 %; a bag beside its corner (10 cm,
+    /// a sliver inside the outline) and a glare speck on the sleeve (one or two readings at 10 cm). Card: "top 21.7 %"
+    /// → someRelief, asked.
+    static func folder(speck: Bool = true, beside: Bool = true) -> DepthMap {
+        S.map(columns: 120, rows: 160, noise: 0.004, table: { _, y in 1 / 0.46 + 2.0 * (y - 0.5) }, height: { x, y in
+            var h = 0.0
+            if (0.27...0.76).contains(x) && (0.3...0.72).contains(y) { h = 0.0088 + 0.0035 * (x - 0.27) / 0.49 }
+            if beside { h = max(h, S.dome(0.835, 0.255, 0.075, 0.10)(x, y)) }
+            if speck && (0.300...0.310).contains(x) && (0.680...0.688).contains(y) { h = 0.10 }
+            return h
+        })
+    }
+    static let folderSheet = S.quad(0.27, 0.3, 0.76, 0.72)
+
+    /// A square outline of `area` in the middle (the photo cues only use its area).
+    static func outline(area: Double) -> Quad {
+        let half = area.squareRoot() / 2
+        return S.quad(0.5 - half, 0.5 - half, 0.5 + half, 0.5 + half)
+    }
+}
+
+struct KindRound6Tests {
+    typealias S = SyntheticDepth
+
+    /// (2) The detector's outline is the coffee table's top: it floats ~29 cm over the floor and runs off the photo —
+    /// furniture-sized, a table top, not an object's top. What lies on it is judged on its own plane: flat, no
+    /// question (2069f8d: tallAtEdge, asked). A craft standing on it still switches; the drawing's own outline lies
+    /// flat on it (the render straightens that one: `PaperCandidateScoring.sheetsOnTable`).
+    @Test func tableTopIsNoObjectTop() {
+        let s = KindClassifier.classify(depth: Round6Scene.livingRoom, paperQuad: Round6Scene.tableSheet, outlineTrusted: false)
+        #expect(s.kind == .flat && s.action(current: .flat) == .keep)
+        #expect(s.scores.planeSource == "top" && !s.scores.outlineOnObject)
+        #expect((s.scores.tableTopHeight ?? 0) >= KindClassifier.tableTopHeight)
+        #expect(s.scores.lines.contains { $0.contains("a table top") })
+        #expect(!KindClassifier.flatRenderSkipsOutline(s))
+        let sheet = KindClassifier.classify(depth: Round6Scene.livingRoom, paperQuad: Round6Scene.drawingOnTable,
+                                            outlineTrusted: false)
+        #expect(sheet.kind != .craft && KindClassifier.floatBand(sheet.scores) == nil)
+        #expect(sheet.scores.fallback.isEmpty && sheet.scores.tableTopHeight == nil)
+        let craft = S.map(columns: 120, rows: 160, noise: 0.009, table: Round6Scene.floorPlane, height: { x, y in
+            Round6Scene.livingRoomHeight(x, y) + S.dome(0.55, 0.55, 0.1, 0.08)(x, y)
+        })
+        let onTable = KindClassifier.classify(depth: craft, paperQuad: Round6Scene.tableSheet, outlineTrusted: false)
+        #expect(onTable.kind == .craft && onTable.action(current: .flat) == .switchTo(.craft))
+        #expect(onTable.scores.tableTopHeight != nil)
+    }
+
+    /// Not furniture: the heart, a hand-held drawing (also held 10 cm up), an 18 cm box craft whose top the detector
+    /// outlines (small, inside the photo) — object tops as before.
+    @Test func smallerTopsAreNoTable() {
+        let heart = KindClassifier.classify(depth: Round4Scene.heart, paperQuad: Round4Scene.heartSheet, outlineTrusted: false)
+        #expect(heart.scores.tableTopHeight == nil && heart.action(current: .flat) == .switchTo(.craft))
+        for lift in [0.06, 0.10] {
+            let held = KindClassifier.classify(depth: Round5Scene.handHeld(lift: lift), paperQuad: Round5Scene.handHeldSheet,
+                                               outlineTrusted: false)
+            #expect(held.scores.tableTopHeight == nil, "\(lift)")
+        }
+        let box = S.map(columns: 120, rows: 160, noise: 0.004, table: { _, y in 1 / 0.45 + 2.0 * (y - 0.5) }, height: { x, y in
+            (0.35...0.65).contains(x) && (0.35...0.62).contains(y) ? 0.18 : 0
+        })
+        let top = KindClassifier.classify(depth: box, paperQuad: S.quad(0.38, 0.38, 0.62, 0.6), outlineTrusted: false)
+        #expect(top.scores.outlineOnObject && top.scores.tableTopHeight == nil)
+        #expect(top.action(current: .flat) == .switchTo(.craft))
+    }
+
+    /// (9) The tumbler is kept apart from the cups at the edges only by a depth step (split): it was held to 0.70.
+    /// Big (≥ 10 %) and clearly tall (≥ 5 cm): it switches now. Only things running off the edges, or a small split
+    /// piece: never a switch.
+    @Test func tumblerBetweenEdgeObjectsSwitches() {
+        let s = KindClassifier.classify(depth: Round6Scene.kitchen(), paperQuad: nil)
+        #expect(s.kind == .craft && s.reason == "tall" && s.scores.largestSplit && s.scores.splitSure)
+        #expect(s.scores.highAtEdge > 0.02 && s.scores.largestHigh >= KindClassifier.splitSureObject)
+        #expect((s.scores.peakHeight ?? 0) >= KindClassifier.splitSureHeight)
+        #expect(s.action(current: .flat) == .switchTo(.craft))
+        #expect(s.scores.lines.contains { $0.contains("split (sure)") })
+        let none = KindClassifier.classify(depth: Round6Scene.kitchen(tumbler: false), paperQuad: nil)
+        #expect(none.action(current: .flat) != .switchTo(.craft))
+        let small = KindClassifier.classify(depth: Round6Scene.kitchen(size: 0.3), paperQuad: nil)
+        #expect(small.scores.largestSplit && !small.scores.splitSure)
+        #expect(small.action(current: .flat) != .switchTo(.craft))
+    }
+
+    /// (10) The folder of school papers: a glare speck (< 0.1 % of the sheet) and a bag beside it reaching in by a
+    /// sliver are no object on the sheet — `tallest` stays low, lifted paper, no question (2069f8d: "top" 25 % →
+    /// someRelief, asked). The round-3 review's 10 cm post and 3 cm clay on lifted sheets still count
+    /// (`KindRound3Tests`).
+    @Test func folderOfPapersIsNotAsked() {
+        for (speck, beside) in [(true, true), (true, false), (false, true)] {
+            let s = KindClassifier.classify(depth: Round6Scene.folder(speck: speck, beside: beside),
+                                            paperQuad: Round6Scene.folderSheet)
+            #expect(s.scores.tallest < KindClassifier.paperPeak, "\(speck) \(beside)")
+            #expect(s.action(current: .flat) == .keep, "\(speck) \(beside)")
+            #expect(s.reason == "liftedPaper" || s.reason == "outlineDisagrees", "\(speck) \(beside)")
+        }
+    }
+
+    /// (1) cotton-wool drawing, (4) cat, (6) folio, (8) cushion: unchanged.
+    @Test func correctCardsStay() {
+        let cotton = KindClassifier.classify(depth: Round6Scene.cottonDrawing, paperQuad: Round6Scene.cottonSheet)
+        #expect(cotton.reason == "liftedPaper" && cotton.action(current: .flat) == .keep && cotton.scores.high > 0.01)
+        let cat = KindClassifier.classify(depth: Round6Scene.cat, paperQuad: Round6Scene.catSheet, outlineTrusted: false)
+        #expect(cat.reason == "tall" && cat.action(current: .flat) == .switchTo(.craft))
+        let folio = KindClassifier.classify(depth: Round6Scene.folio, paperQuad: Round6Scene.folioSheet, outlineTrusted: false)
+        #expect(folio.kind == .flat && folio.reason == "level" && folio.action(current: .flat) == .keep)
+        #expect(!KindClassifier.flatRenderSkipsOutline(folio))
+        let cushion = KindClassifier.classify(depth: Round6Scene.cushion, paperQuad: nil)
+        #expect(cushion.reason == "tall" && cushion.action(current: .flat) == .switchTo(.craft))
+    }
+
+    /// (5) hairbrush, (7) globe: the detector's outline was rejected, depth had no verdict, the photo's cues asked —
+    /// and the preview was a warped strip (only depth's verdict was looked at). The cues' question on a rejected
+    /// outline now keeps the flat preview off it; on an outline that wasn't rejected, or a hand-held drawing's, it
+    /// doesn't.
+    @Test func cueQuestionOnARejectedOutlineUsesTheWholePhoto() {
+        let cards: [(String, String, Double, ForegroundCues)] = [
+            ("hairbrush", "noisy ring 80.3%", 0.239,
+             ForegroundCues(area: 0.079, fill: 0.30, touchedSides: 0, instances: 1, iouWithQuad: 0.22, centralShare: 0.49)),
+            ("globe", "noPlane ring 33.7%", 0.694,
+             ForegroundCues(area: 0.201, fill: 0.77, touchedSides: 0, instances: 1, iouWithQuad: 0.27, centralShare: 0.79)),
+        ]
+        for (name, fallback, area, fg) in cards {
+            var scores = KindScores()
+            scores.hasDepth = true
+            scores.fallback = fallback
+            let depth = KindSuggestion.unsure("noPlane", basis: .depth, scores: scores)
+            #expect(KindClassifier.outlineRejected(depth.scores) && KindClassifier.needsImageCues(depth), "\(name)")
+            #expect(!KindClassifier.flatRenderSkipsOutline(depth), "\(name)")
+            let paper = PaperDetection(quad: Round6Scene.outline(area: area), isGuess: false, method: .detector)
+            let cues = KindClassifier.imageCues(current: .flat, paper: paper, foreground: fg, scores: depth.scores)
+            let final = KindClassifier.combine(depth: depth, cues: cues)
+            #expect(final.kind == .craft && final.basis == .imageCues && final.action(current: .flat) == .suggest(.craft),
+                    "\(name)")
+            #expect(KindClassifier.flatRenderSkipsOutline(final), "\(name)")
+            var plain = final
+            plain.scores.fallback = ""
+            #expect(!KindClassifier.flatRenderSkipsOutline(plain), "\(name)")
+        }
+        let held = KindClassifier.classify(depth: Round4Scene.handHeld, paperQuad: Round4Scene.handHeldSheet, outlineTrusted: false)
+        let asked = KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectOnTable", scores: held.scores)
+        #expect(held.scores.outlineOnObject && !KindClassifier.flatRenderSkipsOutline(asked))
+    }
+
+    /// (2) The render's sheet on the table top: a paper outline nested in it, sheet-like, scoring — the table itself
+    /// and a strip are not; best first.
+    @Test func sheetsOnATableTop() {
+        let table = Round6Scene.tableSheet
+        let aspect = 3.0 / 4.0
+        let sheet = PaperCandidate(quad: Round6Scene.drawingOnTable, source: .detector, confidence: 0.7, edgeSupport: 12,
+                                   fit: 0.9)
+        let itself = PaperCandidate(quad: table, source: .detector, confidence: 0.98, edgeSupport: 20, fit: 0.95)
+        let strip = PaperCandidate(quad: S.quad(0.3, 0.5, 0.8, 0.55), source: .detector, confidence: 0.7, edgeSupport: 12,
+                                   fit: 0.9)
+        let outside = PaperCandidate(quad: S.quad(0.05, 0.02, 0.35, 0.2), source: .document, confidence: 0.9,
+                                     edgeSupport: 12)
+        let found = PaperCandidateScoring.sheetsOnTable([itself, strip, outside, sheet], table: table, imageAspect: aspect)
+        #expect(found.map(\.quad) == [Round6Scene.drawingOnTable])
+        #expect(PaperCandidateScoring.sheetsOnTable([itself], table: table, imageAspect: aspect).isEmpty)
+    }
+
+    /// (2) The detector run again on the table top alone (`PaperDetector.detectInside`): the floor and the room
+    /// around it painted with the table's colour, the white sheet on the grey table is found.
+    @Test func detectorFindsTheSheetOnATableTop() throws {
+        var img = RGBA8Image(width: 240, height: 180, fill: (70, 62, 55))   // the floor
+        let table = Quad(topLeft: .init(x: 0.03, y: 0.15), topRight: .init(x: 0.9, y: 0.12),
+                         bottomRight: .init(x: 0.96, y: 0.9), bottomLeft: .init(x: 0.02, y: 0.92))
+        for y in 0..<180 {
+            for x in 0..<240 where table.containsNormalized(x: (Double(x) + 0.5) / 240, y: (Double(y) + 0.5) / 180) {
+                img.set(x, y, (172, 170, 164))
+            }
+        }
+        for y in 70..<130 { for x in 100..<184 { img.set(x, y, (247, 246, 242)) } }   // the sheet, 84 × 60 px
+        let r = try #require(PaperDetector.detectInside(table, in: img))
+        #expect(abs(r.quad.topLeft.x - 100.0 / 240) < 0.03 && abs(r.quad.topLeft.y - 70.0 / 180) < 0.03)
+        #expect(abs(r.quad.bottomRight.x - 184.0 / 240) < 0.03 && abs(r.quad.bottomRight.y - 130.0 / 180) < 0.03)
+        #expect(PaperCandidateScoring.contains(table, r.quad) && !r.isGuess)
+        // an empty table top: nothing
+        var empty = RGBA8Image(width: 240, height: 180, fill: (70, 62, 55))
+        for y in 0..<180 {
+            for x in 0..<240 where table.containsNormalized(x: (Double(x) + 0.5) / 240, y: (Double(y) + 0.5) / 180) {
+                empty.set(x, y, (172, 170, 164))
+            }
+        }
+        #expect(PaperDetector.detectInside(table, in: empty) == nil)
+    }
+}
+
 struct KindRealCueTests {
     /// Both cups, with the numbers from the owner's diagnostics cards (no usable depth): asked, never switched.
     /// 1: outline 23.2 % (det 0.82) on the cup's bright side; fg 16.9 %, fill 0.67, IoU 0.48, mid 0.53.
