@@ -334,16 +334,22 @@ ja
 
 zh-Hant
 ```
-・聰明判斷畫作或勞作：拍完自動分辨是平面畫作還是立體勞作，不確定時先問你，用最適合的方式收好
-・依學制分學期：可以選台灣、日本、美國等學制，對照年齡和日期，孩子每個階段的作品一目了然
+・拍完自動分辨畫作或勞作：畫作自動拉正變白，勞作自動去背，拿不準時會先問你
+・相機更好用：點畫面就能對焦；拍勞作時切到「1」，判斷和去背更準
+・找紙更準：彩色紙、摺頁、放在桌墊上的畫，也能抓到整張紙並拉正
+・勞作去背更乾淨：後面的杯子、盆栽不會再被一起剪進來
+・依學制分學期：台灣、日本、美國等 6 種學制可選，學期和年齡一目了然
 ・新增日文介面
-・這些新功能免費版都能用
+・以上全部免費版都能用
 ```
 
 en-US
 ```
-• Drawing or craft? After each photo, the app tells a flat drawing from a 3D craft, and asks when it isn't sure
-• School terms your way: pick Taiwan, Japan, the US, the UK, Australia, and more, and see each stage of their art by term and age
+• Drawing or craft? Each photo is checked: drawings are straightened and whitened, crafts are cut out, and the app asks when it isn't sure
+• Better camera: tap to focus, and switch to "1" for crafts for more accurate detection and cleaner cutouts
+• Finds the page more reliably: colored paper, leaflets, and drawings on desk mats are found whole and straightened
+• Cleaner craft cutouts: cups or plants standing behind no longer get cut out with them
+• School terms your way: pick from 6 school calendars, including Taiwan, Japan, the US, the UK, and Australia, and browse by term and age
 • Now in Japanese
 • All of this is included in the free version
 ```
@@ -351,6 +357,9 @@ en-US
 ja
 ```
 ・絵か工作かを自動で判定：撮った作品が平面の絵か立体の工作かを見分け、迷ったときはおたずねします。絵は紙を白く、工作は切り抜いて、それぞれに合った方法で整えます
+・カメラが使いやすく：画面をタップしてピントを合わせられます。工作は「1」に切り替えて撮ると、判定と切り抜きがより正確になります
+・紙の検出を改善：色紙やパンフレット、デスクマットの上の絵も、紙全体を見つけてまっすぐに整えます
+・工作の切り抜きがよりきれいに：後ろにあるコップや鉢植えまで一緒に切り抜かれることがなくなりました
 ・学期ごとに整理：日本の1〜3学期のほか、アメリカ、イギリス、オーストラリアなど6種類の学期の区切りから選べます。学期や年齢ごとに、その時期の作品がひと目でわかります
 ・日本語に対応しました
 ・これらの新機能は、無料版でもすべて使えます
@@ -456,18 +465,17 @@ Testing without children's art:
 
 New in 1.5.0 (all free):
 - Japanese: set the device language, or Settings app > My Fridge Museum > Language, to Japanese.
-- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs pick one by device region; libraries that already had artworks keep the Taiwan terms.
-- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. a Portrait mode photo from Photos; the app's camera usually records none). Otherwise it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
-- Craft cutout: with depth, raised parts are added to the Vision cutout; older artworks are not re-processed.
-- To try: photograph a small box or toy on a table, then a flat drawing.
-- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows test tools for our TestFlight testers; they never appear in the App Store build.
-
-Since 1.4.0: iPad, Recently Deleted, Find Duplicates, Auto Tags.
+- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs follow the device region; existing libraries keep the Taiwan terms.
+- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. the app's camera at "1" on multi-camera iPhones, or a Portrait mode photo; the default ".5" has none). Otherwise it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
+- Craft cutout: with depth, raised parts are added to the Vision cutout and things standing behind it are left out; older artworks are not re-processed.
+- Camera: tap the preview to focus.
+- To try: at "1", photograph a small box or toy on a table, then a flat drawing.
+- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows TestFlight-only test tools; they never appear in the App Store build.
 
 In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, already approved):
 - Free use allows 3 drawings per day and 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
 - Quickest way: gear at the top right of the home screen (Settings) > "解鎖完整版 / Unlock Full Version". "恢復購買 / Restore Purchases" is there and on the paywall. Settings > "兌換代碼 / Redeem Code" opens Apple's offer code sheet.
-- Family Sharing is enabled; Ask to Buy shows "Waiting for approval". No sign-in; use a Sandbox Apple Account.
+- Family Sharing is enabled. No sign-in; use a Sandbox Apple Account.
 
 Full Version features:
 - iCloud Sync (Settings > "iCloud 同步 / iCloud Sync"): the user's own private CloudKit database; starts the next time the app is opened.
