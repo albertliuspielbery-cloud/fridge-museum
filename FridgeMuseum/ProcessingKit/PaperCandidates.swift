@@ -22,6 +22,8 @@ struct PaperCandidate: Sendable, Equatable {
         case rectangles
         /// PaperDetector (the prototype port)
         case detector
+        /// 12/11 round 7: the main piece of Vision's foreground mask, when it is sheet-shaped (`PaperDetector.maskSheet`)
+        case foreground
     }
 
     /// Normalized, top-left origin, TL → TR → BR → BL.
@@ -150,6 +152,9 @@ enum PaperCandidateScoring {
             let soft = c.edgeSupport >= 0
                 ? 0.8 * c.fit * smoothStep(4.5, 12, c.edgeSupport) * smoothStep(0.04, 0.12, c.quad.area) : 0
             return max(own, soft)
+        case .foreground:
+            // Only offered when it fills its quad and has a sheet's aspect (`isSheet`): how well it fills it.
+            return ((c.fit - 0.8) / 0.15).clamped(0, 1)
         }
     }
 
@@ -272,6 +277,15 @@ enum PaperCandidateScoring {
     static let nestedMaxShare = 0.85
     static let nestedMinArea = 0.03
 
+    /// 12/11 round 7: a foreground mask piece is a sheet when it fills its quadrilateral (≥ `maskSheetFit`), has a
+    /// sheet's real aspect (aspect score ≥ 0.9) and is ≥ `maskSheetMinArea` of the photo (not nearly all of it). A
+    /// brochure at 0.5× from standing height is ~5 % of the photo — below the area the other sources need.
+    static let maskSheetFit = 0.88
+    static let maskSheetMinArea = 0.02
+    static func isSheet(_ s: PaperDetector.MaskSheet) -> Bool {
+        s.fit >= maskSheetFit && aspectScore(s.aspect) >= 0.9 && s.area >= maskSheetMinArea && s.area <= nearlyFullArea
+    }
+
     /// The kind of Vision document 1.2.1 looked at (confidence ≥ 0.5, plausible size).
     static func isStrongDocument(_ c: PaperCandidate) -> Bool {
         c.source == .document && c.confidence >= 0.5 && c.quad.area >= 0.12
@@ -366,6 +380,58 @@ enum PaperDecision {
             return PaperDetection(quad: d.refined, isGuess: false, method: .vision)
         }
         return det.isGuess ? nil : PaperDetection(quad: det.quad, isGuess: false, method: .detector)
+    }
+
+    /// 12/11 round 7: the brightness detector's outline (as 1.2.1 used it) is doubtful — weak (its score under
+    /// `doubtfulDetectorScore`: 0.4 passes) or not sheet-shaped (aspect score < 0.9: a 2.7 : 1 strip along a
+    /// brochure's bright band).
+    static let doubtfulDetectorScore = 0.5
+    static func detectorIsDoubtful(_ d: PaperDetection, score: Double, imageAspect: Double) -> Bool {
+        guard !d.isGuess, d.method == .detector else { return false }
+        return score < doubtfulDetectorScore
+            || PaperCandidateScoring.aspectScore(PaperCandidateScoring.sheetAspect(d.quad, imageAspect: imageAspect)) < 0.9
+    }
+
+    /// …the sheet that replaces it: the smallest outline that holds it (within 6 %), is not smaller (and at most
+    /// `aroundMaxGrowth`× bigger — not the desk mat under it) and is a sheet — the foreground mask's (`isSheet` already
+    /// checked) or Vision's document / rectangles with a sheet's aspect scoring ≥ `suggestionScore`. nil: keep it.
+    static let aroundMaxGrowth = 4.0
+    static func sheetAroundDetector(_ detector: Quad, alternatives: [PaperCandidate], imageAspect: Double) -> PaperCandidate? {
+        var best: PaperCandidate?
+        for c in alternatives where c.source != .detector && c.quad.isConvex {
+            let a = c.quad.area
+            guard a >= detector.area, a <= detector.area * aroundMaxGrowth, a <= PaperCandidateScoring.nearlyFullArea,
+                  PaperCandidateScoring.contains(c.quad.scaledAboutCenter(1.06), detector) else { continue }
+            if c.source != .foreground {
+                let aspect = PaperCandidateScoring.sheetAspect(c.quad, imageAspect: imageAspect)
+                guard PaperCandidateScoring.aspectScore(aspect) >= 0.9,
+                      PaperCandidateScoring.score(c, imageAspect: imageAspect) >= PaperCandidateScoring.suggestionScore
+                else { continue }
+            }
+            if best == nil || a < best!.quad.area { best = c }
+        }
+        return best
+    }
+
+    /// The detection after 1.2.1 / the rescue (`decide`), with the foreground mask's sheet (`foreground`, already
+    /// `isSheet`) and Vision's candidates: no sheet found → the foreground sheet; a doubtful detector outline → the
+    /// sheet around it (`sheetAroundDetector`). Anything else unchanged.
+    static func withSheets(_ d: PaperDetection, detectorScore: Double, foreground: PaperCandidate?,
+                           candidates: [PaperCandidate], imageAspect: Double) -> PaperDetection {
+        if d.isGuess {
+            guard let fg = foreground else { return d }
+            var r = PaperDetection(quad: fg.quad, isGuess: false, method: .foreground)
+            r.document = d.document
+            r.detectorScore = d.detectorScore
+            return r
+        }
+        guard detectorIsDoubtful(d, score: detectorScore, imageAspect: imageAspect),
+              let c = sheetAroundDetector(d.quad, alternatives: candidates + (foreground.map { [$0] } ?? []),
+                                          imageAspect: imageAspect) else { return d }
+        var r = PaperDetection(quad: c.quad, isGuess: false, method: c.source == .foreground ? .foreground : .vision)
+        r.document = d.document
+        r.detectorScore = d.detectorScore
+        return r
     }
 
     /// 1.2.1 first; when it keeps the whole photo, `PaperCandidateScoring.rescue` over all candidates (a confident

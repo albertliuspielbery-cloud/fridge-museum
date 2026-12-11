@@ -14,6 +14,7 @@ from port import DepthMap, Rng  # noqa: E402
 from synth import smap, dome, quad, SHEET  # noqa: E402
 import classify as K  # noqa: E402
 import cutout as C  # noqa: E402
+import paper as PP  # noqa: E402
 from port import components  # noqa: E402
 
 fails = 0
@@ -1094,6 +1095,65 @@ for name, fallback, paper_area, fg in (
 held_cues = dict(kind='craft', conf=0.6, reason='objectOnTable', basis='imageCues',
                  s=K.classify(held, quad(0.25, 0.25, 0.75, 0.75), trusted=False)['s'])
 expect("hand-held drawing + a cue question (floating outline, not rejected): still straightened", not skips_outline(held_cues))
+
+
+# ---- 12/11 round 7 (b2003df: a coloured A5 brochure on an office desk; PaperRound7Tests) ----
+MW, MH = 480, 640                                          # Vision's foreground mask on the 640 px copy (portrait)
+_ys, _xs = np.mgrid[0:MH, 0:MW]
+_X, _Y = _xs + 0.5, _ys + 0.5
+
+
+def m_rect(cx, cy, long, short, deg):
+    c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    u, v = (_X - cx) * c + (_Y - cy) * s_, -(_X - cx) * s_ + (_Y - cy) * c
+    return ((np.abs(u) < long / 2) & (np.abs(v) < short / 2)).astype(np.uint8).reshape(-1) * 255
+
+
+def m_disc(cx, cy, r):
+    return (((_X - cx) ** 2 + (_Y - cy) ** 2) < r * r).astype(np.uint8).reshape(-1) * 255
+
+
+def m_poly(q):
+    qq = [(a * MW, b * MH) for a, b in q]
+    sd = [(qq[(i + 1) % 4][0] - qq[i][0]) * (_Y - qq[i][1]) - (qq[(i + 1) % 4][1] - qq[i][1]) * (_X - qq[i][0]) for i in range(4)]
+    inside = ((sd[0] >= 0) & (sd[1] >= 0) & (sd[2] >= 0) & (sd[3] >= 0)) | ((sd[0] <= 0) & (sd[1] <= 0) & (sd[2] <= 0) & (sd[3] <= 0))
+    return inside.astype(np.uint8).reshape(-1) * 255
+
+
+BROCHURE_A = [(0.548, 0.413), (0.699, 0.5), (0.486, 0.655), (0.322, 0.519)]   # card A's brochure, 0.5x from standing
+FOCAL_05X = 13 * math.hypot(MW, MH) / 43.27                                   # 13 mm equivalent in mask pixels
+masks7 = dict(sheet=m_rect(240, 330, 150, 106, 30), brochure=m_poly(BROCHURE_A), disc=m_disc(240, 330, 60),
+              strip=m_rect(240, 330, 210, 70, 20),
+              snowman=np.maximum(m_disc(240, 360, 55), m_disc(240, 280, 35)))
+ms = {k: PP.mask_sheet(v, MW, MH, FOCAL_05X if k == 'brochure' else None) for k, v in masks7.items()}
+expect(f"A5 sheet mask turned 30°: fit {ms['sheet']['fit']:.3f}, {ms['sheet']['aspect']:.3f}:1 → a sheet, long side on top",
+       PP.is_sheet(ms['sheet']) and abs(ms['sheet']['aspect'] - 1.414) < 0.03 and ms['sheet']['fit'] > 0.95
+       and math.hypot(ms['sheet']['quad'][1][0] - ms['sheet']['quad'][0][0], (ms['sheet']['quad'][1][1] - ms['sheet']['quad'][0][1]) * MH / MW) * MW > 140)
+expect(f"card A's brochure (perspective, 0.5x focal): fit {ms['brochure']['fit']:.3f}, {ms['brochure']['aspect']:.3f}:1, "
+       f"{ms['brochure']['area'] * 100:.1f} % → a sheet", PP.is_sheet(ms['brochure']) and ms['brochure']['area'] < 0.05)
+for k in ('disc', 'strip', 'snowman'):
+    expect(f"{k} mask: fit {ms[k]['fit']:.3f}, {ms[k]['aspect']:.2f}:1 → no sheet", not PP.is_sheet(ms[k]))
+# the cue without a sheet: a flat rectangular mask is not asked about, other shapes still are
+for k, want in (('sheet', 'noCue'), ('brochure', 'noCue'), ('disc', 'objectNoSheet'), ('snowman', 'objectNoSheet')):
+    plain = PP.mask_sheet(masks7[k], MW, MH)                  # ForegroundCues.measure: the default lens
+    fg = dict(area=0.046, fill=0.50, sides=0, n=1, quadFit=plain['fit'], quadAspect=plain['aspect'])
+    r = K.image_cues('flat', dict(method='none', guess=True, area=0.0), fg)
+    expect(f"no sheet, one {k}-shaped foreground (quad {plain['fit']:.2f} {plain['aspect']:.2f}:1): {r['reason']}", r['reason'] == want)
+r = K.image_cues('flat', dict(method='none', guess=True, area=0.0), dict(area=0.046, fill=0.50, sides=0, n=1))
+expect("…card A's numbers without the quad measurement (as before): objectNoSheet", r['reason'] == 'objectNoSheet')
+# card B: the detector's 7.8 % strip (det 0.42) inside the brochure
+ASPECT = 270 / 360
+B_BROCHURE = [(0.476, 0.382), (0.747, 0.454), (0.555, 0.707), (0.203, 0.58)]
+B_STRIP = [(0.36, 0.47), (0.70, 0.50), (0.555, 0.707), (0.203, 0.58)]   # the orange part (its silver corner cut)
+B_MAT = [(0.0, 0.18), (0.95, 0.12), (0.99, 0.62), (0.0, 0.78)]
+expect(f"B: the strip ({PP.quad_area(B_STRIP) * 100:.1f} %, {PP.sheet_aspect(B_STRIP, ASPECT):.1f}:1, det 0.42) is doubtful",
+       PP.detector_is_doubtful(B_STRIP, 0.42, ASPECT) and PP.detector_is_doubtful(B_STRIP, 0.8, ASPECT))
+expect("…an A4-shaped detector outline at 0.8 is not", not PP.detector_is_doubtful([(0.2, 0.15), (0.8, 0.15), (0.8, 0.786), (0.2, 0.786)], 0.8, ASPECT))
+alt = PP.sheet_around_detector(B_STRIP, [dict(quad=B_MAT, source='rectangles', score=0.25),
+                                         dict(quad=B_BROCHURE, source='foreground', score=1.0)], ASPECT)
+expect("B: the foreground sheet around the strip replaces it (not the desk mat around both)", alt is not None and alt['quad'] == B_BROCHURE)
+expect("B: with only the desk mat (> 4x the strip): the strip stays",
+       PP.sheet_around_detector(B_STRIP, [dict(quad=B_MAT, source='rectangles', score=0.25)], ASPECT) is None)
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

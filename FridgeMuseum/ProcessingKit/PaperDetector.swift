@@ -182,6 +182,52 @@ enum PaperDetector {
         return Result(quad: q, isGuess: false, score: b.score, candidate: q, fit: b.fit, areaFraction: b.af)
     }
 
+    /// 12/11 round 7: a sheet in Vision's foreground mask — a coloured brochure on a dark desk that neither the
+    /// brightness detector nor Vision's document / rectangle requests outlined. The largest piece of `alpha` (> 128,
+    /// holes filled), the largest quadrilateral on its hull (`hullQuad`, ordered like the detector's outlines:
+    /// `orderQuad`), how well the piece fills it (intersection / union: a sheet ≈ 0.95, a disc ≈ 0.64) and that quad's
+    /// real aspect (`PaperAspect`, with the lens's focal length in this mask's pixels when known).
+    struct MaskSheet: Sendable, Equatable {
+        var quad: Quad
+        var fit: Double
+        /// Long / short side of the real sheet (≥ 1).
+        var aspect: Double
+        /// Share of the photo inside `quad`.
+        var area: Double
+    }
+
+    static func maskSheet(_ alpha: [UInt8], width w: Int, height h: Int, focalPixels: Double? = nil) -> MaskSheet? {
+        guard w > 8, h > 8, alpha.count == w * h else { return nil }
+        var bin = [UInt8](repeating: 0, count: w * h)
+        for i in 0..<(w * h) where alpha[i] > 128 { bin[i] = 1 }
+        guard let m = largest(bin, w, h) else { return nil }
+        var pts = [P]()
+        for y in 0..<h {
+            for x in 0..<w {
+                let i = y * w + x
+                guard m[i] != 0 else { continue }
+                if x == 0 || y == 0 || x == w - 1 || y == h - 1 || m[i - 1] == 0 || m[i + 1] == 0 || m[i - w] == 0
+                    || m[i + w] == 0 {
+                    pts.append(P(Double(x) + 0.5, Double(y) + 0.5))
+                }
+            }
+        }
+        guard pts.count >= 8, let hq = hullQuad(convexHull(pts)) else { return nil }
+        let q = orderQuad(hq, landscape: w >= h)
+        let inQuad = inQuadMask(q, w, h)
+        var inter = 0, union = 0, inside = 0
+        for i in 0..<(w * h) {
+            let a = m[i] != 0, b = inQuad[i] != 0
+            if a && b { inter += 1 }
+            if a || b { union += 1 }
+            if b { inside += 1 }
+        }
+        let r = PaperAspect.estimate(q.map { NormPoint(x: $0.x, y: $0.y) }, imageWidth: Double(w), imageHeight: Double(h),
+                                     focalPixels: focalPixels, snap: false)
+        return MaskSheet(quad: normalize(q, w, h, shrink: 1), fit: Double(inter) / Double(max(1, union)),
+                         aspect: r >= 1 ? r : 1 / r, area: Double(inside) / Double(w * h))
+    }
+
     /// 12/10 round 6: the detector on `outer` alone — a table top it took for the paper (depth said so). Everything
     /// outside `outer` is painted with the colour just inside its sides (the median of a band 10 % deep: the table's),
     /// so the sheet lying on the table is what stands out, as on an empty table. nil when nothing confident is found

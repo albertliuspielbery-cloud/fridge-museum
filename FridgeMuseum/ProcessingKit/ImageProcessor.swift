@@ -54,7 +54,8 @@ struct ExportResult: Sendable {
 }
 
 struct PaperDetection: Sendable, Hashable {
-    enum Method: String, Sendable { case vision, detector, none }
+    /// `foreground` (12/11 round 7): a sheet-shaped piece of Vision's foreground mask — untrusted, like `detector`.
+    enum Method: String, Sendable { case vision, detector, none, foreground }
     var quad: Quad
     /// Nothing convincing was found; `quad` is the whole photo.
     var isGuess: Bool
@@ -137,6 +138,9 @@ actor ImageProcessor {
     private var renderCache: [String: PaperDetection] = [:]
     /// The paper candidates of the last detection, per artwork (12/10 round 6: a sheet nested in a table top).
     private var candidateCache: [String: [PaperCandidate]] = [:]
+    /// Vision's foreground mask on a 640 px copy, per artwork (`.some(nil)`: Vision found nothing) — 12/11 round 7:
+    /// the paper detection may look for a sheet in it, the kind check's cues measure it.
+    private var foregroundCache: [String: ForegroundMask?] = [:]
 
     init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -255,6 +259,7 @@ actor ImageProcessor {
         kindCache = kindCache.filter { !$0.key.hasPrefix(prefix) }
         renderCache = renderCache.filter { !$0.key.hasPrefix(prefix) }
         candidateCache = candidateCache.filter { !$0.key.hasPrefix(prefix) }
+        foregroundCache = foregroundCache.filter { !$0.key.hasPrefix(prefix) }
     }
 
     // MARK: - 1.5 Depth: 自動判斷畫作／勞作, depth-assisted cut-out
@@ -313,21 +318,51 @@ actor ImageProcessor {
     /// capture with a sheet found. Reuses the craft render's mask when there is one, else runs Vision on a 640 px copy.
     private func foregroundCues(id: UUID, data: Data, current: ArtworkKind, detection: PaperDetection) -> ForegroundCues? {
         let wanted = current == .flat ? (detection.isGuess || detection.method == .detector) : !detection.isGuess
-        guard wanted else { return nil }
-        let quad: Quad? = detection.isGuess ? nil : detection.quad
-        let document = detection.document
+        guard wanted, let fg = foregroundMask(id: id, data: data) else { return nil }
+        return ForegroundCues.measure(alpha: fg.alpha, width: fg.width, height: fg.height, instances: fg.instances,
+                                      quad: detection.isGuess ? nil : detection.quad, document: detection.document)
+    }
+
+    /// Vision's foreground mask (all instances, 0…255, row 0 = top): the craft render's when it has one, else Vision on
+    /// a 640 px copy (cached; nil when Vision finds nothing).
+    private func foregroundMask(id: UUID, data: Data) -> ForegroundMask? {
         let prefix = id.uuidString
         if let key = maskCache.keys.filter({ $0.hasPrefix(prefix) }).sorted().first, let base = maskCache[key], base.fromVision {
             let count = Set(base.labels.filter { $0 != 0 }).count
-            return ForegroundCues.measure(alpha: base.raw, width: base.width, height: base.height,
-                                          instances: max(1, count), quad: quad, document: document)
+            return ForegroundMask(alpha: base.raw, width: base.width, height: base.height, instances: max(1, count))
         }
-        guard let src = try? source(id: id, data: data, maxEdge: 640),
-              let cg = context.createCGImage(src, from: src.extent) else { return nil }
-        let W = Int(src.extent.width), H = Int(src.extent.height)
-        guard let v = VisionPaths.foregroundInstances(cgImage: cg, width: W, height: H) else { return nil }
-        return ForegroundCues.measure(alpha: v.alpha, width: W, height: H, instances: v.instanceCount, quad: quad,
-                                      document: document)
+        if let cached = foregroundCache[prefix] { return cached }
+        var mask: ForegroundMask?
+        if let src = try? source(id: id, data: data, maxEdge: 640), let cg = context.createCGImage(src, from: src.extent) {
+            let W = Int(src.extent.width), H = Int(src.extent.height)
+            mask = VisionPaths.foregroundInstances(cgImage: cg, width: W, height: H).map {
+                ForegroundMask(alpha: $0.alpha, width: W, height: H, instances: $0.instanceCount)
+            }
+        }
+        if foregroundCache.count >= 6 { foregroundCache.removeAll() }
+        foregroundCache[prefix] = .some(mask)
+        return mask
+    }
+
+    struct ForegroundMask {
+        var alpha: [UInt8]
+        var width: Int
+        var height: Int
+        var instances: Int
+    }
+
+    /// 12/11 round 7: a sheet in Vision's foreground mask (`PaperDetector.maskSheet` with the lens's focal length,
+    /// `PaperCandidateScoring.isSheet`), its corners refined on the detection image like Vision's outlines. nil: no
+    /// mask, or its main piece is not sheet-shaped (a figure, a cup, a strip).
+    private func foregroundSheet(id: UUID, data: Data, planes: PaperDetector.Planes) -> PaperCandidate? {
+        guard let fg = foregroundMask(id: id, data: data) else { return nil }
+        let f = focalPixels(id: id, data: data, width: Double(fg.width), height: Double(fg.height))
+        guard let sheet = PaperDetector.maskSheet(fg.alpha, width: fg.width, height: fg.height, focalPixels: f),
+              PaperCandidateScoring.isSheet(sheet) else { return nil }
+        let refined = PaperDetector.refine(sheet.quad, planes: planes)
+        return PaperCandidate(quad: refined.quad, source: .foreground, confidence: sheet.fit,
+                              edgeSupport: PaperDetector.knownContrast(refined.rawContrast, sides: refined.sides),
+                              fit: sheet.fit, edgeSides: refined.sides)
     }
 
     /// Raised regions for the depth-assisted cut-out, once per artwork.
@@ -373,6 +408,13 @@ actor ImageProcessor {
         // For the 1.5 kind check only (the outline and the render are unchanged).
         if let d = document, d.confidence >= 0.5, d.original.isPlausible { result.document = d.refined }
         if let q = det.candidate, q.isConvex { result.detectorScore = det.score }
+        // 12/11 round 7: no sheet found, or only a doubtful brightness outline (weak, or a strip) → a sheet in Vision's
+        // foreground mask, or a Vision outline around the strip (`PaperDecision.withSheets`).
+        if result.isGuess || PaperDecision.detectorIsDoubtful(result, score: det.score, imageAspect: aspect) {
+            result = PaperDecision.withSheets(result, detectorScore: det.score,
+                                              foreground: foregroundSheet(id: id, data: data, planes: planes),
+                                              candidates: candidates, imageAspect: aspect)
+        }
         detections[key] = result
         if candidateCache.count >= 24 { candidateCache.removeAll() }
         candidateCache[key] = candidates
@@ -402,7 +444,7 @@ actor ImageProcessor {
     /// and photos without depth: unchanged. The kind check keeps reading the detection itself (`detectPaperSync`).
     private func renderDetection(id: UUID, data: Data) -> PaperDetection {
         let detection = detectPaperSync(id: id, data: data)
-        guard !detection.isGuess, detection.method == .detector else { return detection }
+        guard !detection.isGuess, detection.method == .detector || detection.method == .foreground else { return detection }
         let key = id.uuidString
         if let known = renderCache[key] { return known }
         var render = detection

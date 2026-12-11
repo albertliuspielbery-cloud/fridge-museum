@@ -220,6 +220,7 @@ struct KindScores: Sendable, Equatable, Encodable {
             if let iou = f.iouWithQuad { line += String(format: " iou %.2f", iou) }
             if let mid = f.centralShare { line += String(format: " mid %.2f", mid) }
             if let doc = f.iouWithDocument { line += String(format: " doc %.2f", doc) }
+            if let fit = f.quadFit, let r = f.quadAspect { line += String(format: " quad %.2f %.2f:1", fit, r) }
             if let o = f.overlap(quadArea: paperArea) { line += String(format: " out %.2f unc %.2f", o.outside, o.uncovered) }
             out.append(line)
         }
@@ -292,6 +293,16 @@ struct ForegroundCues: Sendable, Equatable, Codable {
     var centralShare: Double? = nil
     /// Overlap with Vision's document outline (`PaperDetection.document`), when there is one.
     var iouWithDocument: Double? = nil
+    /// 12/11 round 7: how well the mask's main piece fills its largest quadrilateral (`PaperDetector.maskSheet`: a
+    /// sheet ≈ 0.95, a disc ≈ 0.64), and that quad's real aspect (long / short, the default lens).
+    var quadFit: Double? = nil
+    var quadAspect: Double? = nil
+
+    /// …a flat, rectangular thing (≥ `sheetFit`, aspect ≤ `sheetMaxAspect`): without depth far more likely a sheet
+    /// (a coloured brochure no outline found) than a craft — `objectNoSheet` doesn't ask about it.
+    static let sheetFit = 0.88
+    static let sheetMaxAspect = 2.0
+    var looksLikeASheet: Bool { (quadFit ?? 0) >= Self.sheetFit && (quadAspect ?? .infinity) <= Self.sheetMaxAspect }
 
     /// The paper outline's "middle" for `centralShare`.
     static let centralScale = 0.75
@@ -359,9 +370,11 @@ struct ForegroundCues: Sendable, Equatable, Codable {
             central = Double(inside) / Double(count)
         }
         let box = Double((x1 - x0 + 1) * (y1 - y0 + 1))
+        let sheet = PaperDetector.maskSheet(alpha, width: W, height: H)
         return ForegroundCues(area: Double(count) / Double(w * h), fill: Double(count) / max(1, box),
                               touchedSides: touched, instances: instances, iouWithQuad: iou,
-                              centralShare: central, iouWithDocument: document.map(overlap))
+                              centralShare: central, iouWithDocument: document.map(overlap),
+                              quadFit: sheet?.fit, quadAspect: sheet?.aspect)
     }
 }
 
@@ -1029,7 +1042,8 @@ enum KindClassifier {
         case .flat:
             guard let paper, let f = foreground else { return .unsure("noCue", basis: .imageCues, scores: s) }
             if paper.isGuess {
-                if f.area >= 0.03, f.area <= 0.6, f.touchedSides <= 1, f.fill < 0.62, f.instances <= 3 {
+                // (12/11 round 7: not a flat rectangular thing — `looksLikeASheet`.)
+                if f.area >= 0.03, f.area <= 0.6, f.touchedSides <= 1, f.fill < 0.62, f.instances <= 3, !f.looksLikeASheet {
                     return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectNoSheet", scores: s)
                 }
             } else if looksLikeObjectOnTable(paper: paper, foreground: f) {

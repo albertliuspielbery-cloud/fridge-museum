@@ -663,3 +663,142 @@ struct PaperDecisionTests {
                 == PaperDetection(quad: .full, isGuess: true, method: .none))
     }
 }
+
+/// 12/11 round 7 (b2003df): a closed A5 brochure (orange/gold, a silver band) on an office desk, half on a dark mat.
+/// A — 0.5×, no depth, ~5 % of the photo: no outline at all, Vision's foreground was the brochure → "objectNoSheet",
+/// asked, whole photo. B — 1× with depth: the brightness detector's 7.8 % outline (det 0.42) was a strip of it → a
+/// 2.7 : 1 strip, turned. Synthetic masks and quads only (the photos stay private); the same rules run in
+/// tools/kind_port/paper.py (check.py).
+enum Round7Masks {
+    /// Vision's foreground mask on the 640 px copy of a portrait photo.
+    static let w = 480, h = 640
+
+    static func mask(_ inside: (Double, Double) -> Bool) -> [UInt8] {
+        var a = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<h {
+            for x in 0..<w where inside(Double(x) + 0.5, Double(y) + 0.5) { a[y * w + x] = 255 }
+        }
+        return a
+    }
+
+    /// A rectangle `long` × `short` px turned `deg`° about (`cx`, `cy`).
+    static func rect(_ cx: Double, _ cy: Double, _ long: Double, _ short: Double, _ deg: Double) -> [UInt8] {
+        let c = cos(deg * Double.pi / 180), s = sin(deg * Double.pi / 180)
+        return mask { x, y in
+            let u = (x - cx) * c + (y - cy) * s, v = -(x - cx) * s + (y - cy) * c
+            return abs(u) < long / 2 && abs(v) < short / 2
+        }
+    }
+
+    static func disc(_ cx: Double, _ cy: Double, _ r: Double) -> (Double, Double) -> Bool {
+        { x, y in (x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r }
+    }
+
+    static func polygon(_ q: Quad) -> [UInt8] {
+        let p = q.points.map { (x: $0.x * Double(w), y: $0.y * Double(h)) }
+        return mask { x, y in
+            let s = (0..<4).map { i -> Double in
+                let a = p[i], b = p[(i + 1) % 4]
+                return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+            }
+            return s.allSatisfy { $0 >= 0 } || s.allSatisfy { $0 <= 0 }
+        }
+    }
+
+    /// Card A's brochure as the photo shows it (0.5× from standing height, turned ~30°).
+    static let brochureA = Quad(topLeft: .init(x: 0.548, y: 0.413), topRight: .init(x: 0.699, y: 0.5),
+                                bottomRight: .init(x: 0.486, y: 0.655), bottomLeft: .init(x: 0.322, y: 0.519))
+    /// The 0.5× lens (13 mm equivalent) in this mask's pixels.
+    static var focal05x: Double { 13 * (Double(w * w + h * h)).squareRoot() / 43.27 }
+
+    /// Card B (a 3 : 4 detection image): the brochure, the detector's outline on its orange part (the silver corner
+    /// cut off), and the dark desk mat it half lies on.
+    static let brochureB = Quad(topLeft: .init(x: 0.476, y: 0.382), topRight: .init(x: 0.747, y: 0.454),
+                                bottomRight: .init(x: 0.555, y: 0.707), bottomLeft: .init(x: 0.203, y: 0.58))
+    static let stripB = Quad(topLeft: .init(x: 0.36, y: 0.47), topRight: .init(x: 0.70, y: 0.50),
+                             bottomRight: .init(x: 0.555, y: 0.707), bottomLeft: .init(x: 0.203, y: 0.58))
+    static let deskMat = Quad(topLeft: .init(x: 0.0, y: 0.18), topRight: .init(x: 0.95, y: 0.12),
+                              bottomRight: .init(x: 0.99, y: 0.62), bottomLeft: .init(x: 0.0, y: 0.78))
+}
+
+struct PaperRound7Tests {
+    typealias M = Round7Masks
+
+    /// The foreground mask's main piece as a sheet: an A5 sheet turned 30° fills its quad (fit ≈ 0.98, 1.414 : 1, the
+    /// long side on top as the detector orders it); card A's brochure in perspective is A5 with the 0.5× lens (and
+    /// still about A5 with the default one); a disc, a 3 : 1 strip, a snowman are no sheet.
+    @Test func foregroundMaskSheet() throws {
+        let sheet = try #require(PaperDetector.maskSheet(M.rect(240, 330, 150, 106, 30), width: M.w, height: M.h))
+        #expect(sheet.fit > 0.95 && abs(sheet.aspect - 1.414) < 0.03 && PaperCandidateScoring.isSheet(sheet))
+        let top = (sheet.quad.topRight.x - sheet.quad.topLeft.x) * Double(M.w)
+        let side = (sheet.quad.bottomLeft.y - sheet.quad.topLeft.y) * Double(M.h)
+        #expect(top > side)
+        let brochure = try #require(PaperDetector.maskSheet(M.polygon(M.brochureA), width: M.w, height: M.h,
+                                                            focalPixels: M.focal05x))
+        #expect(brochure.fit > 0.95 && abs(brochure.aspect - 1.414) < 0.06 && brochure.area < 0.05)
+        #expect(PaperCandidateScoring.isSheet(brochure))
+        let disc = try #require(PaperDetector.maskSheet(M.mask(M.disc(240, 330, 60)), width: M.w, height: M.h))
+        #expect(disc.fit < 0.7 && !PaperCandidateScoring.isSheet(disc))
+        let strip = try #require(PaperDetector.maskSheet(M.rect(240, 330, 210, 70, 20), width: M.w, height: M.h))
+        #expect(strip.fit > 0.95 && strip.aspect > 2.5 && !PaperCandidateScoring.isSheet(strip))
+        let snowman = try #require(PaperDetector.maskSheet(M.mask { x, y in M.disc(240, 360, 55)(x, y) || M.disc(240, 280, 35)(x, y) },
+                                                           width: M.w, height: M.h))
+        #expect(!PaperCandidateScoring.isSheet(snowman))
+        #expect(PaperDetector.maskSheet([UInt8](repeating: 0, count: M.w * M.h), width: M.w, height: M.h) == nil)
+    }
+
+    /// A: no outline, one foreground object that fills a quad and isn't a strip (`ForegroundCues.looksLikeASheet`) →
+    /// no "objectNoSheet" question; a disc or a snowman still asks; without the measurement (older numbers) as before.
+    @Test func flatRectangularForegroundIsNotAsked() throws {
+        let guess = PaperDetection(quad: .full, isGuess: true, method: .none)
+        let snowman = M.mask { x, y in M.disc(240, 360, 55)(x, y) || M.disc(240, 280, 35)(x, y) }
+        let cases: [(String, [UInt8], Bool)] = [("sheet", M.rect(240, 330, 150, 106, 30), false),
+                                                ("brochure", M.polygon(M.brochureA), false),
+                                                ("disc", M.mask(M.disc(240, 330, 60)), true), ("snowman", snowman, true)]
+        for (name, alpha, asks) in cases {
+            let measured = try #require(ForegroundCues.measure(alpha: alpha, width: M.w, height: M.h, instances: 1, quad: nil))
+            #expect(measured.looksLikeASheet == !asks, "\(name)")
+            var fg = ForegroundCues(area: 0.046, fill: 0.50, touchedSides: 0, instances: 1, iouWithQuad: nil)
+            fg.quadFit = measured.quadFit
+            fg.quadAspect = measured.quadAspect
+            let cue = KindClassifier.imageCues(current: .flat, paper: guess, foreground: fg)
+            #expect(cue.reason == (asks ? "objectNoSheet" : "noCue"), "\(name)")
+        }
+        let card = ForegroundCues(area: 0.046, fill: 0.50, touchedSides: 0, instances: 1, iouWithQuad: nil)
+        #expect(KindClassifier.imageCues(current: .flat, paper: guess, foreground: card).reason == "objectNoSheet")
+        var line = KindScores()
+        line.foreground = try #require(ForegroundCues.measure(alpha: M.rect(240, 330, 150, 106, 30), width: M.w, height: M.h,
+                                                              instances: 1, quad: nil))
+        #expect(line.lines.contains { $0.hasPrefix("fg area") && $0.contains(" quad 0.9") })
+    }
+
+    /// A: no outline → the foreground sheet is the paper (method `foreground`: untrusted, no photo-cue question).
+    /// B: the detector's strip (det 0.42, 1.8 : 1) is doubtful → the foreground sheet around it, not the desk mat
+    /// (> 4× it). A confident A4 detector outline, Vision's outlines: unchanged.
+    @Test func foregroundSheetReplacesNothingOrAStrip() {
+        let aspect = 3.0 / 4.0
+        let fgA = PaperCandidate(quad: M.brochureA, source: .foreground, confidence: 0.97, edgeSupport: 9, fit: 0.97)
+        let guess = PaperDetection(quad: .full, isGuess: true, method: .none)
+        let a = PaperDecision.withSheets(guess, detectorScore: 0, foreground: fgA, candidates: [], imageAspect: aspect)
+        #expect(a == PaperDetection(quad: M.brochureA, isGuess: false, method: .foreground))
+        #expect(PaperDecision.withSheets(guess, detectorScore: 0, foreground: nil, candidates: [], imageAspect: aspect) == guess)
+
+        let strip = PaperDetection(quad: M.stripB, isGuess: false, method: .detector)
+        #expect(PaperDecision.detectorIsDoubtful(strip, score: 0.42, imageAspect: aspect))
+        #expect(PaperDecision.detectorIsDoubtful(strip, score: 0.8, imageAspect: aspect))
+        let fgB = PaperCandidate(quad: M.brochureB, source: .foreground, confidence: 0.96, edgeSupport: 9, fit: 0.96)
+        let mat = PaperCandidate(quad: M.deskMat, source: .rectangles, confidence: 0.9, edgeSupport: 12)
+        let b = PaperDecision.withSheets(strip, detectorScore: 0.42, foreground: fgB, candidates: [mat], imageAspect: aspect)
+        #expect(b.quad == M.brochureB && b.method == .foreground && !b.isGuess)
+        let matOnly = PaperDecision.withSheets(strip, detectorScore: 0.42, foreground: nil, candidates: [mat], imageAspect: aspect)
+        #expect(matOnly == strip)
+
+        let a4 = Quad(topLeft: .init(x: 0.2, y: 0.15), topRight: .init(x: 0.8, y: 0.15),
+                      bottomRight: .init(x: 0.8, y: 0.786), bottomLeft: .init(x: 0.2, y: 0.786))
+        let sure = PaperDetection(quad: a4, isGuess: false, method: .detector)
+        #expect(!PaperDecision.detectorIsDoubtful(sure, score: 0.8, imageAspect: aspect))
+        #expect(PaperDecision.withSheets(sure, detectorScore: 0.8, foreground: fgB, candidates: [], imageAspect: aspect) == sure)
+        let vision = PaperDetection(quad: M.stripB, isGuess: false, method: .vision)
+        #expect(!PaperDecision.detectorIsDoubtful(vision, score: 0, imageAspect: aspect))
+    }
+}

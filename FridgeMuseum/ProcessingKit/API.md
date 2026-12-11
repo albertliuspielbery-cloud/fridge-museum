@@ -358,6 +358,27 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   true)`) when the outline was rejected and depth needs them: a hairbrush and a globe (rejected outlines, cues asked)
   were warped strips; now the whole photo. `objectTopCache` became `renderCache` (the render detection itself).
 
+12/11 seventh round (b2003df: a closed A5 brochure, orange/gold with a silver band, on an office desk; `PaperRound7Tests`,
+`tools/kind_port/paper.py`, `check.py`):
+- `PaperDetector.maskSheet(alpha, width:, height:, focalPixels:)`: the largest piece of a soft mask (> 128, holes
+  filled), the largest quadrilateral on its hull (`hullQuad`, ordered by `orderQuad` like the detector's outlines), its
+  fill (intersection / union: a sheet ≈ 0.95, a disc ≈ 0.64), the quad's real aspect (`PaperAspect`, the lens's focal
+  length when given) and area. `PaperCandidateScoring.isSheet`: fill ≥ `maskSheetFit` 0.88, aspect score ≥ 0.9, area
+  ≥ `maskSheetMinArea` 2 % and ≤ 95 %. New source `PaperCandidate.Source.foreground` and method
+  `PaperDetection.Method.foreground` (untrusted like `.detector`: depth checks it, `renderDetection` may skip it; the
+  flat capture's photo cues aren't run for it).
+- `ImageProcessor.detectPaperSync`: after `PaperDecision.decide`, when the result is a guess or the brightness
+  detector's outline is doubtful (`PaperDecision.detectorIsDoubtful`: score < `doubtfulDetectorScore` 0.5 or aspect
+  score < 0.9), `PaperDecision.withSheets`: a guess → the foreground sheet (`foregroundSheet`: Vision's foreground
+  mask on the 640 px copy, `foregroundMask`, shared with the photo cues; `maskSheet` with the EXIF focal; corners
+  `refine`d); a doubtful outline → `sheetAroundDetector`: the smallest outline holding it (scaled 1.06), not smaller,
+  ≤ `aroundMaxGrowth` 4× it, either the foreground sheet or a Vision document / rectangle with a sheet's aspect
+  scoring ≥ `suggestionScore`. Card A (0.5×, ~5 % of the photo: below every source's area term) had no outline and
+  was asked (`objectNoSheet`); card B's detector outline (7.8 %, det 0.42) was the brochure's orange part, rendered as
+  a 2.7 : 1 strip.
+- `ForegroundCues.quadFit` / `quadAspect` (`measure` runs `maskSheet`, default lens; card "fg … quad 0.95 1.50:1") and
+  `looksLikeASheet` (fit ≥ `sheetFit` 0.88, aspect ≤ `sheetMaxAspect` 2): `objectNoSheet` doesn't ask about it.
+
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is
 thin). Raised > max(2 %, 4σ), high > max(4.5 %, 6σ). Level (p98 < max(1.2 %, 3σ), < 2 % raised) → flat 0.9. A high

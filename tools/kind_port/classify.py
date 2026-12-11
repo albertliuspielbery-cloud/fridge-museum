@@ -591,13 +591,23 @@ def looks_like_object_across_outline(paper, fg):
     return not (doc is not None and doc >= SHEET_DOC_IOU)
 
 
+SHEET_FIT, SHEET_MAX_ASPECT = 0.88, 2.0
+
+
+def looks_like_a_sheet(fg):
+    """ForegroundCues.looksLikeASheet: the mask's main piece fills its quadrilateral and isn't a strip."""
+    return (fg.get('quadFit') or 0) >= SHEET_FIT and (fg.get('quadAspect') if fg.get('quadAspect') is not None else math.inf) <= SHEET_MAX_ASPECT
+
+
 def image_cues(current, paper, fg):
     no = dict(kind=None, conf=0.0, reason='noCue', basis='imageCues')
     if current == 'flat':
         if paper is None or fg is None:
             return no
         if paper['guess']:
-            if 0.03 <= fg['area'] <= 0.6 and fg['sides'] <= 1 and fg['fill'] < 0.62 and fg['n'] <= 3:
+            # 12/11 round 7: not a flat rectangular thing (ForegroundCues.looksLikeASheet)
+            if 0.03 <= fg['area'] <= 0.6 and fg['sides'] <= 1 and fg['fill'] < 0.62 and fg['n'] <= 3 \
+                    and not looks_like_a_sheet(fg):
                 return dict(kind='craft', conf=0.6, reason='objectNoSheet', basis='imageCues')
         elif looks_like_object_on_table(paper, fg):
             return dict(kind='craft', conf=0.6, reason='objectOnTable', basis='imageCues')
