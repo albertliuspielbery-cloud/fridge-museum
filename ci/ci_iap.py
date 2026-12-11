@@ -4,7 +4,7 @@
 #   名稱與說明：繁體中文（完整版）、英文（Full Version）
 #   價格：台灣為基準地區 NT$190，其他地區用 Apple 自動換算的等值價格
 #   家人共享：開啟（開了就不能再關，擁有者已同意）
-#   銷售地區：台灣、香港、美國、加拿大、英國、澳洲、新加坡（不含歐盟、中國大陸）
+#   銷售地區：台灣、香港、美國、加拿大、英國、澳洲、新加坡；1.5.0 起加日本、紐西蘭、馬來西亞、菲律賓、印度、南非、澳門（不含歐盟、中國大陸）
 #   審查用截圖：有給檔案才上傳（跟星光一樣，不會自動產生假的截圖）；檔案換了（MD5 不同）就換掉舊的
 #              任何 iPhone 截圖尺寸都可以（例如 6.9 吋 1320×2868），PNG 不能有透明度（alpha）
 # 不會送審，也不會改 App 本身的銷售地區。第一次送審時，要在 App 版本頁面的「App 內購買項目」把它加進去。
@@ -20,8 +20,9 @@ PRODUCT_ID = 'tw.starlight.fridgemuseum.full'
 REF_NAME = 'Full Version'
 PRICE_TWD = 190
 BASE_TERRITORY = 'TWN'
-TERRITORIES = ['TWN', 'HKG', 'USA', 'CAN', 'GBR', 'AUS', 'SGP']
-TERRITORY_ZH = {'TWN': '台灣', 'HKG': '香港', 'USA': '美國', 'CAN': '加拿大', 'GBR': '英國', 'AUS': '澳洲', 'SGP': '新加坡'}
+TERRITORIES = ['TWN', 'HKG', 'USA', 'CAN', 'GBR', 'AUS', 'SGP', 'JPN', 'NZL', 'MYS', 'PHL', 'IND', 'ZAF', 'MAC']
+TERRITORY_ZH = {'TWN': '台灣', 'HKG': '香港', 'USA': '美國', 'CAN': '加拿大', 'GBR': '英國', 'AUS': '澳洲', 'SGP': '新加坡',
+                'JPN': '日本', 'NZL': '紐西蘭', 'MYS': '馬來西亞', 'PHL': '菲律賓', 'IND': '印度', 'ZAF': '南非', 'MAC': '澳門'}
 # App Store Connect 限制：名稱 35 字、說明 55 字以內
 LOCALIZATIONS = {
     'zh-Hant': ('完整版', '畫作不限張數、勞作不限件數，全家共享，一次買斷'),
