@@ -334,21 +334,21 @@ ja
 
 zh-Hant
 ```
-・拍完自動分辨畫作或勞作：畫作自動拉正變白，勞作自動去背，拿不準時會先問你
-・相機更好用：點畫面就能對焦；拍勞作時切到「1」，判斷和去背更準
-・找紙更準：彩色紙、摺頁、放在桌墊上的畫，也能抓到整張紙並拉正
-・勞作去背更乾淨：後面的杯子、盆栽不會再被一起剪進來
-・依學制分學期：台灣、日本、美國等 6 種學制可選，學期和年齡一目了然
+・拍完自動分辨畫作或勞作：畫作自動拉正變白，勞作自動去背，不確定時會先問你
+・相機更好用：點畫面就能對焦；有超廣角相機的 iPhone，拍勞作時切到「1」，判斷和去背更準
+・找紙更準：彩色紙、對摺的卡片、放在桌墊上的畫，也能抓到整張紙並拉正
+・勞作去背更乾淨：用「1」拍時，後面的杯子、盆栽比較不會被一起剪進來
+・依學制分學期：台灣、日本、美國等 6 種學制可選，每個學期、每個年齡的作品一目了然
 ・新增日文介面
 ・以上全部免費版都能用
 ```
 
 en-US
 ```
-• Drawing or craft? Each photo is checked: drawings are straightened and whitened, crafts are cut out, and the app asks when it isn't sure
-• Better camera: tap to focus, and switch to "1" for crafts for more accurate detection and cleaner cutouts
-• Finds the page more reliably: colored paper, leaflets, and drawings on desk mats are found whole and straightened
-• Cleaner craft cutouts: cups or plants standing behind no longer get cut out with them
+• Drawing or craft? Each photo is checked: drawings come out straight and white, crafts are cut out, and the app asks when it isn't sure
+• Better camera: tap to focus. On iPhones with an Ultra Wide camera, shooting crafts at "1" gives more accurate detection and cleaner cutouts
+• Finds the paper more reliably: the whole sheet is found and straightened, even on colored paper, folded cards, or a desk mat
+• Cleaner craft cutouts: at "1", cups or plants standing behind the craft are less likely to be cut out with it
 • School terms your way: pick from 6 school calendars, including Taiwan, Japan, the US, the UK, and Australia, and browse by term and age
 • Now in Japanese
 • All of this is included in the free version
@@ -356,10 +356,10 @@ en-US
 
 ja
 ```
-・絵か工作かを自動で判定：撮った作品が平面の絵か立体の工作かを見分け、迷ったときはおたずねします。絵は紙を白く、工作は切り抜いて、それぞれに合った方法で整えます
-・カメラが使いやすく：画面をタップしてピントを合わせられます。工作は「1」に切り替えて撮ると、判定と切り抜きがより正確になります
-・紙の検出を改善：色紙やパンフレット、デスクマットの上の絵も、紙全体を見つけてまっすぐに整えます
-・工作の切り抜きがよりきれいに：後ろにあるコップや鉢植えまで一緒に切り抜かれることがなくなりました
+・絵か工作かを自動で判定：撮った作品が平面の絵か立体の工作かを見分け、迷ったときはおたずねします。絵は紙をまっすぐ白く、工作は切り抜いて、それぞれに合った方法で整えます
+・カメラが使いやすく：画面をタップしてピントを合わせられます。超広角カメラのあるiPhoneでは、工作は「1」に切り替えて撮ると、判定と切り抜きがより正確になります
+・紙の検出を改善：色画用紙や二つ折りのカード、デスクマットの上の絵も、紙全体を見つけてまっすぐに整えます
+・工作の切り抜きがよりきれいに：「1」で撮った写真では、作品の後ろにあるコップや鉢植えまで切り抜かれにくくなりました
 ・学期ごとに整理：日本の1〜3学期のほか、アメリカ、イギリス、オーストラリアなど6種類の学期の区切りから選べます。学期や年齢ごとに、その時期の作品がひと目でわかります
 ・日本語に対応しました
 ・これらの新機能は、無料版でもすべて使えます
@@ -466,11 +466,11 @@ Testing without children's art:
 New in 1.5.0 (all free):
 - Japanese: set the device language, or Settings app > My Fridge Museum > Language, to Japanese.
 - School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs follow the device region; existing libraries keep the Taiwan terms.
-- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. the app's camera at "1" on multi-camera iPhones, or a Portrait mode photo; the default ".5" has none). Otherwise it only asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
-- Craft cutout: with depth, raised parts are added to the Vision cutout and things standing behind it are left out; older artworks are not re-processed.
+- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. the app's camera at "1", or a Portrait mode photo; the default ".5" has none). Otherwise, if unsure, it asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
+- Craft cutout: with depth, raised parts are added to the Vision cutout and things standing behind the craft are left out; older artworks are not re-processed.
 - Camera: tap the preview to focus.
-- To try: at "1", photograph a small box or toy on a table, then a flat drawing.
-- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows TestFlight-only test tools; they never appear in the App Store build.
+- To try (iPhone, at "1"): photograph a small box or toy on a table, then a flat drawing.
+- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows test tools in sandbox installs only (TestFlight, App Review); App Store downloads never show them.
 
 In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, already approved):
 - Free use allows 3 drawings per day and 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
@@ -480,7 +480,7 @@ In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, 
 Full Version features:
 - iCloud Sync (Settings > "iCloud 同步 / iCloud Sync"): the user's own private CloudKit database; starts the next time the app is opened.
 - Family Museum (Settings > "家庭美術館 / Family Museum" > "建立家庭美術館 / Create a Family Museum", after purchase with iCloud signed in): a CloudKit zone share. Only people invited through Apple's sharing screen can join, and they get the Full Version features while in it. Joining needs a second device with another Apple Account: open the invitation, tap "加入 / Join", relaunch.
-- Home Screen widget (small, medium, large): shows museum artworks; tapping opens one.
+- Home Screen widget (three sizes): shows museum artworks; tapping opens one.
 
 Permissions:
 - Camera: to photograph artwork; without it, importing from Photos still works.
@@ -491,7 +491,7 @@ Privacy: all image processing (including the Vision craft cutout and the depth-b
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：9553
+字元數：3963（上限 4000）
 
 ## 12. 網址與版權
 
