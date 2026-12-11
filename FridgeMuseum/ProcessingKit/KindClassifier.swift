@@ -293,8 +293,8 @@ struct ForegroundCues: Sendable, Equatable, Codable {
     var centralShare: Double? = nil
     /// Overlap with Vision's document outline (`PaperDetection.document`), when there is one.
     var iouWithDocument: Double? = nil
-    /// 12/11 round 7: how well the mask's main piece fills its largest quadrilateral (`PaperDetector.maskSheet`: a
-    /// sheet ≈ 0.95, a disc ≈ 0.64), and that quad's real aspect (long / short, the default lens).
+    /// 12/11 round 7: how well the mask's main piece fills its largest quadrilateral (`PaperDetector.maskSheet` on the
+    /// ≤ 200 px grid: a sheet ≈ 0.95, a disc ≈ 0.64), and that quad's real aspect (long / short, the default lens).
     var quadFit: Double? = nil
     var quadAspect: Double? = nil
 
@@ -370,7 +370,8 @@ struct ForegroundCues: Sendable, Equatable, Codable {
             central = Double(inside) / Double(count)
         }
         let box = Double((x1 - x0 + 1) * (y1 - y0 + 1))
-        let sheet = PaperDetector.maskSheet(alpha, width: W, height: H)
+        // on the same ≤ 200 px grid (the mask may be the craft preview's, ~1600 px)
+        let sheet = PaperDetector.maskSheet(on.map { $0 != 0 ? UInt8(255) : 0 }, width: w, height: h)
         return ForegroundCues(area: Double(count) / Double(w * h), fill: Double(count) / max(1, box),
                               touchedSides: touched, instances: instances, iouWithQuad: iou,
                               centralShare: central, iouWithDocument: document.map(overlap),

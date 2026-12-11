@@ -1135,7 +1135,7 @@ for k in ('disc', 'strip', 'snowman'):
     expect(f"{k} mask: fit {ms[k]['fit']:.3f}, {ms[k]['aspect']:.2f}:1 → no sheet", not PP.is_sheet(ms[k]))
 # the cue without a sheet: a flat rectangular mask is not asked about, other shapes still are
 for k, want in (('sheet', 'noCue'), ('brochure', 'noCue'), ('disc', 'objectNoSheet'), ('snowman', 'objectNoSheet')):
-    plain = PP.mask_sheet(masks7[k], MW, MH)                  # ForegroundCues.measure: the default lens
+    plain = PP.mask_sheet(*PP.cue_grid(masks7[k], MW, MH))    # ForegroundCues.measure: its 200 px grid, the default lens
     fg = dict(area=0.046, fill=0.50, sides=0, n=1, quadFit=plain['fit'], quadAspect=plain['aspect'])
     r = K.image_cues('flat', dict(method='none', guess=True, area=0.0), fg)
     expect(f"no sheet, one {k}-shaped foreground (quad {plain['fit']:.2f} {plain['aspect']:.2f}:1): {r['reason']}", r['reason'] == want)
@@ -1154,6 +1154,18 @@ alt = PP.sheet_around_detector(B_STRIP, [dict(quad=B_MAT, source='rectangles', s
 expect("B: the foreground sheet around the strip replaces it (not the desk mat around both)", alt is not None and alt['quad'] == B_BROCHURE)
 expect("B: with only the desk mat (> 4x the strip): the strip stays",
        PP.sheet_around_detector(B_STRIP, [dict(quad=B_MAT, source='rectangles', score=0.25)], ASPECT) is None)
+# review of ac483f5: a correct A4 detector outline that is only weak (det 0.45) on an A3 place mat Vision found
+A4_DRAWING = quad(0.3, 0.3, 0.7, 0.7243)                    # 0.4 x 0.4243 of a 3:4 photo = A4
+A3_MAT = quad(0.18, 0.1728, 0.82, 0.8517)                   # 2.56x it, also A-series
+OWN = quad(0.304, 0.304, 0.696, 0.7198)                      # Vision's own box of the drawing, 0.96x
+expect(f"A4 drawing, det 0.45 ({PP.sheet_aspect(A4_DRAWING, ASPECT):.3f}:1): doubtful by its score only",
+       PP.detector_is_doubtful(A4_DRAWING, 0.45, ASPECT) and PP.aspect_score(PP.sheet_aspect(A4_DRAWING, ASPECT)) >= 0.9)
+expect(f"…on an A3 mat ({PP.quad_area(A3_MAT) / PP.quad_area(A4_DRAWING):.2f}x): not swapped to the mat",
+       PP.sheet_around_detector(A4_DRAWING, [dict(quad=A3_MAT, source='rectangles', score=0.8)], ASPECT) is None)
+alt = PP.sheet_around_detector(A4_DRAWING, [dict(quad=A3_MAT, source='rectangles', score=0.8),
+                                            dict(quad=OWN, source='document', score=0.78)], ASPECT)
+expect(f"…with Vision's own box of the drawing ({PP.quad_area(OWN) / PP.quad_area(A4_DRAWING):.2f}x): that one",
+       alt is not None and alt['quad'] == OWN)
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)

@@ -12,6 +12,8 @@ MASK_SHEET_FIT = 0.88
 MASK_SHEET_MIN_AREA = 0.02
 DOUBTFUL_DETECTOR = 0.5
 AROUND_MAX_GROWTH = 4.0
+AROUND_SAME_SHEET = 1.3
+AROUND_MIN_SHARE = 0.9
 
 
 def _cross(o, a, b):
@@ -208,6 +210,16 @@ def mask_sheet(alpha, w, h, focal=None):
                 area=float(np.sum(inq)) / (w * h))
 
 
+def cue_grid(alpha, W, H):
+    """ForegroundCues.measure's grid: every k-th reading (k = long side / 200), 255 / 0."""
+    k = max(1, max(W, H) // 200)
+    w, h = (W + k - 1) // k, (H + k - 1) // k
+    A = np.asarray(alpha).reshape(H, W)
+    ys = np.minimum(H - 1, np.arange(h) * k + k // 2)
+    xs = np.minimum(W - 1, np.arange(w) * k + k // 2)
+    return ((A[np.ix_(ys, xs)] > 128).astype(np.uint8) * 255).reshape(-1), w, h
+
+
 def is_sheet(s):
     return s['fit'] >= MASK_SHEET_FIT and aspect_score(s['aspect']) >= 0.9 and MASK_SHEET_MIN_AREA <= s['area'] <= NEARLY_FULL
 
@@ -220,9 +232,10 @@ def sheet_around_detector(detector, alternatives, image_aspect):
     """alternatives: dicts quad, source ('foreground' | 'document' | 'rectangles'), score (Vision's)."""
     best = None
     da = quad_area(detector)
+    growth = AROUND_SAME_SHEET if aspect_score(sheet_aspect(detector, image_aspect)) >= 0.9 else AROUND_MAX_GROWTH
     for c in alternatives:
         a = quad_area(c['quad'])
-        if not (a >= da and a <= da * AROUND_MAX_GROWTH and a <= NEARLY_FULL and contains(scaled(c['quad'], 1.06), detector)):
+        if not (a >= da * AROUND_MIN_SHARE and a <= da * growth and a <= NEARLY_FULL and contains(scaled(c['quad'], 1.06), detector)):
             continue
         if c['source'] != 'foreground' and (aspect_score(sheet_aspect(c['quad'], image_aspect)) < 0.9 or c['score'] < SUGGESTION):
             continue

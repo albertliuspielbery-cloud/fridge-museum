@@ -392,15 +392,22 @@ enum PaperDecision {
             || PaperCandidateScoring.aspectScore(PaperCandidateScoring.sheetAspect(d.quad, imageAspect: imageAspect)) < 0.9
     }
 
-    /// …the sheet that replaces it: the smallest outline that holds it (within 6 %), is not smaller (and at most
-    /// `aroundMaxGrowth`× bigger — not the desk mat under it) and is a sheet — the foreground mask's (`isSheet` already
-    /// checked) or Vision's document / rectangles with a sheet's aspect scoring ≥ `suggestionScore`. nil: keep it.
+    /// …the sheet that replaces it: the smallest outline that holds it (within 6 %), ≥ `aroundMinShare` of it, and is
+    /// a sheet — the foreground mask's (`isSheet` already checked) or Vision's document / rectangles with a sheet's
+    /// aspect scoring ≥ `suggestionScore`. How much bigger: an outline with a sheet's shape that is only weak (det
+    /// 0.4–0.5) may only be re-boxed (≤ `aroundSameSheet`×: never the A3 place mat under a correct A4 drawing — review
+    /// of ac483f5); a strip (not sheet-shaped) may grow to the sheet it is part of (≤ `aroundMaxGrowth`×, not the desk
+    /// mat). nil: keep it.
     static let aroundMaxGrowth = 4.0
+    static let aroundSameSheet = 1.3
+    static let aroundMinShare = 0.9
     static func sheetAroundDetector(_ detector: Quad, alternatives: [PaperCandidate], imageAspect: Double) -> PaperCandidate? {
+        let shaped = PaperCandidateScoring.aspectScore(PaperCandidateScoring.sheetAspect(detector, imageAspect: imageAspect)) >= 0.9
+        let growth = shaped ? aroundSameSheet : aroundMaxGrowth
         var best: PaperCandidate?
         for c in alternatives where c.source != .detector && c.quad.isConvex {
             let a = c.quad.area
-            guard a >= detector.area, a <= detector.area * aroundMaxGrowth, a <= PaperCandidateScoring.nearlyFullArea,
+            guard a >= detector.area * aroundMinShare, a <= detector.area * growth, a <= PaperCandidateScoring.nearlyFullArea,
                   PaperCandidateScoring.contains(c.quad.scaledAboutCenter(1.06), detector) else { continue }
             if c.source != .foreground {
                 let aspect = PaperCandidateScoring.sheetAspect(c.quad, imageAspect: imageAspect)

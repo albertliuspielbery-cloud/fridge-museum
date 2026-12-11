@@ -371,12 +371,14 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   detector's outline is doubtful (`PaperDecision.detectorIsDoubtful`: score < `doubtfulDetectorScore` 0.5 or aspect
   score < 0.9), `PaperDecision.withSheets`: a guess → the foreground sheet (`foregroundSheet`: Vision's foreground
   mask on the 640 px copy, `foregroundMask`, shared with the photo cues; `maskSheet` with the EXIF focal; corners
-  `refine`d); a doubtful outline → `sheetAroundDetector`: the smallest outline holding it (scaled 1.06), not smaller,
-  ≤ `aroundMaxGrowth` 4× it, either the foreground sheet or a Vision document / rectangle with a sheet's aspect
-  scoring ≥ `suggestionScore`. Card A (0.5×, ~5 % of the photo: below every source's area term) had no outline and
+  `refine`d); a doubtful outline → `sheetAroundDetector`: the smallest outline holding it (scaled 1.06), ≥
+  `aroundMinShare` 0.9× it and ≤ `aroundSameSheet` 1.3× when the doubtful outline has a sheet's shape (only weak:
+  re-boxed, never the A3 place mat under a correct A4 drawing — review of ac483f5) or ≤ `aroundMaxGrowth` 4× when it
+  doesn't (a strip), either the foreground sheet or a Vision document / rectangle with a sheet's aspect scoring ≥
+  `suggestionScore`. Paper detection always uses the 640 px Vision mask (`visionForeground`), not the craft preview's. Card A (0.5×, ~5 % of the photo: below every source's area term) had no outline and
   was asked (`objectNoSheet`); card B's detector outline (7.8 %, det 0.42) was the brochure's orange part, rendered as
   a 2.7 : 1 strip.
-- `ForegroundCues.quadFit` / `quadAspect` (`measure` runs `maskSheet`, default lens; card "fg … quad 0.95 1.50:1") and
+- `ForegroundCues.quadFit` / `quadAspect` (`measure` runs `maskSheet` on its ≤ 200 px grid, default lens; card "fg … quad 0.95 1.50:1") and
   `looksLikeASheet` (fit ≥ `sheetFit` 0.88, aspect ≤ `sheetMaxAspect` 2): `objectNoSheet` doesn't ask about it.
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,

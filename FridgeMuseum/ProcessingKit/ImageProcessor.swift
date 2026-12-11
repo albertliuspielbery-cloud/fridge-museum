@@ -323,14 +323,21 @@ actor ImageProcessor {
                                       quad: detection.isGuess ? nil : detection.quad, document: detection.document)
     }
 
-    /// Vision's foreground mask (all instances, 0…255, row 0 = top): the craft render's when it has one, else Vision on
-    /// a 640 px copy (cached; nil when Vision finds nothing).
+    /// Vision's foreground mask (all instances, 0…255, row 0 = top) for the photo cues: the craft render's when it has
+    /// one, else `visionForeground`.
     private func foregroundMask(id: UUID, data: Data) -> ForegroundMask? {
         let prefix = id.uuidString
         if let key = maskCache.keys.filter({ $0.hasPrefix(prefix) }).sorted().first, let base = maskCache[key], base.fromVision {
             let count = Set(base.labels.filter { $0 != 0 }).count
             return ForegroundMask(alpha: base.raw, width: base.width, height: base.height, instances: max(1, count))
         }
+        return visionForeground(id: id, data: data)
+    }
+
+    /// Vision's foreground mask on a 640 px copy (cached; nil when Vision finds nothing). The paper detection always
+    /// uses this one (the same result whether the craft preview ran first or not).
+    private func visionForeground(id: UUID, data: Data) -> ForegroundMask? {
+        let prefix = id.uuidString
         if let cached = foregroundCache[prefix] { return cached }
         var mask: ForegroundMask?
         if let src = try? source(id: id, data: data, maxEdge: 640), let cg = context.createCGImage(src, from: src.extent) {
@@ -355,7 +362,7 @@ actor ImageProcessor {
     /// `PaperCandidateScoring.isSheet`), its corners refined on the detection image like Vision's outlines. nil: no
     /// mask, or its main piece is not sheet-shaped (a figure, a cup, a strip).
     private func foregroundSheet(id: UUID, data: Data, planes: PaperDetector.Planes) -> PaperCandidate? {
-        guard let fg = foregroundMask(id: id, data: data) else { return nil }
+        guard let fg = visionForeground(id: id, data: data) else { return nil }
         let f = focalPixels(id: id, data: data, width: Double(fg.width), height: Double(fg.height))
         guard let sheet = PaperDetector.maskSheet(fg.alpha, width: fg.width, height: fg.height, focalPixels: f),
               PaperCandidateScoring.isSheet(sheet) else { return nil }

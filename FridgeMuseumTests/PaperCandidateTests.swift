@@ -801,4 +801,25 @@ struct PaperRound7Tests {
         let vision = PaperDetection(quad: M.stripB, isGuess: false, method: .vision)
         #expect(!PaperDecision.detectorIsDoubtful(vision, score: 0, imageAspect: aspect))
     }
+
+    /// Review of ac483f5: a correct A4 detector outline that is only weak (det 0.45, a sheet's shape) on an A3 place mat
+    /// Vision boxed (2.56×) was swapped for the mat. A sheet-shaped outline may only be re-boxed (≤ 1.3×, ≥ 0.9×): the
+    /// mat never wins, Vision's own box of the drawing (0.96×) does; a strip still grows to its sheet (above).
+    @Test func weakA4OutlineIsNotSwappedForItsMat() {
+        let aspect = 3.0 / 4.0
+        let drawing = SyntheticDepth.quad(0.3, 0.3, 0.7, 0.7243)
+        let mat = SyntheticDepth.quad(0.18, 0.1728, 0.82, 0.8517)
+        let own = SyntheticDepth.quad(0.304, 0.304, 0.696, 0.7198)
+        let detected = PaperDetection(quad: drawing, isGuess: false, method: .detector)
+        #expect(PaperDecision.detectorIsDoubtful(detected, score: 0.45, imageAspect: aspect))
+        #expect(abs(mat.area / drawing.area - 2.56) < 0.01 && abs(own.area / drawing.area - 0.96) < 0.01)
+        let matBox = PaperCandidate(quad: mat, source: .rectangles, confidence: 0.9, edgeSupport: 12)
+        let ownBox = PaperCandidate(quad: own, source: .document, confidence: 0.6, edgeSupport: 12)
+        #expect(PaperDecision.sheetAroundDetector(drawing, alternatives: [matBox], imageAspect: aspect) == nil)
+        #expect(PaperDecision.withSheets(detected, detectorScore: 0.45, foreground: nil, candidates: [matBox],
+                                         imageAspect: aspect) == detected)
+        let chosen = PaperDecision.withSheets(detected, detectorScore: 0.45, foreground: nil, candidates: [matBox, ownBox],
+                                              imageAspect: aspect)
+        #expect(chosen.quad == own && chosen.method == .vision)
+    }
 }
