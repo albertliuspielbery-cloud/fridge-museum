@@ -7,14 +7,22 @@ import UIKit
 
 // MARK: Hint line
 
-/// The hint line's Bibi (bibi-mini): a small bounce when the line appears or changes, a happy hop when the capture
-/// is ready, and a tiny breath (1.5 pt) every few seconds while it stays on screen.
+/// The hint line's Bibi (bibi-mini): a small bounce when the line appears or its main message changes, a happy hop
+/// when the capture is ready, and a small breath (3 % taller) now and then — at most three after each new message,
+/// and only while `breathes` (no tool, 比較 or part picking open).
 struct BibiHintFigure: View {
     var state: BibiMotion.HintState
+    var breathes = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cue = 0
     @State private var move: BibiMotion.HintMove = .bounce
     @State private var breathing = false
+
+    /// The breathing restarts (up to three breaths again) when the main message changes, and stops when not allowed.
+    private struct BreathKey: Equatable {
+        var on: Bool
+        var message: String
+    }
 
     private struct Frame {
         var lift: Double = 0
@@ -34,8 +42,8 @@ struct BibiHintFigure: View {
         let wide: [Double] = hop ? [0.94, 1.08, 0.99, 1] : [0.97, 1.03, 0.99, 1]
         KeyframeAnimator(initialValue: Frame(), trigger: cue) { f in
             Image("bibi-mini").resizable().scaledToFit()
-                .scaleEffect(x: f.scaleX, y: f.scaleY, anchor: .bottom)
-                .offset(y: f.lift - (breathing ? 1.5 : 0))
+                .scaleEffect(x: f.scaleX, y: f.scaleY * (breathing ? 1.03 : 1), anchor: .bottom)
+                .offset(y: f.lift)
         } keyframes: { _ in
             KeyframeTrack(\.lift) {
                 CubicKeyframe(lift[0], duration: steps[0])
@@ -58,7 +66,9 @@ struct BibiHintFigure: View {
         }
         .onAppear { play(BibiMotion.hintMove(from: nil, to: state)) }
         .onChange(of: state) { old, new in play(BibiMotion.hintMove(from: old, to: new)) }
-        .task(id: moves) { await breathe() }
+        .task(id: BreathKey(on: moves && breathes && !state.waiting, message: state.motionKey)) {
+            await breathe(on: moves && breathes && !state.waiting)
+        }
     }
 
     private func play(_ next: BibiMotion.HintMove) {
@@ -67,22 +77,23 @@ struct BibiHintFigure: View {
         cue += 1
     }
 
-    /// A breath every few seconds, each half under half a second; stops when the line goes away.
-    private func breathe() async {
-        guard moves else {
-            breathing = false
-            return
+    /// Up to three breaths, one every few seconds (up and back half a second each); stops early when the line goes
+    /// away, a tool opens or the message changes (the task restarts then).
+    private func breathe(on: Bool) async {
+        defer {
+            if breathing { withAnimation(.easeOut(duration: 0.2)) { breathing = false } }
         }
+        guard on else { return }
         let half = BibiMotion.Timing.breathHalf
-        while !Task.isCancelled {
+        for _ in 0..<BibiMotion.breathsPerMessage {
             try? await Task.sleep(for: .seconds(BibiMotion.Timing.breathPause))
-            if Task.isCancelled { break }
+            if Task.isCancelled { return }
             withAnimation(.easeInOut(duration: half)) { breathing = true }
             try? await Task.sleep(for: .seconds(half))
             withAnimation(.easeInOut(duration: half)) { breathing = false }
             try? await Task.sleep(for: .seconds(half))
+            if Task.isCancelled { return }
         }
-        breathing = false
     }
 }
 
@@ -215,7 +226,7 @@ private struct FlyingPrint: View {
                 .clipped()
                 .padding(3)
                 .background(Palette.print)
-                .shadow(color: Palette.printShadow, radius: 3, y: 2)
+                .overlay(Rectangle().strokeBorder(Palette.line, lineWidth: 1))   // no shadow: an outline shows the print
                 .rotationEffect(.degrees(f.angle))
                 .scaleEffect(f.scale)
                 .offset(x: f.x, y: f.y)

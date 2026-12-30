@@ -134,7 +134,11 @@ final class AppModel {
         static let backupSnoozedUntil = "backupSnoozedUntil"
     }
 
-    init() {
+    /// 1.6 冰冰動畫: where the museum milestones already celebrated are remembered (tests pass their own suite).
+    private let milestoneDefaults: UserDefaults
+
+    init(milestoneDefaults: UserDefaults = .standard) {
+        self.milestoneDefaults = milestoneDefaults
         let defaults = UserDefaults.standard
         captureKind = ArtworkKind(rawValue: defaults.string(forKey: Keys.captureKind) ?? "") ?? .flat
         currentChildID = defaults.string(forKey: Keys.currentChild).flatMap(UUID.init(uuidString:))
@@ -594,7 +598,7 @@ final class AppModel {
             if artwork.deletedAt == nil {
                 // Counted before this one joins (it isn't kept yet), so the museum grows by exactly one.
                 let before = Self.museumCount(context: context)
-                milestone = MuseumMilestones.record(before: before, after: before + 1, defaults: .standard,
+                milestone = MuseumMilestones.record(before: before, after: before + 1, defaults: milestoneDefaults,
                                                     demo: DemoMode.isActive)
             }
         }

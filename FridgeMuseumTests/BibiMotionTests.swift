@@ -7,12 +7,17 @@ import Testing
 /// a second, and the one-time museum milestones (10 / 50 / 100, samples never count).
 @MainActor
 struct BibiMotionTests {
-    /// A private defaults suite per test, so the app's own milestone record is never touched.
-    private func freshDefaults() -> UserDefaults {
+    /// A private defaults suite per test, so the app's own milestone record is never touched. Remove it when done:
+    /// `let (defaults, suite) = freshDefaults(); defer { defaults.removePersistentDomain(forName: suite) }`.
+    private func freshDefaults() -> (UserDefaults, String) {
         let name = "bibi-motion-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
-        return defaults
+        return (defaults, name)
+    }
+
+    private func hint(_ text: String, key: String? = nil, waiting: Bool = false, hop: Int = 0) -> BibiMotion.HintState {
+        BibiMotion.HintState(text: text, motionKey: key ?? text, waiting: waiting, hop: hop)
     }
 
     // MARK: On / off
@@ -52,21 +57,97 @@ struct BibiMotionTests {
         #expect(BibiMotion.Timing.breathPause >= 3)
     }
 
+    /// The lengths the review settled on (UI/UX, 12/30).
+    @Test func reviewedTimings() {
+        #expect(BibiMotion.Timing.flyDelay == 0.2)
+        #expect(BibiMotion.Timing.fly == 0.35)
+        #expect(BibiMotion.Timing.wave == 0.45)
+        #expect(BibiMotion.Timing.breathHalf == 0.5)
+        #expect(BibiMotion.breathsPerMessage == 3)
+        // The print waits until the banner (a 0.35 s spring) has mostly slid in.
+        #expect(BibiMotion.Timing.flyDelay >= BibiMotion.Timing.settleDelay)
+    }
+
     // MARK: Hint line
 
-    @Test func hintLineBouncesWhenItAppearsOrChanges() {
-        let a = BibiMotion.HintState(text: "冰冰正在整理這張作品，請稍等一下。", hop: 0)
-        let b = BibiMotion.HintState(text: "左右拖曳白線，比較前後", hop: 0)
+    @Test func hintLineBouncesWhenItAppearsOrItsMessageChanges() {
+        let a = hint("看起來可以了，就存到手機或收進這次。")
+        let b = hint("左右拖曳白線，比較前後")
         #expect(BibiMotion.hintMove(from: nil, to: a) == .bounce)
         #expect(BibiMotion.hintMove(from: a, to: b) == .bounce)
         #expect(BibiMotion.hintMove(from: a, to: a) == .none)
     }
 
+    /// Dragging 調整: every re-render changes 「· 已自動清掉 N 個小黑點」 — Bibi mustn't bounce each time.
+    @Test func onlyTheSpeckCountChangingIsNoMove() {
+        let message = "看起來可以了，就存到手機或收進這次。"
+        let three = hint(BibiMotion.joinHint(message, extras: ["已自動清掉 3 個小黑點"], cjk: true), key: message)
+        let five = hint(BibiMotion.joinHint(message, extras: ["已自動清掉 5 個小黑點"], cjk: true), key: message)
+        let none = hint(message, key: message)
+        #expect(three.text != five.text)
+        #expect(BibiMotion.hintMove(from: three, to: five) == .none)
+        #expect(BibiMotion.hintMove(from: five, to: none) == .none)
+        // The brush's 「兩指可以放大、移動」 is an extra too.
+        let brush = "塗抹要去掉的背景部分。"
+        #expect(BibiMotion.hintMove(from: hint(brush),
+                                    to: hint(BibiMotion.joinHint(brush, extras: ["兩指可以放大、移動"], cjk: true), key: brush))
+                == .none)
+    }
+
+    /// 「冰冰正在整理這張作品…」 lasts a moment and the ready message follows: no move for it (two moves in half a second).
+    @Test func waitingTextIsNoMove() {
+        let waiting = hint("冰冰正在整理這張作品，請稍等一下。", waiting: true)
+        let ready = hint("看起來可以了，就存到手機或收進這次。")
+        #expect(BibiMotion.hintMove(from: nil, to: waiting) == .none)
+        #expect(BibiMotion.hintMove(from: ready, to: waiting) == .none)
+        // Then the ready message: one bounce (or the hop, below).
+        #expect(BibiMotion.hintMove(from: waiting, to: ready) == .bounce)
+    }
+
     @Test func readyCaptureHopsEvenWhenTheTextChangesAtTheSameTime() {
-        let working = BibiMotion.HintState(text: "冰冰正在整理這張作品，請稍等一下。", hop: 0)
-        let ready = BibiMotion.HintState(text: "看起來可以了，就存到手機或收進這次。", hop: 1)
+        let working = hint("冰冰正在整理這張作品，請稍等一下。", waiting: true)
+        let ready = hint("看起來可以了，就存到手機或收進這次。", hop: 1)
         #expect(BibiMotion.hintMove(from: working, to: ready) == .hop)
         #expect(BibiMotion.hintMove(from: ready, to: ready) == .none)
+    }
+
+    /// The line reads exactly as before 1.6: extras after 「。」 directly, else 「 · 」 (zh / ja) or a space (en).
+    @Test func hintLineJoinsItsExtrasAsBefore() {
+        #expect(BibiMotion.joinHint("看起來可以了，就存到手機或收進這次。", extras: ["已自動清掉 3 個小黑點"], cjk: true)
+                == "看起來可以了，就存到手機或收進這次。已自動清掉 3 個小黑點")
+        #expect(BibiMotion.joinHint("顏料幾乎蓋滿紙，只輕調光線", extras: ["已自動清掉 3 個小黑點"], cjk: true)
+                == "顏料幾乎蓋滿紙，只輕調光線 · 已自動清掉 3 個小黑點")
+        #expect(BibiMotion.joinHint("Rub over specks.", extras: ["Pinch to zoom", "3 specks removed"], cjk: false)
+                == "Rub over specks. Pinch to zoom 3 specks removed")
+        #expect(BibiMotion.joinHint("在髒點上塗抹，會塗成白色。只建議用在空白紙面。", extras: ["兩指可以放大、移動", "已自動清掉 2 個小黑點"],
+                                    cjk: true)
+                == "在髒點上塗抹，會塗成白色。只建議用在空白紙面。兩指可以放大、移動 · 已自動清掉 2 個小黑點")
+        #expect(BibiMotion.joinHint("左右拖曳白線，比較前後", extras: [], cjk: true) == "左右拖曳白線，比較前後")
+    }
+
+    @Test func breathingOnlyWhileTheLineIsJustAHint() {
+        #expect(BibiMotion.mayBreathe(toolOpen: false, comparing: false, pickingParts: false, waiting: false))
+        #expect(!BibiMotion.mayBreathe(toolOpen: true, comparing: false, pickingParts: false, waiting: false))   // 裁切／筆刷／調整
+        #expect(!BibiMotion.mayBreathe(toolOpen: false, comparing: true, pickingParts: false, waiting: false))   // 比較
+        #expect(!BibiMotion.mayBreathe(toolOpen: false, comparing: false, pickingParts: true, waiting: false))   // 選部分
+        #expect(!BibiMotion.mayBreathe(toolOpen: false, comparing: false, pickingParts: false, waiting: true))   // 整理中
+    }
+
+    // MARK: Banner
+
+    @Test func flyingPrintIsASmallCopy() {
+        #expect(BibiMotion.flyThumbnailSize(for: CGSize(width: 2400, height: 1800)) == CGSize(width: 150, height: 113))
+        #expect(BibiMotion.flyThumbnailSize(for: CGSize(width: 1536, height: 2048)) == CGSize(width: 113, height: 150))
+        // Already small: never enlarged.
+        #expect(BibiMotion.flyThumbnailSize(for: CGSize(width: 120, height: 90)) == CGSize(width: 120, height: 90))
+        #expect(BibiMotion.flyThumbnailSize(for: .zero) == .zero)
+    }
+
+    @Test func bannerIsNarrowOnIPadAndFadesWithReduceMotion() {
+        #expect(BibiMotion.bannerMaxWidth(regularWidth: true) == 560)
+        #expect(BibiMotion.bannerMaxWidth(regularWidth: false) == nil)   // iPhone: as before
+        #expect(BibiMotion.bannerSlidesIn(reduceMotion: false))
+        #expect(!BibiMotion.bannerSlidesIn(reduceMotion: true))
     }
 
     @Test func hopsOnceForAFreshCaptureAndNotOverAProblem() {
@@ -125,7 +206,8 @@ struct BibiMotionTests {
     }
 
     @Test func eachMilestonePlaysOncePerDevice() {
-        let defaults = freshDefaults()
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         // A new museum: nothing until the 10th artwork.
         for n in 0..<9 {
             #expect(MuseumMilestones.record(before: n, after: n + 1, defaults: defaults, demo: false) == nil)
@@ -140,7 +222,8 @@ struct BibiMotionTests {
     }
 
     @Test func keepAllPassingAMilestoneCelebratesItOnce() {
-        let defaults = freshDefaults()
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         #expect(MuseumMilestones.record(before: 0, after: 1, defaults: defaults, demo: false) == nil)
         // 全部收進 takes the museum from 8 to 12.
         #expect(MuseumMilestones.record(before: 8, after: 12, defaults: defaults, demo: false) == 10)
@@ -151,7 +234,8 @@ struct BibiMotionTests {
     }
 
     @Test func aMuseumAlreadyPastAMilestoneWhenUpdatingGetsNoLateParty() {
-        let defaults = freshDefaults()
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         // 1.6 installed on a museum of 60: the first keep makes 61 — 10 and 50 are behind it already.
         #expect(MuseumMilestones.record(before: 60, after: 61, defaults: defaults, demo: false) == nil)
         #expect(MuseumMilestones.hasPlayed(10, defaults: defaults))
@@ -164,7 +248,8 @@ struct BibiMotionTests {
     }
 
     @Test func screenshotRunsNeverRecordOrCelebrate() {
-        let defaults = freshDefaults()
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         #expect(MuseumMilestones.record(before: 9, after: 10, defaults: defaults, demo: true) == nil)
         #expect(!MuseumMilestones.hasPlayed(10, defaults: defaults))
         #expect(!defaults.bool(forKey: MuseumMilestones.seededKey))
@@ -173,7 +258,8 @@ struct BibiMotionTests {
     }
 
     @Test func nothingWhenTheMuseumDidNotGrow() {
-        let defaults = freshDefaults()
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
         #expect(MuseumMilestones.record(before: 10, after: 10, defaults: defaults, demo: false) == nil)
         #expect(MuseumMilestones.record(before: 11, after: 10, defaults: defaults, demo: false) == nil)
     }
@@ -197,5 +283,62 @@ struct BibiMotionTests {
         _ = artwork(kept: true, trashed: true)    // 最近刪除
         try context.save()
         #expect(AppModel.museumCount(context: context) == 2)
+    }
+
+    // MARK: Keeping, end to end (AppModel)
+
+    /// In-memory museum with `kept` artworks in it and `pending` captures waiting (this device's), plus a sample that
+    /// never counts. The app has the Full Version, so the free quota never stops a keep.
+    private func museum(kept: Int, pending: Int, defaults: UserDefaults) throws
+        -> (app: AppModel, context: ModelContext, pending: [Artwork], container: ModelContainer) {
+        let container = ArchiveStore.makeContainer(inMemory: true)
+        let context = ModelContext(container)
+        let app = AppModel(milestoneDefaults: defaults)
+        app.store.familyAccess.grant()
+        func artwork() -> Artwork {
+            let a = Artwork(kind: .flat, child: nil, capturedAt: Date(), originalImageData: Data([1]))
+            context.insert(a)
+            return a
+        }
+        for _ in 0..<kept { _ = artwork() }
+        let sample = artwork()
+        sample.isSample = true
+        var waiting: [Artwork] = []
+        for _ in 0..<pending {
+            let a = artwork()
+            a.isKept = false
+            a.originDeviceID = DeviceIdentity.storedID
+            waiting.append(a)
+        }
+        try context.save()
+        return (app, context, waiting, container)
+    }
+
+    @Test func keepingTheTenthArtworkCelebratesTen() throws {
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (app, context, pending, container) = try museum(kept: 9, pending: 2, defaults: defaults)
+        defer { withExtendedLifetime(container) {} }
+        #expect(app.keep(pending[0], context: context))
+        #expect(app.toast?.milestone == 10)
+        #expect(app.toast?.isCelebration == true)
+        #expect(AppModel.museumCount(context: context) == 10)
+        // The 11th: an ordinary banner.
+        #expect(app.keep(pending[1], context: context))
+        #expect(app.toast?.milestone == nil)
+        // Recorded in the injected suite only.
+        #expect(MuseumMilestones.hasPlayed(10, defaults: defaults))
+    }
+
+    @Test func keepAllFromEightToTwelveCelebratesTenOnce() throws {
+        let (defaults, suite) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let (app, context, _, container) = try museum(kept: 8, pending: 4, defaults: defaults)
+        defer { withExtendedLifetime(container) {} }
+        #expect(app.keepAllPending(child: nil, context: context) == 4)
+        #expect(AppModel.museumCount(context: context) == 12)
+        #expect(app.toast?.milestone == 10)
+        #expect(MuseumMilestones.hasPlayed(10, defaults: defaults))
+        #expect(!MuseumMilestones.hasPlayed(50, defaults: defaults))
     }
 }

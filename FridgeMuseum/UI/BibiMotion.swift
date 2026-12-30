@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// 1.6 冰冰動畫: when Bibi may move, which little move plays, and how long each one lasts. No SwiftUI here, so all of
@@ -27,19 +28,20 @@ enum BibiMotion {
     enum Timing {
         /// BibiHint: the small bounce (appears / text changes) and the hop (capture ready) share one shape.
         static let hint = 0.55
-        /// BibiHint breathing: up (and back down, the same again), then a pause before the next breath.
-        static let breathHalf = 0.45
+        /// BibiHint breathing: a pause, then 3 % taller (and back, the same again). At most `breathsPerMessage`
+        /// breaths after each new message, and none while a tool, 比較 or part picking is open.
+        static let breathHalf = 0.5
         static let breathPause = 4.5
         /// KindAdviceBanner: the icon turns into bibi-think, tilts its head twice and turns back.
         static let think = 0.95
-        /// 已掛上冰箱！ banner. The print waits a moment (the banner is sliding in), then flies into Bibi.
-        static let flyDelay = 0.05
-        static let fly = 0.4
+        /// 已掛上冰箱！ banner. The print waits until the banner has mostly slid in, then flies into Bibi.
+        static let flyDelay = 0.2
+        static let fly = 0.35
         /// Without a print, Bibi starts once the banner has mostly slid in.
         static let settleDelay = 0.2
         /// Bibi's little wiggle after a keep / save, or the wave at a museum milestone.
         static let wiggle = 0.4
-        static let wave = 0.5
+        static let wave = 0.45
         /// Milestone confetti, alongside.
         static let confettiDelay = 0.2
         static let confetti = 0.8
@@ -62,9 +64,16 @@ enum BibiMotion {
 
     // MARK: Hint line (BibiHint)
 
-    /// What the hint line shows: its text, and the editor's "capture ready" counter.
+    /// What the hint line shows. Bibi only reacts to the main message (`motionKey`): the extras at the end of the line
+    /// (「· 已自動清掉 N 個小黑點」 changing as 調整 re-renders, 「兩指可以放大、移動」) never make Bibi move.
     struct HintState: Equatable, Sendable {
+        /// The whole line as shown (message + extras).
         var text: String
+        /// The main message, without the extras.
+        var motionKey: String
+        /// 「冰冰正在整理這張作品…」 (no preview yet): no move — the ready message follows within a moment.
+        var waiting: Bool
+        /// The editor's "capture ready" counter.
         var hop: Int
     }
 
@@ -78,9 +87,34 @@ enum BibiMotion {
 
     /// nil `old`: the hint line just appeared.
     static func hintMove(from old: HintState?, to new: HintState) -> HintMove {
+        if new.waiting { return .none }
         guard let old else { return .bounce }
         if new.hop != old.hop { return .hop }
-        return new.text == old.text ? .none : .bounce
+        return new.motionKey == old.motionKey ? .none : .bounce
+    }
+
+    /// The line as shown: the main message, then each extra — after 「。」 directly, else with 「 · 」 in Chinese and
+    /// Japanese, with a space in English (as the editor always joined them).
+    static func joinHint(_ message: String, extras: [String], cjk: Bool) -> String {
+        var line = message
+        for extra in extras {
+            if cjk {
+                if !line.hasSuffix("。") { line += " · " }
+            } else {
+                line += " "
+            }
+            line += extra
+        }
+        return line
+    }
+
+    /// Breaths after each new main message, then Bibi stays still until the message changes.
+    static let breathsPerMessage = 3
+
+    /// Bibi breathes only while the hint line is just a hint: not while 裁切 / 筆刷 / 調整, 比較 or part picking is open
+    /// (the parent is working), nor while the preview is still on its way.
+    static func mayBreathe(toolOpen: Bool, comparing: Bool, pickingParts: Bool, waiting: Bool) -> Bool {
+        !toolOpen && !comparing && !pickingParts && !waiting
     }
 
     // MARK: Editor: capture ready
@@ -89,9 +123,32 @@ enum BibiMotion {
     static let problemNotes: Set<ProcessingNote> = [.paperNotFound, .touchesEdge, .cutoutFallback]
 
     /// The editor's first finished preview of a capture (not an artwork already in the museum being edited again):
-    /// Bibi hops once, unless the hint line is about a problem.
+    /// Bibi hops once, unless the hint line is about a problem. Decided once, at that first preview.
     static func hopsWhenReady(isKept: Bool, notes: [ProcessingNote], alreadyHopped: Bool) -> Bool {
         !alreadyHopped && !isKept && !notes.contains { problemNotes.contains($0) }
+    }
+
+    // MARK: 已掛上冰箱！ banner
+
+    /// The kept artwork's preview is shrunk to this before it goes into the banner (long edge 150 px, never enlarged),
+    /// so the toast never holds the editor's full-size preview.
+    static let flyThumbnailEdge = 150.0
+
+    static func flyThumbnailSize(for size: CGSize) -> CGSize {
+        let long = max(size.width, size.height)
+        guard long > flyThumbnailEdge, size.width > 0, size.height > 0 else { return size }
+        let k = flyThumbnailEdge / long
+        return CGSize(width: (size.width * k).rounded(), height: (size.height * k).rounded())
+    }
+
+    /// iPad (regular width): the banner is at most 560 pt wide, centred; iPhone (and narrow Split View): full width.
+    static func bannerMaxWidth(regularWidth: Bool) -> CGFloat? {
+        regularWidth ? 560 : nil
+    }
+
+    /// The banner slides down from the top; with Reduce Motion it fades in instead.
+    static func bannerSlidesIn(reduceMotion: Bool) -> Bool {
+        !reduceMotion
     }
 
     // MARK: Milestone confetti

@@ -9062,6 +9062,23 @@
         }
       }
     },
+    "美術館第 %lld 件作品！" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your museum’s %lldth artwork!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美術館に%lld点目の作品が仲間入り！"
+          }
+        }
+      }
+    },
     "美術館裡的標籤" : {
       "extractionState" : "manual",
       "localizations" : {
