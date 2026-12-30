@@ -217,6 +217,28 @@ struct KindV16Tests {
         }
     }
 
+    /// Re-review of 1.6: depth can read 6–20 % short. A drawing on a 55–63 cm children's table filling ≥ 40 % of the
+    /// photo then measured under 50 cm and was switched to 勞作 (1.5 left it); with `tableTopSpan` 40 cm it isn't. The
+    /// 30 × 30 and 35 × 35 box crafts still switch with depth reading 20 % short to 20 % long.
+    @Test func depthScaleErrorsKeepTablesAndBoxes() {
+        func scaled(_ m: DepthMap, _ k: Double) -> DepthMap {
+            DepthMap(width: m.width, height: m.height, disparity: m.disparity.map { $0 > 0 ? Float(Double($0) / k) : 0 })
+        }
+        for (long, deep, legs, camera) in [(0.55, 0.40, 0.45, 0.90), (0.60, 0.40, 0.46, 0.95), (0.63, 0.46, 0.50, 1.02)] {
+            let t = V16Scene.coffeeTable(sin: 0.96, cos: 0.28, camera: camera, legs: legs, long: long, deep: deep)
+            #expect(t.outline.area >= KindClassifier.tableTopArea, "\(long)")
+            let s = KindClassifier.classify(depth: scaled(t.map, 0.8), paperQuad: t.outline, outlineTrusted: false)
+            #expect(s.action(current: .flat) != .switchTo(.craft), "\(long)×\(deep): \(s.short)")
+        }
+        for (w, l) in [(0.30, 0.30), (0.35, 0.35)] {
+            let b = V16Scene.boxFromAbove(width: w, length: l, tall: 0.18, top: 0.35)
+            for k in [0.8, 0.9, 1.0, 1.1, 1.2] {
+                let s = KindClassifier.classify(depth: scaled(b.map, k), paperQuad: b.outline, outlineTrusted: false)
+                #expect(s.kind == .craft && s.action(current: .flat) == .switchTo(.craft), "\(w)×\(l) ×\(k): \(s.short)")
+            }
+        }
+    }
+
     /// Review of 1.6 (NO-GO): with the middle-of-photo cross-check gone on every table top, a flat 0.80–0.90 there
     /// switched 勞作 captures to 畫作 — a craft standing on the floor beside a whole coffee table, a 2–5 cm dome on it, a
     /// table running off the photo with a craft on the floor in front, 55–60 cm box crafts taken for tables. A 勞作
