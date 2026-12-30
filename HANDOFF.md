@@ -118,7 +118,7 @@
 - 改 App 文字：直接改 `.xcstrings`，key 就是中文原文，所以 Swift 裡的 `Text("…")` 和 key 要一起改。
   - **不要再跑 `tools/make_strings.py`**：它停在 1.3，會蓋掉 iPad 的裝置變化，也會把 InfoPlist 的「這台裝置」改回「手機」。
   - 新增含「手機／phone」的字串後，對 Localizable 和 `StoreKit/Paywall.xcstrings` 跑 `tools/ipad_strings.py`。
-- push 到 main 會自動跑模擬器編譯＋單元測試（2026-12-08 `fix/v1.5`：`FridgeMuseumTests` 裡有 429 個 `@Test`（`fix/camera-1x` 434 個，`fix/kind-realdata` 454 個，12/9 第二輪 461 個，第三輪 468 個，加上 `fix/tap-focus` 的 `TapFocusTests` 4 個和審查修正 1 個，共 473 個，第四輪 478 個，第四輪審查修正 481 個，12/10 第五輪 486 個，第五輪審查修正 487 個，12/10 第六輪 495 個，12/11 第七輪 498 個，第七輪審查修正 499 個，1.6 `fix/v16-camera` 510 個，審查修正 519 個；1.6 `fix/v16-rating` 加 `ReviewPromptTests`；`fix/v16-bibi` 多了 `BibiMotionTests` 24 個；`fix/v16-kind` 辨識優化 507 個（`KindV16Tests`）），帶 `arguments:` 的會再展開成多個）。
+- push 到 main 會自動跑模擬器編譯＋單元測試（2026-12-08 `fix/v1.5`：`FridgeMuseumTests` 裡有 429 個 `@Test`（`fix/camera-1x` 434 個，`fix/kind-realdata` 454 個，12/9 第二輪 461 個，第三輪 468 個，加上 `fix/tap-focus` 的 `TapFocusTests` 4 個和審查修正 1 個，共 473 個，第四輪 478 個，第四輪審查修正 481 個，12/10 第五輪 486 個，第五輪審查修正 487 個，12/10 第六輪 495 個，12/11 第七輪 498 個，第七輪審查修正 499 個，1.6 `fix/v16-camera` 510 個，審查修正 519 個；1.6 `fix/v16-rating` 加 `ReviewPromptTests`；`fix/v16-bibi` 多了 `BibiMotionTests` 24 個；`fix/v16-kind` 辨識優化 507 個（`KindV16Tests`）；**1.6.0 整合 `fix/v16-release` 共 599 個**（四個分支 592 個＋整合時加的 7 個：`ReviewPromptTests` 6 個、`BibiMotionTests` 1 個）），帶 `arguments:` 的會再展開成多個）。
 
 ### TestFlight 還要做的（10/28 的清單，2026-11 已全部做完，留著當歷史）
 1. ~~再跑一次「App 內購買項目」~~（10/28 已跑）。到 ASC 確認商品是否已是 Ready to Submit（沙盒才拿得到價格）。之後最好換成實機付費頁截圖（存成 `ci/iap_review.png` 重跑）。
