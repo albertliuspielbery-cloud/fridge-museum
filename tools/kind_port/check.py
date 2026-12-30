@@ -1249,6 +1249,43 @@ big = DepthMap(m.w, m.h, m.d * 100)
 expect("non-metric depth: no real size (outline_size → None)",
        K.outline_size(big.downsampled(K.MAP_EDGE), q, (np.ones(m.w * m.h, dtype=np.uint8)), F1X) is None)
 
+# ---- 1.6: the owner's first batch of exported originals (12/30, 8 drawings + 8 crafts; run_real.py on his photos,
+# which stay out of the repo — only the cue numbers from their JSON are here). With depth (5): all as the app
+# (flat level / lowRelief; craft tall 0.92 switch; low clay craft tall 0.70 asked). Without depth: the drawings all had
+# Vision's sheet (no cue is measured then: never asked); of the crafts only the LEGO on a coffee table was asked. The
+# misses, judged as a 畫作 capture, against the guards that keep drawings unasked:
+def detector_paper(area):
+    return dict(method='detector', guess=False, area=area, document=False)
+
+
+batch = (  # (name, paper, foreground, expected reason)
+    ("LEGO on a coffee table (iPad mini 28 mm)", detector_paper(0.275),
+     dict(area=0.0687, fill=0.509, sides=0, n=1, iou=0.250, mid=0.821, quadFit=0.714, quadAspect=1.38), 'objectOnTable'),
+    ("pumpkin lantern (0.5x)", detector_paper(0.397),
+     dict(area=0.0941, fill=0.629, sides=0, n=1, iou=0.237, mid=0.982, quadFit=0.715, quadAspect=1.18), 'noCue'),
+    ("blocks (0.5x)", detector_paper(0.371),
+     dict(area=0.0827, fill=0.462, sides=0, n=1, iou=0.223, mid=0.900, quadFit=0.706, quadAspect=1.30), 'noCue'),
+    ("magnetic tiles on a bed (iPad mini)", dict(method='none', guess=True, area=0.0, document=False),
+     dict(area=0.258, fill=0.352, sides=1, n=4, quadFit=0.786, quadAspect=1.85), 'noCue'),
+)
+for name, pp, fg, want in batch:
+    r = K.image_cues('flat', pp, fg)
+    expect(f"1.6 batch, {name}: {r['reason']} (as the app)", r['reason'] == want)
+# why the two 0.5x misses stay unasked: the drawn-figure guard (DepthKindTests.drawingsAreNotAskedAboutWithoutDepth: a
+# figure drawn in the middle of a sheet only the brightness detector found) has the same numbers
+figure = dict(area=0.08, fill=0.45, sides=0, n=1, iou=0.22, mid=1.0)
+expect("…the drawn-figure guard (detector 36 %, fg 8 %, fill 0.45, IoU 0.22, middle 1.0) is not asked either",
+       K.image_cues('flat', detector_paper(0.36), figure)['kind'] is None)
+b = batch[2][2]
+expect(f"…the blocks are that guard's twin (outline {batch[2][1]['area']:.3f}/0.36, fg {b['area']:.3f}/0.08, fill "
+       f"{b['fill']:.2f}/0.45, IoU {b['iou']:.2f}/0.22; middle {b['mid']:.3f}/1.0): no rule on these numbers asks one "
+       f"and not the other, except a middle threshold moved past 0.900 (no drawing data between 0.90 and 0.95)",
+       all(abs(x / y - 1) < 0.1 for x, y in ((batch[2][1]['area'], 0.36), (b['area'], 0.08), (b['fill'], 0.45), (b['iou'], 0.22))))
+# the tiles: four pieces; the cap of three is what keeps a drawing whose sheet wasn't found, with a few drawn
+# figures, from being asked — the same numbers with three pieces are asked
+expect("…the tiles with three pieces would be asked (objectNoSheet): only the piece count holds them",
+       K.image_cues('flat', batch[3][1], dict(batch[3][2], n=3))['reason'] == 'objectNoSheet')
+
 # ---- run_real.py (real photos, offline): its self-test on synthetic HEICs made from these scenes (needs pillow-heif)
 try:
     import pillow_heif  # noqa: F401,E402

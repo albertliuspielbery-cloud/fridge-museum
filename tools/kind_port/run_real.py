@@ -99,11 +99,14 @@ def map_distance(dm):
 
 def judge(read, js, current):
     """Runs the port like ImageProcessor.suggestKind (depth, then the photo's cues when depth needs them), with the
-    paper outline and foreground cues the app recorded in its JSON. Returns (result, info)."""
+    paper outline and foreground cues the app recorded in its JSON. `read` None: no depth (only the cues, as the app).
+    Returns (result, info)."""
+    info = {"quad": None}
+    if read is None:
+        return _cues(dict(kind=None, conf=0.0, reason="noDepth", basis="nothing", s={}), js, current), info
     d = read.disparity
     h, w = d.shape
     dm = DepthMap(w, h, d.reshape(-1), low=(str(read.quality).lower() == "low")).downsampled(DEPTH_READER_MAX_EDGE)
-    info = {}
     photo = (js or {}).get("photo") or {}
     f35 = read.exif.get("focal35mm") or photo.get("focal35mm")
     pw, ph = read.photo_size or (photo.get("pixelWidth"), photo.get("pixelHeight"))
@@ -128,21 +131,31 @@ def judge(read, js, current):
             r["s"]["fallback"] = f"fov x{info['fov']:.2f}"
         if r["kind"] is not None:
             r["conf"] = min(r["conf"], K.UNCERTAIN)
-    r = dict(r, basis="depth")
-    fg = ((js or {}).get("scores") or {}).get("foreground")
-    if paper is not None and fg is not None and K.needs_image_cues(r):
-        pd = dict(method=paper.get("method", "none"), guess=bool(paper.get("isGuess")),
-                  area=0.0 if paper.get("isGuess") else float(paper.get("area") or 0), document=paper.get("document") is not None)
-        f = dict(area=fg.get("area", 0), fill=fg.get("fill", 0), sides=fg.get("touchedSides", 0), n=fg.get("instances", 0),
-                 iou=fg.get("iouWithQuad"), mid=fg.get("centralShare"), doc=fg.get("iouWithDocument"),
-                 quadFit=fg.get("quadFit"), quadAspect=fg.get("quadAspect"))
-        cues = K.image_cues(current, pd, f)
-        final = K.combine(r, cues)
-        if final is cues:
-            r = dict(cues, s=r["s"], depth=f"{r['kind'] or 'unsure'} ({r['reason']})")
+    r = _cues(dict(r, basis="depth"), js, current)
     info["mapDistance"] = map_distance(dm)
     info["size"] = (w, h)
     return r, info
+
+
+def _cues(r, js, current):
+    """The photo's cues (`KindClassifier.imageCues`) from the JSON's paper and foreground numbers, when the depth
+    verdict needs them; `combine` as the app. (The app measures the foreground only where it can matter for the kind
+    it judged against — `ImageProcessor.foregroundCues` — so a JSON from a 勞作 capture with no sheet has none.)"""
+    paper = (js or {}).get("paper")
+    if paper is None or not K.needs_image_cues(r):
+        return r
+    fg = ((js or {}).get("scores") or {}).get("foreground")
+    pd = dict(method=paper.get("method", "none"), guess=bool(paper.get("isGuess")),
+              area=0.0 if paper.get("isGuess") else float(paper.get("area") or 0), document=paper.get("document") is not None)
+    f = None if fg is None else dict(
+        area=fg.get("area", 0), fill=fg.get("fill", 0), sides=fg.get("touchedSides", 0), n=fg.get("instances", 0),
+        iou=fg.get("iouWithQuad"), mid=fg.get("centralShare"), doc=fg.get("iouWithDocument"),
+        quadFit=fg.get("quadFit"), quadAspect=fg.get("quadAspect"))
+    cues = K.image_cues(current, pd, f)
+    final = K.combine(r, cues)
+    if final is cues:
+        return dict(cues, s=r.get("s", {}), depth=f"{r['kind'] or 'unsure'} ({r['reason']})")
+    return r
 
 
 def outcome(r, current):
@@ -267,51 +280,90 @@ def preview(path, read, quad, out_png):
     canvas.save(out_png)
 
 
-def run(folder, labels_path=None, current="flat", out=None, want_preview=False, dump_xmp=False, quiet=False):
-    """Judges every HEIC in `folder`; writes the CSV / Markdown; returns the rows (dicts)."""
-    files = sorted(f for f in os.listdir(folder) if f.lower().endswith((".heic", ".heif")))
+PHOTO_EXTS = (".heic", ".heif", ".jpg", ".jpeg")
+FOLDER_ANSWERS = {"draw": "flat", "draws": "flat", "drawing": "flat", "drawings": "flat", "flat": "flat",
+                  "畫作": "flat", "平面": "flat", "craft": "craft", "crafts": "craft", "勞作": "craft", "立體": "craft"}
+
+
+def collect(folder):
+    """The photos in `folder` and in its direct subfolders (relative names, sorted). A JPEG counts only with its
+    export JSON (no depth is read from JPEGs: without the JSON there is nothing to judge)."""
+    out = []
+    for name in sorted(os.listdir(folder)):
+        p = os.path.join(folder, name)
+        if os.path.isdir(p) and not name.startswith("."):
+            out += [os.path.join(name, f) for f in sorted(os.listdir(p)) if f.lower().endswith(PHOTO_EXTS)]
+        elif name.lower().endswith(PHOTO_EXTS):
+            out.append(name)
+    return [f for f in out if not f.lower().endswith((".jpg", ".jpeg")) or sidecar(os.path.join(folder, f)) is not None]
+
+
+def app_matches(r, js):
+    """Our verdict against the app's (its JSON: kind, reason, confidence, action with kindNow)."""
+    now = js.get("kindNow", "flat")
+    ours = app_action_text(K.action(r, now), r["kind"])
+    same = (ours == js.get("action") and (r["kind"] or None) == (js.get("kind") or None)
+            and r["reason"] == js.get("reason") and abs(r["conf"] - float(js.get("confidence") or 0)) < 0.005)
+    if same:
+        return "一致"
+    return f"不同（這裡 {r['kind'] or 'unsure'} {r['conf']:.2f} {r['reason']} → {ours}）"
+
+
+def run(folder, labels_path=None, current="flat", out=None, want_preview=False, dump_xmp=False, quiet=False,
+        answer_by_folder=False):
+    """Judges every photo in `folder` (and its direct subfolders); writes the CSV / Markdown; returns the rows."""
+    files = collect(folder)
     labels = read_labels(labels_path) if labels_path else {}
+    if answer_by_folder:
+        for name in files:
+            sub = os.path.dirname(name)
+            ans = FOLDER_ANSWERS.get(sub.lower()) or FOLDER_ANSWERS.get(sub)
+            if ans:
+                labels.setdefault(key_of(name), ans)
     out = out or os.path.join(folder, "kind_results")
     rows = []
     for name in files:
         path = os.path.join(folder, name)
         row = dict(檔名=name)
         js = sidecar(path)
-        try:
-            read = HD.read_depth(path)
-        except (HD.HeifError, OSError, ValueError, struct.error) as e:
-            row.update(結果="—", 理由=f"讀不到深度：{e}")
-            if dump_xmp:
-                try:
-                    print(f"--- {name}\n{HD.describe(path)}\n")
-                except Exception as e2:  # noqa: BLE001 — only a diagnostic
-                    print(f"--- {name}: {e2}")
-            if js and js.get("verdict"):
-                row["App"] = f"{js.get('action', '')} {js.get('verdict', '')}"
-            rows.append(row)
-            continue
+        read, why = None, ""
+        if name.lower().endswith((".heic", ".heif")):
+            try:
+                read = HD.read_depth(path)
+            except (HD.HeifError, OSError, ValueError, struct.error) as e:
+                why = str(e)
+        else:
+            why = "JPEG：這支工具不讀 JPEG 的深度"
         if dump_xmp:
-            print(f"--- {name}\n{HD.describe(path)}\n")
+            try:
+                print(f"--- {name}\n{HD.describe(path)}\n")
+            except Exception as e2:  # noqa: BLE001 — only a diagnostic
+                print(f"--- {name}: {e2}")
         r, info = judge(read, js, current)
         text, final, _ = outcome(r, current)
         row.update(結果=text, 信心=f"{r['conf']:.2f}", 理由=r["reason"], 依據=r.get("basis", "depth"),
-                   深度=f"{read.disparity.shape[1]}x{read.disparity.shape[0]} {read.accuracy or ''}".strip(),
                    外框=("—" if info["quad"] is None else
                          f"{(js.get('paper') or {}).get('method', '?')} {quad_area(info['quad']) * 100:.0f}%"),
-                   主要分數=scores_text(r), 自檢=self_check(read, info, js), 方向=read.orientation_source,
-                   _final=final, _r=r)
-        if read.notes:
-            row["自檢"] = "；".join([x for x in [row["自檢"]] + read.notes if x])
+                   主要分數=scores_text(r), _final=final, _r=r)
+        if read is not None:
+            row.update(深度=f"{read.disparity.shape[1]}x{read.disparity.shape[0]} {read.accuracy or ''}".strip(),
+                       自檢=self_check(read, info, js), 方向=read.orientation_source)
+            if read.notes:
+                row["自檢"] = "；".join([x for x in [row["自檢"]] + read.notes if x])
+        else:
+            row.update(深度="無", 自檢=f"沒有深度（{why}）" if why else "沒有深度")
+            if js and (js.get("scores") or {}).get("hasDepth"):
+                row["自檢"] += "；但 App 有讀到深度"
         if js and js.get("verdict"):
             now = js.get("kindNow", current)
-            ours = app_action_text(K.action(r, now), r["kind"])
-            row["App"] = f"{js.get('action', '')} ({js.get('reason', '')})"
-            row["一致"] = "一致" if ours == js.get("action") else f"不同（這裡 {ours}）"
+            r_app = r if now == current else judge(read, js, now)[0]
+            row["App"] = f"{js.get('kindNow', '?')}：{js.get('action', '')} ({js.get('reason', '')} {float(js.get('confidence') or 0):.2f})"
+            row["一致"] = app_matches(r_app, js)
         lab = labels.get(key_of(name))
         if lab:
             row["正確答案"] = KIND_ZH[lab]
             row["對錯"] = grade(final, lab)
-        if want_preview:
+        if want_preview and read is not None:
             try:
                 png = out + "-" + key_of(name) + ".png"
                 preview(path, read, info["quad"], png)
@@ -338,9 +390,9 @@ def summary(rows, labels):
         lines.append(f"正確率：{cnt['對']}/{n} = {cnt['對'] / n * 100:.0f}%（自動切對或維持對）")
         lines.append(f"對或問對：{cnt['對'] + cnt['問對']}/{n} = {(cnt['對'] + cnt['問對']) / n * 100:.0f}%"
                      f"（問對 {cnt['問對']}、多問 {cnt['多問']}、錯 {cnt['錯']}）")
-    unread = [r["檔名"] for r in rows if r.get("結果") == "—"]
-    if unread:
-        lines.append(f"讀不到深度、沒判斷的：{len(unread)} 張（" + "、".join(unread) + "）")
+    nodepth = [r["檔名"] for r in rows if r.get("深度") == "無"]
+    if nodepth:
+        lines.append(f"沒有深度（只看照片線索）：{len(nodepth)} 張")
     missing = [k for k in labels if k not in {key_of(r["檔名"]) for r in rows}]
     if missing:
         lines.append("labels.csv 裡找不到照片的：" + "、".join(missing))
@@ -481,13 +533,15 @@ def main():
     ap.add_argument("--out", help="輸出檔名（不含副檔名），預設 <資料夾>/kind_results")
     ap.add_argument("--preview", action="store_true", help="每張另存一張照片＋深度圖的 PNG（只在本機看）")
     ap.add_argument("--dump-xmp", action="store_true", help="印出深度圖的 XMP（讀不到深度範圍時用）")
+    ap.add_argument("--answer-by-folder", action="store_true",
+                    help="子資料夾的名稱就是正確答案（draw／畫作 → 畫作，craft／勞作 → 勞作）")
     ap.add_argument("--selftest", action="store_true", help="用合成 HEIC 自我測試")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(1 if selftest() else 0)
     if not a.folder:
         ap.error("請給資料夾（或 --selftest）")
-    run(a.folder, a.labels, a.current, a.out, a.preview, a.dump_xmp)
+    run(a.folder, a.labels, a.current, a.out, a.preview, a.dump_xmp, answer_by_folder=a.answer_by_folder)
 
 
 if __name__ == "__main__":

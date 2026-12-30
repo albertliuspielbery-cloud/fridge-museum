@@ -13,7 +13,12 @@ How the app's camera files look (Apple's layout, read here without assuming more
   Float/Int Min/Max values and the native pixel format (disparity 'hdis'/'fdis' or depth 'hdep'/'fdep'), plus the
   depth camera's calibration (intrinsic matrix, reference size) when Apple writes it.
 The exact XMP names are matched by local name in any namespace; when the float range isn't found, the file is
-reported (run_real.py --dump-xmp prints the XMP) instead of guessing."""
+reported (run_real.py --dump-xmp prints the XMP) instead of guessing.
+Checked on real files (12/30, iPhone 16 Pro at 1×, the owner's exports — not in the repo): the primary is a 'grid' with
+irot 3; the depth is item "urn:mpeg:hevc:2015:auxid:2", 768 × 576, 8-bit, with its OWN irot 3 (libheif applies it);
+its XMP has NativeFormat 'hdis', Float/Int Min/Max, Accuracy relative, Filtered, Quality, IntrinsicMatrix (+ reference
+size) — the map's size, median distance, field-of-view ratio (×1.07) and the verdicts came out exactly as the app's.
+There is also an HDR gain-map auxiliary image (urn:com:apple:photo:2020:aux:hdrgainmap), ignored."""
 import io
 import math
 import re
