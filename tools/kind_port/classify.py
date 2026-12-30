@@ -81,10 +81,10 @@ TABLE_TOP_EDGE = 0.5
 TABLE_TOP_SPAN = 0.5
 # review of 1.6: an outline under TABLE_TOP_AREA that doesn't run off the photo is a table top only from this real
 # longer side (55–60 cm box crafts measure ~53–58 cm and were crafts in 1.5; a whole 70 x 45 cm coffee table ~68 cm);
-# only such a table top skips the middle-of-photo cross-check
+# the middle-of-photo cross-check stays on every table top (coordinator's call)
 TABLE_TOP_BIG_SPAN = 0.65
 ASSUMED_FOCAL = 24 * 1.25 / 43.27
-# port only (check.py's "as in 1.5" runs): no real size (the area rule) and the middle-of-photo cross-check on table tops
+# port only (check.py's "as in 1.5" runs): no real size (the area rule), 1.5's action()
 V15_TABLE_RULE = False
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
@@ -589,8 +589,8 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                     elif c['kind'] == 'craft' and c['conf'] >= SUGGEST:
                         r = judged_on_middle(c, r)
                         r['conf'] = min(r['conf'], UNCERTAIN)
-            # (1.6: not for a table top — the tall thing in the middle of the photo is that table, seen from its floor)
-            if r['kind'] == 'flat' and (V15_TABLE_RULE or not r['s'].get('tableTopBySize')):
+            # (1.6, coordinator's call: on every table top too — no sure flat with something tall in the middle)
+            if r['kind'] == 'flat':
                 c = evaluate(m, None, base)
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])

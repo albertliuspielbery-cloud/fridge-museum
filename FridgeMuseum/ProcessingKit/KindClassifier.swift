@@ -36,7 +36,8 @@ import Foundation
 // (`outlineSize`): a 16–20 cm cardboard-box craft (~30 cm) seen from straight above, its top filling the photo, was
 // taken for a table and neither switched nor asked. Under `tableTopSpan` 50 cm it is no table; a whole coffee table
 // under 40 % of the photo is one from `tableTopBigSpan` 65 cm; otherwise round 6's rule. A flat verdict on a table top
-// never switches by itself (review: a craft beside or on the table, captured as 勞作, was switched to 畫作).
+// never switches by itself, and the middle of the photo still cross-checks it (review: a craft beside or on the table
+// was switched to 畫作, or kept as 畫作 with confidence).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -142,7 +143,7 @@ struct KindScores: Sendable, Equatable, Encodable {
     var outlineLong: Double?
     var outlineShort: Double?
     /// …the table top was admitted by that size alone (`tableTopBigSpan`: under 40 % of the photo, inside it), not by
-    /// round 6's rule; only then the middle of the photo doesn't cross-check its flat verdict (it sees the table).
+    /// round 6's rule (diagnostics: the card's "(by size)").
     var tableTopBySize = false
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
@@ -629,11 +630,12 @@ enum KindClassifier {
                         }
                     }
                 }
-                if result.kind == .flat, !result.scores.tableTopBySize {
+                if result.kind == .flat {
                     // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
                     // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
-                    // (1.6: not on a table top admitted by its size alone — a whole coffee table under 40 % of the
-                    // photo: the tall thing in the middle is that table itself. Round 6's table tops keep it.)
+                    // (1.6, coordinator's call: also on every table top, `tableTopBySize` ones included — the middle
+                    // sees the table itself, but also a craft beside it or low clay on it; no sure flat then, the
+                    // photo's cues get their say.)
                     let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                     let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
                     if center.kind == .craft, center.confidence >= bar {

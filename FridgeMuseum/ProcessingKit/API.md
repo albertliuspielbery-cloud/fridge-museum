@@ -397,9 +397,10 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   table top…", "(by size)" for `tableTopBySize`, or "outline ~28×28cm under 50cm → no table" / "under 65cm"). A 16–20 cm
   box seen from straight above, its top ≥ 40 % of the photo, was a table top (no switch, no question); it is an object's
   top now (craft 0.92, switch; the flat render doesn't warp to it). A 70 × 45 cm coffee table all inside the photo from
-  standing height (13 %): a table top, flat (round 6 had switched it to craft).
-- The middle-of-photo cross-check (`outlineDisagrees`) is skipped only on a `tableTopBySize` table top (the whole table in
-  the photo: the tall thing in the middle is the table itself); round 6's table tops keep it, as in 1.5.
+  standing height (13 %): a table top, no depth verdict (the middle sees the table; round 6 had switched it to craft).
+- The middle-of-photo cross-check (`outlineDisagrees`) stays on every table top, `tableTopBySize` ones included
+  (coordinator's call: without it a whole coffee table with low clay on it or a craft beside it was a sure flat; with
+  it depth has no verdict and the photo's cues decide). `tableTopBySize` is diagnostics ("(by size)" on the card).
 - `KindSuggestion.action(current:)`: a depth flat verdict with `scores.tableTopHeight` never switches — at most
   `.suggest(.flat)` (a craft beside the table on the floor, or a low one on it, leaves the table's own plane flat;
   review of 1.6). Its confidence is unchanged, so `needsImageCues` stays false for a drawing on a coffee table.

@@ -141,24 +141,20 @@ struct KindV16Tests {
     }
 
     /// A 70 × 45 cm coffee table, all of it in the photo, ~68 × 43 cm: a table top. From standing height it covers
-    /// 13 % of the photo — a table top by its size alone (`tableTopBySize`, ≥ `tableTopBigSpan`): what lies on it is
-    /// judged on its own plane, flat, no question (1.5: an object's top, switched to 勞作); a 勞作 capture is only asked.
-    /// Crouching (47 %) it is a table top by round 6's rule and keeps its middle-of-photo cross-check: no verdict, as in
-    /// 1.5. A craft standing on it still switches; the A4 drawing's own outline lies flat on it (the render straightens
-    /// that one: `ImageProcessor.sheetOnTable`).
+    /// 13 % of the photo — a table top by its size alone (`tableTopBySize`, ≥ `tableTopBigSpan`; 1.5: an object's top,
+    /// switched to 勞作); crouching (47 %) by round 6's rule. Both keep the middle-of-photo cross-check (coordinator's
+    /// call): the middle sees the table → no verdict, nothing switched or asked by depth, the photo's cues decide. A
+    /// craft standing on it still switches; the A4 drawing's own outline lies flat on it (the render straightens that
+    /// one: `ImageProcessor.sheetOnTable`).
     @Test func coffeeTableIsATableTop() {
         for view in V16Scene.views {
             let scene = V16Scene.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera, things: V16Scene.magazines)
             let s = KindClassifier.classify(depth: scene.map, paperQuad: scene.outline, outlineTrusted: false)
             let bySize = scene.outline.area < KindClassifier.tableTopArea
             #expect(s.scores.tableTopBySize == bySize, "\(view.name)")
-            if bySize {
-                #expect(s.kind == .flat && s.scores.planeSource == "top" && s.scores.crossCheck.isEmpty, "\(view.name)")
-                #expect(s.action(current: .craft) == .suggest(.flat), "\(view.name)")
-            } else {
-                #expect(s.kind == nil && s.reason == "outlineDisagrees", "\(view.name)")
-            }
-            #expect(s.action(current: .flat) == .keep && s.action(current: .craft) != .switchTo(.flat), "\(view.name)")
+            #expect(s.kind == nil && s.reason == "outlineDisagrees" && s.scores.planeSource == "top", "\(view.name)")
+            #expect(!s.scores.crossCheck.isEmpty, "\(view.name)")
+            #expect(s.action(current: .flat) == .keep && s.action(current: .craft) == .keep, "\(view.name)")
             #expect((s.scores.tableTopHeight ?? 0) >= KindClassifier.tableTopHeight, "\(view.name)")
             #expect(!s.scores.outlineOnObject, "\(view.name)")
             #expect(abs((s.scores.outlineLong ?? 0) - 0.68) < 0.03 && abs((s.scores.outlineShort ?? 0) - 0.43) < 0.03,
@@ -261,6 +257,15 @@ struct KindV16Tests {
             #expect(s.action(current: .flat) == .switchTo(.craft), "\(w)")
             #expect((s.scores.outlineLong ?? 0) >= KindClassifier.tableTopSpan
                     && (s.scores.outlineLong ?? 1) < KindClassifier.tableTopBigSpan, "\(w)")
+        }
+        // coordinator's call: a whole coffee table with a 2–5 cm dome on it, captured as 畫作, is never a sure flat
+        for view in V.views {
+            for (top, r) in [(0.02, 0.05), (0.03, 0.05), (0.05, 0.08)] {
+                let c = V.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera, things: V.tableDome(0, 0, r: r, top: top))
+                let s = KindClassifier.classify(depth: c.map, paperQuad: c.outline, outlineTrusted: false)
+                #expect(!(s.kind == .flat && s.confidence >= KindSuggestion.switchConfidence), "\(view.name) \(top): \(s.short)")
+                #expect(s.action(current: .craft) != .switchTo(.flat))
+            }
         }
         // a round-6 table top (off the photo's sides) with nothing on it: flat, but a 勞作 capture is only asked
         let bare = V.coffeeTable(sin: 0.96, cos: 0.28, camera: 1.02, long: 3.0)

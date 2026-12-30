@@ -1209,7 +1209,8 @@ expect(f"box running off the photo's left edge (outline {quad_area(q) * 100:.0f}
        f"{cm(r['s'].get('outlineShort'))} cm of it in the photo): still a table top, as in 1.5 ({r['reason']})",
        'tableTopHeight' in r['s'] and r['s']['outlineLong'] < K.TABLE_TOP_SPAN and K.action(r, 'flat') == 'keep')
 # a 70 x 45 cm coffee table, the whole of it in the photo, from standing height (13 % of the photo: a table top by its
-# size alone, `tableTopBySize`) and crouching (47 %: round 6's rule, which keeps the middle-of-photo cross-check)
+# size alone, `tableTopBySize`) and crouching (47 %: round 6's rule). Both keep the middle-of-photo cross-check
+# (coordinator's call): the middle sees the table itself → no verdict, the photo's cues decide (1.5 standing: switched)
 A4 = (-0.20, -0.105, 0.097, 0.105)
 for name, sin_t, cos_t, cam in (("standing (1.30 m, 53°)", 0.8, 0.6, 1.30), ("crouching (1.02 m, 74°)", 0.96, 0.28, 1.02)):
     def mags(u, v):
@@ -1219,8 +1220,9 @@ for name, sin_t, cos_t, cam in (("standing (1.30 m, 53°)", 0.8, 0.6, 1.30), ("c
     o, r = v15(fn), fn()
     s_ = r['s']
     by_size = quad_area(q) < K.TABLE_TOP_AREA
-    want = (r['kind'] == 'flat' and s_['planeSource'] == 'top') if by_size else \
-        (r['kind'] is None and r['reason'] == o['reason'] == 'outlineDisagrees')
+    want = r['kind'] is None and r['reason'] == 'outlineDisagrees' and s_['planeSource'] == 'top'
+    if not by_size:
+        want = want and o['reason'] == 'outlineDisagrees'
     expect(f"coffee table, {name} (outline {quad_area(q) * 100:.0f} %): 1.5 {o['kind']} {o['reason']} "
            f"{K.action(o, 'flat')}; now ~{cm(s_.get('outlineLong'))}x{cm(s_.get('outlineShort'))} cm, floats "
            f"~{cm(s_.get('tableTopHeight'))} cm → a table top{' by its size' if by_size else ''}: {r['kind']} {r['reason']} "
@@ -1291,6 +1293,14 @@ m, q, _ = coffee_table(0.96, 0.28, 1.02, long=3.0)
 r = K.classify(m, q, trusted=False)
 expect(f"table off the photo's sides, nothing on it: flat {r['reason']} {r['conf']:.2f} → 畫作 {K.action(r, 'flat')}, 勞作 "
        f"{K.action(r, 'craft')} (1.5: switch)", r['kind'] == 'flat' and K.action(r, 'craft') == 'suggest' and K.action(r, 'flat') == 'keep')
+# coordinator's call: a whole coffee table with a 2–5 cm dome on it, captured as 畫作, is never a sure flat (no verdict,
+# a question, or a craft — the photo's cues may still ask)
+for name, st, ct, cam in views:
+    for top, r0 in ((0.02, 0.05), (0.03, 0.05), (0.05, 0.08)):
+        m, q, _ = coffee_table(st, ct, cam, things=table_dome(0, 0, r0, top))
+        r = K.classify(m, q, trusted=False)
+        expect(f"whole coffee table + {top * 100:.0f} cm dome, {name}, as a 畫作 capture: {r['kind'] or 'unsure'} "
+               f"{r['reason']} {r['conf']:.2f} — not a sure flat", not (r['kind'] == 'flat' and r['conf'] >= K.SWITCH))
 # no metric plane at the corners (disparity in other units): no size → the 1.5 area rule
 big = DepthMap(m.w, m.h, m.d * 100)
 expect("non-metric depth: no real size (outline_size → None)",
