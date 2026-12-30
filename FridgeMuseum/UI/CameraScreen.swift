@@ -111,6 +111,14 @@ struct CameraScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { camera.turnTorchOff() }
         }
+        // fix/v16-camera: VoiceOver hears the automatic move to 0.5× too (the hint changes without focus moving) — once
+        // the switch has really landed at 0.5× (`CloseUpLensSwitch.count` counts only those).
+        .onChange(of: camera.closeUp.count) { old, new in
+            guard new > old else { return }
+            UIAccessibility.post(notification: .announcement,
+                                 argument: NSAttributedString(string: String(localized: "太近了，已切到 .5"),
+                                                              attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+        }
         .sensoryFeedback(.impact(weight: .medium), trigger: camera.shutterCount)
         .sensoryFeedback(.selection, trigger: camera.torchOn)
     }
@@ -184,8 +192,11 @@ struct CameraScreen: View {
     private var hint: some View {
         let text: LocalizedStringKey
         switch (app.captureKind, camera.paperFound) {
-        // fix/kind-realdata: at 1× (depth) the main lens can't focus as close as 0.5× (iOS's macro): say so first.
-        case _ where showsTooClose: text = "太近了，退後一點或點 .5"
+        // fix/v16-camera: 1× was too close and the camera moved to 0.5× by itself — say so for a moment, first.
+        case _ where camera.autoSwitchNotice && camera.lens == .ultraWide: text = "太近了，已切到 .5"
+        // fix/kind-realdata: at 1× (depth) the main lens can't focus as close as 0.5× (iOS's macro), and there is no
+        // automatic switch (the lens only hunts well out, the ultra-wide doesn't focus closer, or the camera refused).
+        case _ where camera.showsTooCloseHint: text = "太近了，退後一點或點 .5"
         case (.flat, true): text = "找到紙張了，按下快門"
         case (.flat, false) where camera.suggestsTorch: text = "有點暗，開手電筒會更清楚"
         case (.flat, false) where wideLensHint && camera.lens == .main: text = "畫太大放不進來？點「.5」拍寬一點"
@@ -196,7 +207,7 @@ struct CameraScreen: View {
         // The row below takes taps over 44 pt but looks 38 pt tall (3 pt more above and below, see `chipTapSlop`);
         // the spacing and the bottom padding are 3 pt smaller, so everything sits where it did with the 38 pt row.
         return VStack(spacing: 10 - Self.chipTapSlop) {
-            if burst && !showsTooClose {
+            if burst && !showsCloseUpHint {
                 burstHint
             } else {
                 hintBubble(text)
@@ -219,8 +230,10 @@ struct CameraScreen: View {
             && !camera.paperFound && !camera.suggestsTorch && !burst && !camera.tooClose
     }
 
-    /// fix/kind-realdata: 1× and the lens is stuck at its nearest focus — 「太近了，退後一點或點 .5」 (also over 連拍's line).
-    private var showsTooClose: Bool { camera.tooClose && camera.lens == .main }
+    /// 「太近了，已切到 .5」 or 「太近了，退後一點或點 .5」: shown over 連拍's line too.
+    private var showsCloseUpHint: Bool {
+        (camera.autoSwitchNotice && camera.lens == .ultraWide) || camera.showsTooCloseHint
+    }
 
     /// 連拍 and 「.5｜1」 look 38 pt tall; this much more above and below takes taps (44 pt, the HIG minimum).
     private static let chipTapSlop: CGFloat = 3
@@ -279,17 +292,19 @@ struct CameraScreen: View {
     }
 
     /// 1.5: 0.5× / 1× beside 連拍, like the system Camera's lens buttons — only on phones with a dual-wide / triple
-    /// camera that give depth at 1× (`camera.lens` non-nil). 0.5× is where the camera opens again (fix/kind-realdata):
-    /// iOS moves to the macro lens up close and big sheets fit; 1× is the parent's choice — its photos carry depth,
-    /// which tells crafts from drawings, but the main lens can't focus as close (then 「太近了，退後一點或點 .5」). A tap while a photo is being
-    /// taken or a switch is being applied is ignored (CameraModel.setLens); the control doesn't dim for that, which would
-    /// flicker on every switch. Looks like 連拍: a 38 pt capsule, black 50 % with the white rim; the yellow dot sits on
-    /// the chosen end, 3 pt in, like a switch knob. Each half takes taps over 44 × 44 pt (`chipTapSlop` above and below).
+    /// camera that give depth at 1× (`camera.lens` non-nil). 1× is where the camera opens (fix/v16-camera): its photos
+    /// carry depth, which tells crafts from drawings, but the main lens can't focus as close — then the camera moves to
+    /// 0.5× by itself (iOS's macro lens up close; big sheets fit too) and stays there until the parent taps 1. A tap
+    /// while a photo is being taken or a switch is being applied is ignored (CameraModel.setLens); the control doesn't
+    /// dim for that, which would flicker on every switch. Looks like 連拍: a 38 pt capsule, black 50 % with the white
+    /// rim; the yellow dot sits on the chosen end, 3 pt in, like a switch knob (it slides for the automatic switch too).
+    /// Each half takes taps over 44 × 44 pt (`chipTapSlop` above and below).
     private var lensToggle: some View {
         HStack(spacing: 0) {
             lensButton(.ultraWide)
             lensButton(.main)
         }
+        .animation(.easeInOut(duration: 0.2), value: camera.lens)
         .background(Capsule().fill(Color.black.opacity(0.5)).padding(.vertical, Self.chipTapSlop))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5).padding(.vertical, Self.chipTapSlop))
         .environment(\.colorScheme, .light)
@@ -324,7 +339,7 @@ struct CameraScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(lens == .main ? Text("1 倍") : Text("0.5 倍廣角"))
-        .accessibilityHint(lens == .main ? Text("比較能分辨畫作和勞作，但不能拍太近") : Text("平常用這個，靠近也拍得清楚"))
+        .accessibilityHint(lens == .main ? Text("平常用這個，比較能分辨畫作和勞作") : Text("大張的畫拍不進去時用"))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityShowsLargeContentViewer()
     }
@@ -489,7 +504,8 @@ struct CameraScreen: View {
                     if let record = camera.lastCapture { CaptureLog.save(record, for: a.id) }   // test tools only
                     onCaptured(a.id)
                 }
-            } else {
+            } else if camera.isActive {
+                // Closed while the photo waited (for a lens switch, say): nothing failed, say nothing.
                 app.show(String(localized: "拍照失敗，再試一次"), style: .problem)
             }
             if isBurst {

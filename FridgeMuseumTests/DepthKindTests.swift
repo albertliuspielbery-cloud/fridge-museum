@@ -620,11 +620,11 @@ struct DepthCapturePolicyTests {
                                               zoomRanges: [2.0...5.0]) == zooms)
     }
 
-    /// fix/kind-realdata: the camera opens at 0.5× again (as in 1.4: macro up close, usually no depth); 1× (depth) is the
-    /// parent's choice, and the TestFlight 1× test opens it there.
+    /// fix/v16-camera: the camera opens at 1× again (depth; too close moves it to 0.5× by itself); the TestFlight 0.5×
+    /// test opens it at 0.5×, as 1.5.0 did.
     @Test func startLensAndDepthPerFraming() {
-        #expect(DepthCapturePolicy.startLens(testsMain: false) == .ultraWide)
-        #expect(DepthCapturePolicy.startLens(testsMain: true) == .main)
+        #expect(DepthCapturePolicy.startLens(testsUltraWide: false) == .main)
+        #expect(DepthCapturePolicy.startLens(testsUltraWide: true) == .ultraWide)
         let zooms = LensZooms(ultraWide: 1, main: 2)
         #expect(DepthCapturePolicy.decide(outputSupported: true, hasDepthFormats: true, isVirtual: true,
                                           zoomRanges: [2.0...2.0], zoom: zooms.zoom(for: .main)) == .enabled)
@@ -651,16 +651,30 @@ struct DepthCapturePolicyTests {
         s.lens = .ultraWide
         #expect(s.summary().contains("TripleCamera") && s.summary().contains("zoomOutsideDepthRange"))
         #expect(s.summary().contains("= 0.5×") && !s.summary().contains("last photo") && !s.summary().contains("test"))
+        #expect(!s.summary().contains("(auto)") && !s.summary().contains("lens change"))
+        s.ultraWideTest = true
+        #expect(s.summary().contains("= 0.5× (0.5× test)"))
+        // fix/v16-camera: the automatic move to 0.5× and how long a switch took
+        s.ultraWideTest = false
+        s.autoUltraWide = true
+        s.lastSwitchMS = 180
+        #expect(s.summary().contains("= 0.5× (auto)") && s.summary().contains("lens change 180ms"))
+        // fix/v16-camera review: where 0.5× doesn't focus closer the line says the automatic switch is off
+        #expect(s.summary().contains("auto .5 off") && !s.summary().contains("minFocus"))
+        s.ultraWideMinFocusMM = 20
+        s.mainMinFocusMM = 200
+        s.autoSwitchHelps = true
+        #expect(s.summary().contains("minFocus .5 20mm / 1× 200mm") && !s.summary().contains("auto .5 off"))
         s.reason = .enabled
         s.enabled = true
         s.zoom = 2
         s.lens = .main
-        s.mainTest = true
         s.switching = "auto"
         s.lastPhotoDepth = false
         s.lastPhotoLens = "AVCaptureDeviceTypeBuiltInUltraWideCamera"
         let line = s.summary(activeLens: "AVCaptureDeviceTypeBuiltInUltraWideCamera")
-        #expect(line.contains("depth ON") && line.contains("= 1× (1× test)") && line.contains("switch auto"))
+        #expect(line.contains("depth ON") && line.contains("= 1×") && line.contains("switch auto"))
+        #expect(!line.contains("(auto)"))     // only said at 0.5×
         #expect(line.contains("now UltraWideCamera") && line.contains("last photo NO depth by UltraWideCamera"))
     }
 }

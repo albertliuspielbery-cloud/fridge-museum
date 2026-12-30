@@ -17,6 +17,9 @@ struct CameraLightStatus: Sendable, Equatable {
     var torchAvailable = false
     /// fix/kind-realdata: at 1×, the lens is stuck at its nearest focus (or hunting): too close to focus.
     var tooClose = false
+    /// fix/v16-camera: …and that may move the camera to 0.5× by itself (the lens is really near, and the ultra-wide
+    /// focuses closer than the main lens). False with `tooClose`: only the hint.
+    var tooCloseSwitches = false
 }
 
 enum CameraError: Error {
@@ -52,6 +55,8 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var watchesFocus = false
     /// The 「太近了」 state of the latest analysed frame (recorded with each photo). Guarded by `lock`.
     private var lastTooClose = false
+    /// fix/v16-camera: 0.5× helps a close-up here (the ultra-wide focuses closer than the main lens). Guarded by `lock`.
+    private var autoSwitchHelps = false
 
     // sessionQueue only
     private var isConfigured = false
@@ -59,6 +64,8 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// 0.5× / 1× when the camera offers the choice (phones with a dual-wide / triple camera and depth at 1×).
     private var lensZooms: LensZooms?
     private var lens: CameraLens = .ultraWide
+    /// fix/v16-camera: the current 0.5× came from the automatic switch (1× too close), not from the parent's tap.
+    private var lensIsAutomatic = false
     /// Tap to focus: the tapped point is in use (iOS's own focus comes back when the scene changes).
     private var tapFocused = false
     private var subjectAreaObserver: (any NSObjectProtocol)?
@@ -198,12 +205,15 @@ final class CameraController: NSObject, @unchecked Sendable {
     }
 
     /// 1.5: 0.5× / 1× (only when `depthStatus().lens` is non-nil). Depth follows: on at 1× where the device delivers
-    /// it, off at 0.5×. Returns the depth status afterwards (its `lens` is what the camera really shows).
-    func setLens(_ want: CameraLens) async -> CameraDepthStatus {
-        await withCheckedContinuation { (cont: CheckedContinuation<CameraDepthStatus, Never>) in
+    /// it, off at 0.5×. `automatic`: the camera's own move to 0.5× because 1× is too close (fix/v16-camera; the capture
+    /// log records it). Returns the depth status afterwards (its `lens` is what the camera really shows) and whether the
+    /// flashlight is on (a flashlight that was on is put back on if the switch turned it off).
+    func setLens(_ want: CameraLens, automatic: Bool = false) async -> (status: CameraDepthStatus, torchOn: Bool) {
+        await withCheckedContinuation { (cont: CheckedContinuation<(status: CameraDepthStatus, torchOn: Bool), Never>) in
             sessionQueue.async {
-                self.switchLens(to: want)
-                cont.resume(returning: self.depthStatus())
+                self.switchLens(to: want, automatic: automatic)
+                let torchOn = self.device.map { $0.hasTorch && $0.torchMode == .on } ?? false
+                cont.resume(returning: (self.depthStatus(), torchOn))
             }
         }
     }
@@ -323,13 +333,13 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// before the session runs (turning depth on in a running session briefly stalls the preview).
     ///
     /// Phones with a dual-wide / triple camera that deliver depth at 1× offer 0.5× / 1× (`DepthCapturePolicy.lensChoice`)
-    /// and, since fix/kind-realdata, open at 0.5× again (zoom 1.0, as in 1.4: iOS switches to the ultra-wide by itself
-    /// for close-ups; depth only where the system gives it at that zoom, usually not). 1× (zoom = the first switch-over
-    /// factor) turns depth on; with depth on iOS stays on the main lens, which can't focus as close — the camera then
-    /// watches the lens (`CloseFocusDetector`) for 「太近了，退後一點或點 .5」. iPads, single-lens phones (SE, 16e) and
-    /// anything without depth at 1× keep the camera's own view (zoom 1.0) and take photos exactly as before, with depth
-    /// only where that view already allows it. TestFlight's 「相機改用 1 倍（測試用）」 makes a phone with the choice
-    /// open at 1×.
+    /// and, since fix/v16-camera, open at 1× (zoom = the first switch-over factor), which turns depth on — set here,
+    /// before the session runs, so opening costs no reconfiguration. With depth on iOS stays on the main lens, which
+    /// can't focus as close: the camera watches the lens (`CloseFocusDetector`) and CameraModel moves to 0.5× by itself
+    /// (zoom 1.0: iOS switches to the ultra-wide for close-ups; usually no depth). iPads, single-lens phones (SE, 16e)
+    /// and anything without depth at 1× keep the camera's own view (zoom 1.0) and take photos exactly as before, with
+    /// depth only where that view already allows it. TestFlight's 「相機改用 0.5 倍（測試用）」 makes a phone with the
+    /// choice open at 0.5×, as 1.5.0 did.
     private func configureDepthIfNeeded(isPhone: Bool) {
         guard isConfigured, !depthConfigured, let device else { return }
         depthConfigured = true
@@ -347,15 +357,28 @@ final class CameraController: NSObject, @unchecked Sendable {
                                                  maxZoom: Double(device.maxAvailableVideoZoomFactor))
         lensZooms = DepthCapturePolicy.lensChoice(isPhone: isPhone, zooms: zooms, outputSupported: status.outputSupported,
                                                   hasDepthFormats: status.hasDepthFormats, zoomRanges: ranges)
+        // fix/v16-camera: 1× too close moves the camera to 0.5× only where the ultra-wide focuses closer than the main lens.
+        let ultraWide = device.constituentDevices.first { $0.deviceType == .builtInUltraWideCamera }
+        let wide = device.constituentDevices.first { $0.deviceType == .builtInWideAngleCamera }
+        status.ultraWideMinFocusMM = ultraWide?.minimumFocusDistance
+        status.mainMinFocusMM = wide?.minimumFocusDistance
+        status.autoSwitchHelps = lensZooms != nil && CloseUpLensSwitch.ultraWideFocusesCloser(
+            ultraWideMinMM: ultraWide?.minimumFocusDistance,
+            ultraWideAutoFocus: ultraWide?.isFocusModeSupported(.continuousAutoFocus) ?? false,
+            mainMinMM: wide?.minimumFocusDistance)
+        let helps = status.autoSwitchHelps
+        lock.withLock { autoSwitchHelps = helps }
         if let choice = lensZooms {
-            let start = DepthCapturePolicy.startLens(testsMain: Diagnostics.cameraStartsMain)
+            let testsUltraWide = Diagnostics.cameraStartsUltraWide
+            let start = DepthCapturePolicy.startLens(testsUltraWide: testsUltraWide)
             if setZoom(choice.zoom(for: start), on: device) {
                 lens = start
             } else {
-                // The device refused the zoom: whatever it shows now (0.5× unless an earlier session left it at 1×).
+                // The device refused the zoom: whatever it shows now.
                 lens = abs(Double(device.videoZoomFactor) - choice.main) < 0.001 ? .main : .ultraWide
             }
-            status.mainTest = lens == .main && Diagnostics.cameraStartsMain
+            lensIsAutomatic = false
+            status.ultraWideTest = lens == .ultraWide && testsUltraWide
         } else if let restore = DepthCapturePolicy.zoomToRestore(current: Double(device.videoZoomFactor)) {
             // No choice here, but the shared device may still have a zoom an earlier camera session gave it: back to the
             // camera's own view, as in 1.4.
@@ -367,8 +390,18 @@ final class CameraController: NSObject, @unchecked Sendable {
 
     /// sessionQueue only. 0.5× ⇄ 1×. Depth goes off BEFORE leaving 1×: with depth on, a virtual device only allows its
     /// depth zoom factors (Apple: setting another raises an exception when the ranges are fixed points like 2…2).
-    private func switchLens(to want: CameraLens) {
+    /// The same path for the parent's tap and the automatic move to 0.5× (fix/v16-camera): one depth reconfiguration
+    /// (the preview may hold still for a moment), then the zoom. Photos and taps wait their turn on this queue.
+    private func switchLens(to want: CameraLens, automatic: Bool = false) {
+        // The parent's tap (even one the device refuses) ends an automatic 0.5× as far as the test line is concerned.
+        if !automatic {
+            lensIsAutomatic = false
+            lock.withLock { depthStatusValue.autoUltraWide = false }
+        }
         guard isConfigured, session.isRunning, let device, let zooms = lensZooms, want != lens else { return }
+        let began = CFAbsoluteTimeGetCurrent()
+        // The depth reconfiguration may switch the flashlight off: put it back afterwards if it was on.
+        let torchWasOn = device.hasTorch && device.torchMode == .on
         if want == .ultraWide, photoOutput.isDepthDataDeliveryEnabled {
             session.beginConfiguration()
             photoOutput.isDepthDataDeliveryEnabled = false
@@ -376,16 +409,28 @@ final class CameraController: NSObject, @unchecked Sendable {
         }
         if setZoom(zooms.zoom(for: want), on: device) {
             lens = want
+            lensIsAutomatic = automatic && want == .ultraWide
             resetTapFocus()     // the tapped point was on the other view
-            // The outline smoothing would blend frames of the two views for a moment: start it afresh.
+            // The outline smoothing would blend frames of the two views for a moment: start it afresh. So does the
+            // 「太近了」 watch: 1× gets a fresh look (an old verdict must not send it straight back to 0.5×).
             videoQueue.async {
                 self.smoothed = nil
                 self.misses = 0
                 self.previousRectangle = nil
+                self.closeFocus.reset()
             }
         }
-        lock.withLock { depthStatusValue.mainTest = false }
-        updateDepth()
+        lock.withLock { depthStatusValue.ultraWideTest = false }
+        updateDepth()       // back at 1×: depth on again (the second reconfiguration of a switch to 1×)
+        if torchWasOn && (device.torchMode != .on || !device.isTorchActive) {
+            applyTorch(true)    // refused when the system can't light it now (overheated, in use): then it stays off
+        }
+        let ms = Int(((CFAbsoluteTimeGetCurrent() - began) * 1000).rounded())
+        let automaticNow = lens == .ultraWide && lensIsAutomatic
+        lock.withLock {
+            depthStatusValue.lastSwitchMS = ms
+            depthStatusValue.autoUltraWide = automaticNow
+        }
     }
 
     /// sessionQueue only. Sets the zoom when the device allows it right now (its available range shrinks while depth
@@ -440,6 +485,7 @@ final class CameraController: NSObject, @unchecked Sendable {
         r.switching = Self.switchingName(device.activePrimaryConstituentDeviceSwitchingBehavior)
         r.zoom = Double(device.videoZoomFactor)
         r.lens = lensZooms == nil ? nil : lens.rawValue
+        r.autoUltraWide = lensZooms != nil && lens == .ultraWide && lensIsAutomatic ? true : nil
         r.depthRequested = photoOutput.isDepthDataDeliveryEnabled
         let optics = device.activePrimaryConstituent ?? device
         r.lensPosition = Double(optics.lensPosition)
@@ -479,8 +525,8 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastDetection > 0.12 else { return }   // ~8 analyses per second is plenty
         lastDetection = now
-        let (enabled, handler, light, isoMax, watchFocus) = lock.withLock {
-            (detectionEnabled, quadHandler, lightHandler, maxISO, watchesFocus)
+        let (enabled, handler, light, isoMax, watchFocus, switchHelps) = lock.withLock {
+            (detectionEnabled, quadHandler, lightHandler, maxISO, watchesFocus, autoSwitchHelps)
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
@@ -497,6 +543,8 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
                 let optics = device.activePrimaryConstituent ?? device
                 status.tooClose = closeFocus.update(lensPosition: optics.lensPosition, adjusting: optics.isAdjustingFocus,
                                                     now: now)
+                // fix/v16-camera: the automatic move to 0.5× only when the lens is really near and 0.5× focuses closer.
+                status.tooCloseSwitches = status.tooClose && closeFocus.switchesLens && switchHelps
             } else {
                 closeFocus.reset()   // not at 1×: start fresh, so coming back to 1× doesn't inherit old timers
             }

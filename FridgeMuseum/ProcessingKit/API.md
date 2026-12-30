@@ -196,12 +196,16 @@ it. `ingest` stores the original bytes unchanged, so ImageIO reads it back on ev
 
 Camera (`CaptureKit/DepthCapture.swift`): iPhones whose camera is a dual-wide / triple virtual device and that deliver
 depth at the first switch-over zoom (`DepthCapturePolicy.lensChoice`) show a 0.5× / 1× toggle (`CameraLens`). Since
-`fix/kind-realdata` they open at **0.5×** again (zoom 1.0, as in 1.4: iOS moves to the ultra-wide for close-ups; depth
-only where the system gives it there, usually not) — at 1× with depth on, iOS kept the main lens up close and the owner's
-TestFlight shots could not focus. 1× (zoom 2.0 today) is the parent's choice and turns depth on; 0.5× turns depth off
-first (with depth on, a virtual device throws on zoom factors outside fixed depth ranges). At 1× the camera watches the
-lens (`CloseFocusDetector`: lensPosition ≤ 0.03 for 0.8 s, or focusing non-stop for 2.5 s) and Bibi says
-「太近了，退後一點或點 .5」. iPads, single-lens phones and devices without depth at 1× keep zoom 1.0 and no toggle.
+`fix/v16-camera` (1.6) they open at **1×** (zoom 2.0 today, depth on) again — `fix/kind-realdata` had gone back to 0.5×
+because at 1× with depth on iOS keeps the main lens up close, which can't focus. Now the camera watches the lens at 1×
+(`CloseFocusDetector`: lensPosition ≤ 0.03 for 0.8 s, or focusing non-stop for 2.5 s; nothing counts in the first
+second after a (re)start, and frames > 0.5 s apart — a pause — start it afresh) and moves to 0.5× by itself
+(`CloseUpLensSwitch`: only when the lens sat at its nearest focus or hunted with an average lensPosition ≤ 0.2, and the
+ultra-wide autofocuses closer than the main lens by `minimumFocusDistance`; once per 「太近了」, never during a photo /
+switch / pause; it stays at 0.5× for the visit until the parent taps 1); Bibi says 「太近了，已切到 .5」 for 3 s, and
+「太近了，退後一點或點 .5」 when no switch applies or the camera refused 0.5×. 0.5× (zoom 1.0: iOS moves to the ultra-wide for close-ups; depth usually not) turns depth
+off first (with depth on, a virtual device throws on zoom factors outside fixed depth ranges). iPads, single-lens phones
+and devices without depth at 1× keep zoom 1.0 and no toggle.
 
 ```swift
 struct DepthMap: Sendable, Equatable        // disparity (bigger = closer), upright, row 0 = top; 0/NaN = hole

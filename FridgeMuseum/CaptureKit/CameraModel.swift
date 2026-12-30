@@ -28,15 +28,22 @@ final class CameraModel {
     var isInterrupted = false
     /// 1.5: depth with each photo — on, or why not (for the diagnostics line; nil until the camera runs).
     var depthStatus: CameraDepthStatus?
-    /// 1.5: 0.5× / 1× on a phone with a dual-wide / triple camera and depth at 1× (it opens at 0.5×); nil when the
-    /// camera offers no choice (iPad, single lens) — then nothing is shown.
+    /// 1.5: 0.5× / 1× on a phone with a dual-wide / triple camera and depth at 1× (it opens at 1× since fix/v16-camera);
+    /// nil when the camera offers no choice (iPad, single lens) — then nothing is shown.
     var lens: CameraLens?
     /// A lens switch is being applied (the shutter waits; switching reconfigures depth).
     var isSwitchingLens = false
     /// Diagnostics only: the constituent camera iOS is using right now ("WideAngleCamera", "UltraWideCamera" = macro).
     var activeLens: String?
-    /// fix/kind-realdata: at 1× the lens is stuck at its nearest focus (or hunting) — Bibi says 「太近了，退後一點或點 .5」.
+    /// fix/kind-realdata: at 1× the lens is stuck at its nearest focus (or hunting). Since fix/v16-camera that moves
+    /// the camera to 0.5× by itself (`closeUp`) when `tooCloseSwitches`, else only the hint.
     var tooClose = false
+    /// fix/v16-camera: the current 「太近了」 may move the camera to 0.5× (the lens is really near, and 0.5× focuses closer).
+    @ObservationIgnored private var tooCloseSwitches = false
+    /// fix/v16-camera: the rules of the automatic move to 0.5× (armed, settle time, automatic or the parent's choice).
+    private(set) var closeUp = CloseUpLensSwitch()
+    /// 「太近了，已切到 .5」 for a few seconds after the automatic switch.
+    var autoSwitchNotice = false
     /// How the last photo was taken (constituent camera, zoom, depth, focus), for the TestFlight capture log.
     var lastCapture: CaptureRecord?
 
@@ -52,9 +59,23 @@ final class CameraModel {
     @ObservationIgnored private let gravity = GravityOrientationTracker()
     @ObservationIgnored private weak var previewLayer: AVCaptureVideoPreviewLayer?
     @ObservationIgnored private var torch = TorchState()
+    /// The lens switch under way (the shutter waits for it instead of failing).
+    @ObservationIgnored private var lensTask: Task<Void, Never>?
+    /// An armed automatic switch waiting for 1×'s settle time.
+    @ObservationIgnored private var settleTask: Task<Void, Never>?
+    /// Ends `autoSwitchNotice`.
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// Between a successful `start()` and `stop()`: only then may the camera switch by itself. Also tells the screen
+    /// whether a photo that didn't come back was a failure (still open) or the camera being closed (say nothing).
+    @ObservationIgnored private(set) var isActive = false
 
     /// Show the flashlight hint / highlight: dim, flashlight off, and there is one.
     var suggestsTorch: Bool { hasTorch && isDim && !torchOn }
+
+    /// 「太近了，退後一點或點 .5」: 1× is too close and the automatic switch isn't coming (the signal doesn't allow it —
+    /// the lens only hunts well out, or the ultra-wide doesn't focus closer — or it was tried and the camera stayed at
+    /// 1×). Not while a switch is armed or under way — then 0.5× is a moment away.
+    var showsTooCloseHint: Bool { tooClose && lens == .main && !closeUp.armed && !isSwitchingLens }
 
     var paperFound: Bool { liveQuad != nil }
 
@@ -81,6 +102,8 @@ final class CameraModel {
             let status = controller.depthStatus()
             depthStatus = status
             lens = status.lens
+            closeUp.lensChanged(to: status.lens, now: Self.now)
+            isActive = true
             setUpRotation()
             observeInterruptions()
             observeActiveLens()
@@ -99,7 +122,15 @@ final class CameraModel {
         torchOn = false
         isDim = false
         tooClose = false
-        controller.stop()        // also switches the flashlight off
+        isActive = false
+        tooCloseSwitches = false
+        settleTask?.cancel()
+        settleTask = nil
+        noticeTask?.cancel()
+        noticeTask = nil
+        autoSwitchNotice = false
+        closeUp = CloseUpLensSwitch()
+        controller.stop()        // also switches the flashlight off (after a switch under way: same queue)
         gravity.stop()
         liveQuad = nil
     }
@@ -132,9 +163,19 @@ final class CameraModel {
 
     private func updateLight(_ status: CameraLightStatus) {
         if isDim != status.isDim { isDim = status.isDim }
-        if tooClose != status.tooClose { tooClose = status.tooClose }
+        let switches = status.tooClose && status.tooCloseSwitches
+        if tooClose != status.tooClose || tooCloseSwitches != switches {
+            tooClose = status.tooClose
+            tooCloseSwitches = switches
+            // Only a signal that may switch arms the automatic move; the others leave Bibi's 「退後一點或點 .5」.
+            closeUp.tooCloseChanged(switches, lens: lens)
+            considerCloseUpSwitch()
+        }
         // The system switched it off (overheating, another app, an interruption): accept it, don't turn it back on.
-        if torch.deviceReported(active: status.torchActive, available: status.torchAvailable, now: Self.now) {
+        // Not during a lens switch: its depth reconfiguration may blink the flashlight, which the switch puts back on
+        // itself (`switchLens`).
+        if !isSwitchingLens,
+           torch.deviceReported(active: status.torchActive, available: status.torchAvailable, now: Self.now) {
             torchOn = false
             // keep the device's mode in step with the button (no-op if it is already off)
             Task { _ = await controller.setTorch(false) }
@@ -155,10 +196,17 @@ final class CameraModel {
 
     /// Takes a photo; returns encoded HEIC/JPEG data with orientation metadata (EXIF set from the capture angle).
     func capture() async -> Data? {
-        guard state == .running, !isCapturing, !isSwitchingLens else { return nil }
+        guard state == .running, !isCapturing else { return nil }
         isCapturing = true
         shutterCount += 1
-        defer { isCapturing = false }
+        defer {
+            isCapturing = false
+            considerCloseUpSwitch()   // a 「太近了」 that came during the photo switches now
+        }
+        // The shutter came just as a lens switch began (the automatic one can start at any moment; the button only
+        // greys out on the next frame): the photo waits for it and is taken at the new lens, instead of failing.
+        if let lensTask { await lensTask.value }
+        guard state == .running, isActive else { return nil }
         // Gravity only from moments the phone was clearly tilted (≥ 30°) in this session; otherwise the coordinator
         // (1.1.0), otherwise portrait. A near-flat reading never decides (see CaptureOrientation).
         let angle = captureRotationAngle(gravityAngle: gravity.currentAngle,
@@ -169,19 +217,93 @@ final class CameraModel {
         return data
     }
 
-    /// 0.5× / 1× (only when `lens` is non-nil). Answers the tap at once; the controller turns depth off before 0.5×
-    /// and back on at 1×. Not while a photo is being taken.
+    /// 0.5× / 1× — the parent's tap (only when `lens` is non-nil). Answers the tap at once; the controller turns depth
+    /// off before 0.5× and back on at 1×. Not while a photo is being taken or another switch is under way. Their choice
+    /// stands: the camera doesn't switch back by itself; at 1× a new 「太近了」 moves it to 0.5× again.
     func setLens(_ want: CameraLens) {
-        guard state == .running, let current = lens, current != want, !isCapturing, !isSwitchingLens else { return }
-        lens = want
-        if want == .ultraWide { tooClose = false }   // the hint is about 1× only
-        isSwitchingLens = true
-        Task {
-            let status = await controller.setLens(want)
-            depthStatus = status
-            lens = status.lens
-            isSwitchingLens = false
+        guard state == .running, isActive, let current = lens, current != want, !isCapturing, !isSwitchingLens
+        else { return }
+        closeUp.parentChose(want, now: Self.now)
+        endAutoSwitchNotice()
+        tooClose = false        // the camera's watch starts afresh at the new lens
+        tooCloseSwitches = false
+        switchLens(to: want, automatic: false)
+    }
+
+    /// fix/v16-camera: 1× too close → 0.5× by itself, when `closeUp` says it is due (armed, at 1×, nothing busy, 1×'s
+    /// settle time over — or waits for it). Called whenever one of those may have changed.
+    private func considerCloseUpSwitch() {
+        settleTask?.cancel()
+        settleTask = nil
+        guard isActive, state == .running else { return }
+        let busy = isCapturing || isSwitchingLens || isInterrupted
+        guard let wait = closeUp.due(lens: lens, busy: busy, now: Self.now) else { return }
+        if wait > 0 {
+            settleTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.considerCloseUpSwitch()
+            }
+            return
         }
+        closeUp.begin()
+        showAutoSwitchNotice()
+        switchLens(to: .ultraWide, automatic: true)
+    }
+
+    /// Both kinds of switch. `lens` answers at once (the toggle's dot moves, the 1× hints go); the controller does the
+    /// rest on its queue, where a photo or a tap to focus waits its turn.
+    private func switchLens(to want: CameraLens, automatic: Bool) {
+        lens = want
+        isSwitchingLens = true
+        let torchWanted = torch.wanted
+        lensTask = Task { [weak self] in
+            guard let self else { return }
+            let (status, torchNow) = await self.controller.setLens(want, automatic: automatic)
+            self.depthStatus = status
+            self.lens = status.lens
+            self.isSwitchingLens = false
+            self.lensTask = nil
+            guard self.isActive else { return }
+            // The flashlight was on and the parent didn't turn it off meanwhile: take what the switch left (put back on,
+            // or off when the system refused). `applied` restarts TorchState's settle time, so the hardware's lag right
+            // after the switch isn't read as the system turning it off.
+            if torchWanted && self.torch.wanted {
+                self.torch.applied(torchNow, now: Self.now)
+                self.torchOn = torchNow
+            }
+            if automatic {
+                // Didn't land at 0.5× (the camera refused): no notice; 「太近了，退後一點或點 .5」 shows instead.
+                if !self.closeUp.finished(lens: status.lens, now: Self.now) { self.endAutoSwitchNotice() }
+            } else {
+                self.closeUp.lensChanged(to: status.lens, now: Self.now)
+            }
+            self.considerCloseUpSwitch()
+        }
+    }
+
+    /// The system's pause ended (background, a call, the lock screen): at 1× the settle time starts afresh (the camera's
+    /// focus watch starts afresh by itself: `CloseFocusDetector.maxGap`), then a 「太近了」 that waited out the pause.
+    private func resumeAfterPause() {
+        isInterrupted = false
+        closeUp.restartSettle(now: Self.now)
+        considerCloseUpSwitch()
+    }
+
+    private func showAutoSwitchNotice() {
+        autoSwitchNotice = true
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(CloseUpLensSwitch.noticeSeconds))
+            guard !Task.isCancelled else { return }
+            self?.autoSwitchNotice = false
+        }
+    }
+
+    private func endAutoSwitchNotice() {
+        noticeTask?.cancel()
+        noticeTask = nil
+        autoSwitchNotice = false
     }
 
     private func updateQuad(_ quad: LiveQuad?) {
@@ -229,7 +351,7 @@ final class CameraModel {
                 }
             },
             center.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isInterrupted = false }
+                MainActor.assumeIsolated { self?.resumeAfterPause() }
             },
         ]
     }
