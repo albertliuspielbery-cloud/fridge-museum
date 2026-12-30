@@ -112,11 +112,7 @@ struct RootView: View {
             if phase == .background { WidgetSnapshot.shared.flush() }
         }
         .onChange(of: app.store.isPurchased) { offerSyncIntroIfNeeded() }
-        .onChange(of: app.paywall) { _, request in
-            // 1.6 評分提示: no rating prompt for the rest of a launch that showed the paywall.
-            if request != nil { ReviewPrompt.shared.notePaywall() }
-            offerSyncIntroIfNeeded()
-        }
+        .onChange(of: app.paywall) { offerSyncIntroIfNeeded() }
         .onChange(of: showSettings) { offerSyncIntroIfNeeded() }
         .onChange(of: path) { offerSyncIntroIfNeeded() }
         .onChange(of: OnboardingCoordinator.shared.isPresented) { offerSyncIntroIfNeeded() }

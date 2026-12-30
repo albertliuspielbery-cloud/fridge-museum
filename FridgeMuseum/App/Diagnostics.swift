@@ -60,6 +60,8 @@ enum Diagnostics {
     static func disable() {
         let defaults = UserDefaults.standard
         for key in [enabledKey, kindScoresKey, mainLensTestKey] + legacyKeys { defaults.removeObject(forKey: key) }
+        // 1.6 評分提示: the skip notes are test-tool only (the request record itself stays).
+        for key in [ReviewPrompt.Keys.lastSkip, ReviewPrompt.Keys.lastSkipAt] { defaults.removeObject(forKey: key) }
         CaptureLog.clear()
     }
 

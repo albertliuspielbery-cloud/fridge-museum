@@ -26,6 +26,8 @@ struct SettingsView: View {
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
     @AppStorage(Diagnostics.mainLensTestKey) private var cameraMainLens = false
     @State private var versionTaps: [Date] = []
+    /// Bumped by 重設評分紀錄 so the test tools' rating rows read UserDefaults again.
+    @State private var reviewDiagnosticsRefresh = 0
     /// Screenshot scene `school-calendar` (`only:` it; not in the default list): opens 學期制度 once the sheet is up.
     @State private var demoSchoolCalendar = false
 
@@ -103,7 +105,7 @@ struct SettingsView: View {
                         // purchase then arrives through Transaction.updates like any other.
                         Button {
                             // 1.6 評分提示: no rating prompt for the rest of this launch.
-                            ReviewPrompt.shared.noteRedeem()
+                            app.reviewPrompt.noteRedeem()
                             redeemingCode = true
                         } label: {
                             Label {
@@ -224,8 +226,17 @@ struct SettingsView: View {
                     OnboardingSettingsRow()
                     Link(destination: Self.privacyURL) { linkRow("隱私權政策", systemImage: "hand.raised") }
                     Link(destination: Self.supportURL) { linkRow("支援與意見回饋", systemImage: "questionmark.bubble") }
-                    Link(destination: Self.reviewURL) { linkRow("給冰箱美術館評分", systemImage: "star") }
-                        .accessibilityHint(Text("會打開 App Store"))
+                    // A button that opens the link, so rating here also counts as this version's request: someone
+                    // who rates on their own isn't asked again by Apple's prompt (ReviewPrompt.noteManualReview).
+                    Button {
+                        app.reviewPrompt.noteManualReview()
+                        openURL(Self.reviewURL)
+                    } label: {
+                        linkRow("給冰箱美術館評分", systemImage: "star")
+                    }
+                    .accessibilityRemoveTraits(.isButton)
+                    .accessibilityAddTraits(.isLink)
+                    .accessibilityHint(Text("會打開 App Store"))
                     NavigationLink {
                         LicensesView()
                     } label: {
@@ -291,6 +302,7 @@ struct SettingsView: View {
             Toggle(isOn: $cameraMainLens) {
                 Text("相機改用 1 倍（測試用）")
             }
+            reviewDiagnosticsRows
             Button(role: .destructive) {
                 Diagnostics.disable()
                 diagnosticsOn = false
@@ -300,7 +312,50 @@ struct SettingsView: View {
         } header: {
             Text("測試工具")
         } footer: {
-            Text("只有測試版看得到。相機的設定要關掉相機再打開才會生效。")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("只有測試版看得到。相機的設定要關掉相機再打開才會生效。")
+                Text("TestFlight 不會跳出評分視窗；會請求的時候，冰冰會說「（測試）這裡會請求評分」。")
+            }
+        }
+    }
+
+    /// The last skip's reason and time, or nil.
+    @MainActor private static func skipText(_ review: ReviewPrompt.DiagnosticsSnapshot) -> String? {
+        guard let code = review.skip else { return nil }
+        let reason = ReviewPrompt.describe(skip: code)
+        guard let at = review.skippedAt else { return reason }
+        return "\(reason) · \(at.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// 1.6 評分提示 in the test tools: the last request, what triggered it, and the last skip (ReviewPrompt).
+    @ViewBuilder
+    private var reviewDiagnosticsRows: some View {
+        let _ = reviewDiagnosticsRefresh
+        let review = app.reviewPrompt.diagnostics
+        let none = String(localized: "還沒有")
+        LabeledContent {
+            Text(verbatim: review.requestedAt?.formatted(date: .abbreviated, time: .shortened) ?? none)
+                .monospacedDigit()
+        } label: {
+            Text("上次請求評分")
+        }
+        LabeledContent {
+            Text(verbatim: review.trigger.map { ReviewPrompt.describe(trigger: $0) } ?? none)
+                .multilineTextAlignment(.trailing)
+        } label: {
+            Text("觸發原因")
+        }
+        LabeledContent {
+            Text(verbatim: Self.skipText(review) ?? none)
+                .multilineTextAlignment(.trailing)
+        } label: {
+            Text("最近一次跳過")
+        }
+        Button {
+            app.reviewPrompt.resetForTesting()
+            reviewDiagnosticsRefresh += 1
+        } label: {
+            Text("重設評分紀錄（測試用）")
         }
     }
 

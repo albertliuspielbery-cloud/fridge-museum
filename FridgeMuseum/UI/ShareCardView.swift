@@ -229,8 +229,8 @@ struct ShareCardItem: Transferable, Sendable {
         }
         // 1.6 評分提示: the share sheet only asks for the card once the parent has picked where it goes. ReviewPrompt
         // waits until the share sheet (and the app it went to) has closed.
-        if !stored.isSample {
-            await MainActor.run { ReviewPrompt.shared.moment(.sharedCard) }
+        if let trigger = ReviewPromptPolicy.shareTrigger(isSample: stored.isSample) {
+            await MainActor.run { ReviewPrompt.shared.moment(trigger) }
         }
         return out
     }
