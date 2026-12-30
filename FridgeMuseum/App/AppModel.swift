@@ -16,6 +16,11 @@ struct ToastMessage: Identifiable, Equatable {
     var style: Style = .info
     /// Crayon headline for celebratory toasts (已掛上冰箱！).
     var headline: String?
+    /// 1.6 冰冰動畫: the editor's preview of the artwork just kept / saved — it shrinks into Bibi in the banner.
+    var flyImage: UIImage?
+    /// 1.6 冰冰動畫: the museum just reached its 10th / 50th / 100th artwork (first time on this device, MuseumMilestones):
+    /// Bibi waves with confetti in the banner.
+    var milestone: Int?
 
     var isCelebration: Bool {
         if case .hung = style { return true }
@@ -146,8 +151,9 @@ final class AppModel {
 
     // MARK: Toast
 
-    func show(_ text: String, style: ToastMessage.Style = .info, headline: String? = nil, seconds: Double = 2.6) {
-        toast = ToastMessage(text: text, style: style, headline: headline)
+    func show(_ text: String, style: ToastMessage.Style = .info, headline: String? = nil, seconds: Double = 2.6,
+              flyImage: UIImage? = nil, milestone: Int? = nil) {
+        toast = ToastMessage(text: text, style: style, headline: headline, flyImage: flyImage, milestone: milestone)
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(seconds))
@@ -550,16 +556,18 @@ final class AppModel {
     /// Hangs the artwork on the fridge. Returns false when the paywall was shown instead.
     /// `kind`: the kind on screen (the editor's switch, possibly set by the automatic check) when the editor has not
     /// written it back yet — the free quota counts that one. nil = the stored kind.
+    /// `preview`: the editor's picture of it, which shrinks into Bibi in the banner (1.6 冰冰動畫; looks only).
     @discardableResult
-    func keep(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext) -> Bool {
+    func keep(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext, preview: UIImage? = nil) -> Bool {
         let kind = kind ?? artwork.kind
         guard admit(artwork, kind: kind, action: .keep) else { return false }
-        markKept(artwork, kind: kind, context: context)
+        let milestone = markKept(artwork, kind: kind, context: context)
         let count = sessionArtworkIDs.count
         let left = isWalkingPending ? pendingArtworks(context: context).count : 0
         let text = left > 0 ? String(localized: "還有 \(left) 張，接著看下一張。")
             : count > 1 ? String(localized: "這是第 \(count) 張，按快門拍下一張。") : String(localized: "按快門，再拍下一張。")
-        show(text, style: .hung(count: count), headline: String(localized: "已掛上冰箱！"), seconds: 3.2)
+        show(text, style: .hung(count: count), headline: String(localized: "已掛上冰箱！"), seconds: 3.2,
+             flyImage: preview, milestone: milestone)
         return true
     }
 
@@ -575,9 +583,20 @@ final class AppModel {
 
     /// `addToSession: false` — 全部存到照片 on old museum artworks doesn't put them on 這次收的作品.
     /// `kind`: the kind the quota counts (default: the stored one).
-    private func markKept(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext, addToSession: Bool = true) {
+    /// Returns the museum milestone (10 / 50 / 100) this keep reached for the first time on this device, if any
+    /// (1.6 冰冰動畫, MuseumMilestones) — only for the banner; nothing else depends on it.
+    @discardableResult
+    private func markKept(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext,
+                          addToSession: Bool = true) -> Int? {
+        var milestone: Int?
         if !artwork.isKept, !artwork.isSample {
             store.recordKeep(kind: kind ?? artwork.kind, artworkID: artwork.id)
+            if artwork.deletedAt == nil {
+                // Counted before this one joins (it isn't kept yet), so the museum grows by exactly one.
+                let before = Self.museumCount(context: context)
+                milestone = MuseumMilestones.record(before: before, after: before + 1, defaults: .standard,
+                                                    demo: DemoMode.isActive)
+            }
         }
         if !artwork.isKept {
             artwork.isKept = true
@@ -586,6 +605,14 @@ final class AppModel {
         }
         if addToSession, !sessionArtworkIDs.contains(artwork.id) { sessionArtworkIDs.append(artwork.id) }
         try? context.save()
+        return milestone
+    }
+
+    /// Artworks in the museum: kept, not samples, not in 最近刪除 (what 美術館 shows and the milestones count).
+    static func museumCount(context: ModelContext) -> Int {
+        (try? context.fetchCount(FetchDescriptor<Artwork>(predicate: #Predicate {
+            $0.isKept && !$0.isSample && $0.deletedAt == nil
+        }))) ?? 0
     }
 
     /// Called by the paywall after a successful unlock/restore: finish what the parent was doing.
@@ -698,8 +725,9 @@ final class AppModel {
     /// Saves to Photos (per-child album when full access is granted). Counts as keeping the artwork.
     /// The final export goes through `exportGate`, so two 4096 px exports never run at once; a single save that comes
     /// in during 全部存到照片 runs right after the batch's current item.
+    /// `preview`: the editor's picture of a capture being saved (and so kept) — it shrinks into Bibi in the banner.
     func saveToPhotos(_ artwork: Artwork, context: ModelContext, quiet: Bool = false, primed: Bool = false,
-                      addsToSession: Bool = true) async -> Bool {
+                      addsToSession: Bool = true, preview: UIImage? = nil) async -> Bool {
         lastSaveDenied = false
         guard admit(artwork, action: .save) else { return false }
         // First album save: explain why full Photos access is useful before iOS asks (PhotosPrimerAlert).
@@ -721,13 +749,14 @@ final class AppModel {
         do {
             let outcome = try await photos.save(jpeg: jpeg, albumTitle: album, creationDate: artwork.capturedAt)
             artwork.lastSavedToPhotosAt = Date()
-            markKept(artwork, context: context, addToSession: addsToSession)
+            let milestone = markKept(artwork, context: context, addToSession: addsToSession)
             if !quiet {
                 let albumName = album ?? ""
                 let detail = outcome.savedToAlbum && !albumName.isEmpty
                     ? String(localized: "已存到相簿「\(albumName)」，也掛上冰箱了。")
                     : String(localized: "已存到照片，也掛上冰箱了。")
-                show(detail, style: .hung(count: sessionArtworkIDs.count), headline: String(localized: "已存到手機！"), seconds: 3.2)
+                show(detail, style: .hung(count: sessionArtworkIDs.count), headline: String(localized: "已存到手機！"), seconds: 3.2,
+                     flyImage: preview, milestone: milestone)
             }
             return true
         } catch PhotoSaveError.denied {
@@ -966,16 +995,17 @@ final class AppModel {
     func keepAllPending(child: Child?, context: ModelContext) -> Int {
         let pending = pendingArtworks(context: context).sorted { $0.createdAt < $1.createdAt }
         var kept = 0
+        var milestone: Int?
         for artwork in pending {
             if artwork.child == nil, let child { artwork.child = child }
             guard admit(artwork, action: .keep) else { break }
-            markKept(artwork, context: context)
+            if let reached = markKept(artwork, context: context) { milestone = max(milestone ?? 0, reached) }
             kept += 1
         }
         try? context.save()
         if kept > 0 {
             show(String(localized: "已把 \(kept) 張掛上冰箱。"), style: .hung(count: sessionArtworkIDs.count),
-                 headline: String(localized: "已掛上冰箱！"), seconds: 3.2)
+                 headline: String(localized: "已掛上冰箱！"), seconds: 3.2, milestone: milestone)
         }
         return kept
     }

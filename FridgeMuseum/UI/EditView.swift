@@ -107,6 +107,9 @@ struct EditView: View {
     @State private var exportingDiagnostics = false
     @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
+    /// 1.6 冰冰動畫: bumped once when this capture's first preview is ready — Bibi hops in the hint line.
+    @State private var readyHop = 0
+    @State private var hoppedForReady = false
 
     init(artwork: Artwork) {
         _artwork = Bindable(artwork)
@@ -145,7 +148,8 @@ struct EditView: View {
                                  // 保持…: answered — the later, slower check must not ask again.
                                  kindTouched = true
                                  withAnimation(.easeInOut(duration: 0.2)) { self.kindAdvice = nil }
-                             })
+                             },
+                             playsIntro: !kindAdviceSeen)
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
                 .onAppear { kindAdviceAppeared(kindAdvice) }
@@ -154,7 +158,7 @@ struct EditView: View {
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
         } else {
-            BibiHint(text: hintText)
+            BibiHint(text: hintText, hop: readyHop)
                 .padding(.horizontal, Metrics.gutter + 4)
                 .animation(.easeInOut(duration: 0.2), value: hintText)
         }
@@ -231,7 +235,10 @@ struct EditView: View {
             }
         }
         .onChange(of: model.output != nil) { _, ready in
-            if ready { checkDuplicate() }
+            if ready {
+                checkDuplicate()
+                hopWhenReady()
+            }
         }
         .onDisappear { finishEditing() }
         .sheet(item: $diagnosticsExport) { files in
@@ -949,6 +956,16 @@ struct EditView: View {
         }
     }
 
+    /// 1.6 冰冰動畫: the first finished preview of a capture — Bibi hops once (not over a problem note; the hint
+    /// line may be hidden by a card, then nothing shows). Purely visual: nothing waits for it.
+    private func hopWhenReady() {
+        guard BibiMotion.hopsWhenReady(isKept: artwork.isKept, notes: model.notes, alreadyHopped: hoppedForReady) else {
+            return
+        }
+        hoppedForReady = true
+        readyHop += 1
+    }
+
     // MARK: 這張好像收過了
 
     /// The notice takes the hint line's place while no tool, compare or part picking needs that line.
@@ -1108,7 +1125,7 @@ struct EditView: View {
             Task { await Self.commit(model: model, artwork: artwork, app: app, context: context) }
         }
         // The kind on screen counts for the free quota (the commit above writes it back a moment later).
-        if app.keep(artwork, kind: model.recipe.kind, context: context) {
+        if app.keep(artwork, kind: model.recipe.kind, context: context, preview: model.output) {
             advancesPendingWalk = true
             dismiss()
         }
@@ -1129,7 +1146,7 @@ struct EditView: View {
                 await Self.commit(model: model, artwork: artwork, app: app, context: context,
                                   render: artwork.renderedImageData != nil)
             }
-            let ok = await app.saveToPhotos(artwork, context: context)
+            let ok = await app.saveToPhotos(artwork, context: context, preview: wasPending ? model.output : nil)
             isSaving = false
             if ok && wasPending {
                 advancesPendingWalk = true

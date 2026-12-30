@@ -210,7 +210,10 @@ struct ToastBanner: View {
         HStack(spacing: 12) {
             switch toast.style {
             case .hung:
-                Image("bibi-cheer").resizable().scaledToFit().frame(width: 74, height: 74)
+                // 1.6 冰冰動畫: the kept artwork shrinks into Bibi, she wiggles (waves with confetti at a milestone).
+                CelebrationBibi(flyImage: toast.flyImage, milestone: toast.milestone)
+                    .frame(width: 74, height: 74)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     if let headline = toast.headline {
                         CrayonText(text: headline, size: 30)

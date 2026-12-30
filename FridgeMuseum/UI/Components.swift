@@ -643,13 +643,19 @@ struct PanelCard<Content: View>: View {
     }
 }
 
-/// Bibi as a tiny hint-giver next to a line of text.
+/// Bibi as a tiny hint-giver next to a line of text. 1.6: she bounces when the line appears or changes, hops when
+/// `hop` goes up (the editor's capture is ready) and breathes a little now and then (BibiHintFigure; still with
+/// Reduce Motion and in screenshot runs).
 struct BibiHint: View {
     var text: String
+    /// Bumped by the editor when a fresh capture's first preview is ready (看起來可以了…).
+    var hop = 0
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image("bibi-mini").resizable().scaledToFit().frame(width: 30, height: 37).accessibilityHidden(true)
+            BibiHintFigure(state: BibiMotion.HintState(text: text, hop: hop))
+                .frame(width: 30, height: 37)
+                .accessibilityHidden(true)
             Text(verbatim: text)
                 .font(.fm(14.5, relativeTo: .footnote))
                 .foregroundStyle(Palette.muted)
