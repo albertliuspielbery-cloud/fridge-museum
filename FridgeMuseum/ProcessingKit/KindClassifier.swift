@@ -31,10 +31,12 @@ import Foundation
 // read as a sheet on a book, vetoed, and nothing was asked: such an outline is an object's top now (`objectTopHeight`:
 // at least 3.5 cm, a real height — review: 10 % of the distance let drawings on a book switch at 1×).
 //
-// 1.6 (fix/v16-kind): "furniture-sized" (12/10 round 6: a coffee table's top under the detector's outline) is the
-// outline's real size now — its corners on the plane of its own readings, through the lens's field of view
-// (`outlineSize`, `tableTopSpan` 50 cm): a 16–20 cm cardboard-box craft (~30 cm) seen from straight above, its top
-// filling the photo, was taken for a table and neither switched nor asked.
+// 1.6 (fix/v16-kind): "furniture-sized" (12/10 round 6: a coffee table's top under the detector's outline) also looks
+// at the outline's real size — its corners on the plane of its own readings, through the lens's field of view
+// (`outlineSize`): a 16–20 cm cardboard-box craft (~30 cm) seen from straight above, its top filling the photo, was
+// taken for a table and neither switched nor asked. Under `tableTopSpan` 50 cm it is no table; a whole coffee table
+// under 40 % of the photo is one from `tableTopBigSpan` 65 cm; otherwise round 6's rule. A flat verdict on a table top
+// never switches by itself (review: a craft beside or on the table, captured as 勞作, was switched to 畫作).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -139,6 +141,9 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// was worked out (it floated ≥ `tableTopHeight` and the plane under its corners is metric).
     var outlineLong: Double?
     var outlineShort: Double?
+    /// …the table top was admitted by that size alone (`tableTopBigSpan`: under 40 % of the photo, inside it), not by
+    /// round 6's rule; only then the middle of the photo doesn't cross-check its flat verdict (it sees the table).
+    var tableTopBySize = false
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -210,11 +215,11 @@ struct KindScores: Sendable, Equatable, Encodable {
             if judgedOnMiddle, outlineOnObject { out.append("judged on the middle of the photo") }
             let size = outlineLong.flatMap { l in outlineShort.map { String(format: " ~%.0f×%.0fcm,", l * 100, $0 * 100) } } ?? ""
             if let t = tableTopHeight {
-                out.append(String(format: "outline floats ~%.1fcm,%@ furniture-sized → a table top: judged on its own plane",
-                                  t * 100, size))
-            } else if !size.isEmpty {
-                out.append(String(format: "outline%@ under %.0fcm → no table", String(size.dropLast()),
-                                  KindClassifier.tableTopSpan * 100))
+                out.append(String(format: "outline floats ~%.1fcm,%@ furniture-sized%@ → a table top: judged on its own plane",
+                                  t * 100, size, tableTopBySize ? " (by size)" : ""))
+            } else if let l = outlineLong, !size.isEmpty {
+                let limit = l < KindClassifier.tableTopSpan ? KindClassifier.tableTopSpan : KindClassifier.tableTopBigSpan
+                out.append(String(format: "outline%@ under %.0fcm → no table", String(size.dropLast()), limit * 100))
             }
         } else {
             out.append("depth none")
@@ -268,12 +273,18 @@ struct KindSuggestion: Sendable, Equatable {
         KindSuggestion(kind: nil, confidence: 0, basis: basis, reason: reason, scores: scores)
     }
 
-    /// Never switches without depth; never asks below `suggestConfidence`; nothing when it agrees.
+    /// Never switches without depth; never asks below `suggestConfidence`; nothing when it agrees. 1.6: a flat verdict
+    /// about what lies on a table top (`KindScores.tableTopHeight`) only asks — a craft standing beside the table, or a
+    /// low one on it, leaves the table's own plane flat (review of the 1.6 table-top rule). Its confidence is kept, so
+    /// the photo's cues stay silent for drawings on a coffee table (`needsImageCues`).
     func action(current: ArtworkKind) -> KindAction {
         guard let kind, kind != current else { return .keep }
-        if basis == .depth && confidence >= Self.switchConfidence { return .switchTo(kind) }
-        if confidence >= Self.suggestConfidence { return .suggest(kind) }
-        return .keep
+        let mayAsk = confidence >= Self.suggestConfidence
+        if basis == .depth && confidence >= Self.switchConfidence {
+            if kind == .flat && scores.tableTopHeight != nil { return .suggest(kind) }
+            return .switchTo(kind)
+        }
+        return mayAsk ? .suggest(kind) : .keep
     }
 
     /// "craft 0.70 (tall)" / "unsure (noPlane)".
@@ -502,6 +513,11 @@ enum KindClassifier {
     /// running off the photo (`highAtEdge` ≥ `tableTopEdge`) shows only part of itself: still a table top, as in round 6.
     /// No real size (no metric plane at its corners): the round-6 area rule (≥ `tableTopArea` of the photo).
     static let tableTopSpan = 0.5
+    /// …and an outline under `tableTopArea` of the photo that doesn't run off it is a table top only from this real
+    /// longer side (review of 1.6: round 6 judged such a top as an object's — right for 55–60 cm box crafts, ~53–58 cm
+    /// measured, wrong for a whole 70 × 45 cm coffee table seen from standing height, ~68 cm). A table missed here is
+    /// judged as in 1.5.
+    static let tableTopBigSpan = 0.65
     /// The lens when neither the photo's EXIF nor the depth calibration says (focal length / long side of the frame):
     /// the 1× camera, 24 mm equivalent — depth only comes from it (or a Portrait photo).
     static let assumedFocal = 24 * 1.25 / 43.27
@@ -574,6 +590,7 @@ enum KindClassifier {
             onTop.scores.tableTopHeight = result.scores.tableTopHeight
             onTop.scores.outlineLong = result.scores.outlineLong
             onTop.scores.outlineShort = result.scores.outlineShort
+            onTop.scores.tableTopBySize = result.scores.tableTopBySize
             result = onTop
         }
         if !aligned, usable != nil {
@@ -612,11 +629,11 @@ enum KindClassifier {
                         }
                     }
                 }
-                if result.kind == .flat, result.scores.tableTopHeight == nil {
+                if result.kind == .flat, !result.scores.tableTopBySize {
                     // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
                     // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
-                    // (1.6: not on a table top — the tall thing in the middle of the photo is that table itself, seen
-                    // from its floor, when the whole table is in the photo; round 6's ran off it.)
+                    // (1.6: not on a table top admitted by its size alone — a whole coffee table under 40 % of the
+                    // photo: the tall thing in the middle is that table itself. Round 6's table tops keep it.)
                     let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                     let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
                     if center.kind == .craft, center.confidence >= bar {
@@ -1020,8 +1037,9 @@ enum KindClassifier {
                 s.outlineOnObject = true
                 objectTopUnsure = true
             }
-            // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor). 1.6: by
-            // its real size when known (`tableTopSpan`); one running off the photo still is; else the round-6 area rule.
+            // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor). 1.6, with
+            // its real size: under `tableTopSpan` no table (a box craft), except running off the photo (only part of it
+            // shows); round 6's rule otherwise; and under 40 % of the photo only from `tableTopBigSpan`.
             if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight {
                 var subjectIndices: [Int] = []
                 subjectIndices.reserveCapacity(subjectCount)
@@ -1033,7 +1051,14 @@ enum KindClassifier {
                 if s.highAtEdge >= tableTopEdge {
                     furniture = true
                 } else if let size {
-                    furniture = size.long >= tableTopSpan
+                    if size.long < tableTopSpan {
+                        furniture = false
+                    } else if q.area >= tableTopArea {
+                        furniture = true
+                    } else {
+                        furniture = size.long >= tableTopBigSpan
+                        s.tableTopBySize = furniture
+                    }
                 } else {
                     furniture = q.area >= tableTopArea
                 }

@@ -1171,7 +1171,7 @@ expect(f"…with Vision's own box of the drawing ({PP.quad_area(OWN) / PP.quad_a
 
 
 # ---- 1.6 (fix/v16-kind): furniture by the outline's real size (KindV16Tests) ----
-from synth import box_from_above, coffee_table, F1X  # noqa: E402
+from synth import box_from_above, coffee_table, floor_dome, table_dome, F1X  # noqa: E402
 
 
 def v15(fn):
@@ -1208,7 +1208,8 @@ r = K.classify(m, q, trusted=False)
 expect(f"box running off the photo's left edge (outline {quad_area(q) * 100:.0f} %, ~{cm(r['s'].get('outlineLong'))}x"
        f"{cm(r['s'].get('outlineShort'))} cm of it in the photo): still a table top, as in 1.5 ({r['reason']})",
        'tableTopHeight' in r['s'] and r['s']['outlineLong'] < K.TABLE_TOP_SPAN and K.action(r, 'flat') == 'keep')
-# a 70 x 45 cm coffee table, the whole of it in the photo, from standing height and crouching
+# a 70 x 45 cm coffee table, the whole of it in the photo, from standing height (13 % of the photo: a table top by its
+# size alone, `tableTopBySize`) and crouching (47 %: round 6's rule, which keeps the middle-of-photo cross-check)
 A4 = (-0.20, -0.105, 0.097, 0.105)
 for name, sin_t, cos_t, cam in (("standing (1.30 m, 53°)", 0.8, 0.6, 1.30), ("crouching (1.02 m, 74°)", 0.96, 0.28, 1.02)):
     def mags(u, v):
@@ -1217,13 +1218,18 @@ for name, sin_t, cos_t, cam in (("standing (1.30 m, 53°)", 0.8, 0.6, 1.30), ("c
     fn = (lambda m=m, q=q: K.classify(m, q, trusted=False))
     o, r = v15(fn), fn()
     s_ = r['s']
+    by_size = quad_area(q) < K.TABLE_TOP_AREA
+    want = (r['kind'] == 'flat' and s_['planeSource'] == 'top') if by_size else \
+        (r['kind'] is None and r['reason'] == o['reason'] == 'outlineDisagrees')
     expect(f"coffee table, {name} (outline {quad_area(q) * 100:.0f} %): 1.5 {o['kind']} {o['reason']} "
            f"{K.action(o, 'flat')}; now ~{cm(s_.get('outlineLong'))}x{cm(s_.get('outlineShort'))} cm, floats "
-           f"~{cm(s_.get('tableTopHeight'))} cm → a table top: {r['kind']} {r['reason']} {r['conf']:.2f}, no question",
-           r['kind'] == 'flat' and K.action(r, 'flat') == 'keep' and s_.get('tableTopHeight', 0) >= K.TABLE_TOP_HEIGHT
-           and s_['planeSource'] == 'top' and not s_.get('objectTop') and not skips_outline(r)
+           f"~{cm(s_.get('tableTopHeight'))} cm → a table top{' by its size' if by_size else ''}: {r['kind']} {r['reason']} "
+           f"{r['conf']:.2f}; 畫作 {K.action(r, 'flat')}, 勞作 {K.action(r, 'craft')}",
+           want and K.action(r, 'flat') == 'keep' and K.action(r, 'craft') != 'switch'
+           and s_.get('tableTopHeight', 0) >= K.TABLE_TOP_HEIGHT and bool(s_.get('tableTopBySize')) == by_size
+           and not s_.get('objectTop') and not skips_outline(r)
            and abs(s_['outlineLong'] - 0.68) < 0.03 and abs(s_['outlineShort'] - 0.43) < 0.03
-           and not (o['kind'] == 'flat' and K.action(o, 'flat') == 'keep'))
+           and not (o['kind'] == 'flat' and K.action(o, 'flat') == 'keep' and by_size))
     a4 = place(*A4)
     if quad_area(a4) >= 0.05:   # (from standing, the A4 is under 5 % of the photo: no outline the check would use)
         sheet = K.classify(m, a4, trusted=False)
@@ -1244,6 +1250,47 @@ m, q, _ = coffee_table(0.8, 0.6, 1.30)
 for f_, tag in ((F1X, "the 1x lens"), (None, "no lens info (assumed 1x)")):
     r = K.classify(m, q, trusted=False, focal=f_)
     expect(f"coffee table, {tag}: ~{cm(r['s'].get('outlineLong'))} cm → table top", 'tableTopHeight' in r['s'])
+# …a lens twice as long (48 mm EXIF): the same box from straight above (its corners at one distance) halves
+m, q = box_from_above(0.30, 0.30, 0.18, 0.35)
+a, b = K.classify(m, q, trusted=False), K.classify(m, q, trusted=False, focal=F1X * 2)
+expect(f"box from above, 48 mm instead of 24 mm: ~{cm(b['s']['outlineLong'])} cm instead of ~{cm(a['s']['outlineLong'])}",
+       abs(b['s']['outlineLong'] - a['s']['outlineLong'] / 2) < 0.002 and abs(b['s']['outlineShort'] - a['s']['outlineShort'] / 2) < 0.002)
+# review of 1.6 (NO-GO): with the middle-of-photo cross-check gone on every table top, a flat 0.80–0.90 on the table
+# switched 勞作 captures to 畫作 (a craft beside the table on the floor, low clay on it, a 55–60 cm box craft taken for a
+# table). Now: flat on a table top only asks; the cross-check stays on round 6's table tops (off the photo's edge,
+# >= 40 %); the size admits a table under 40 % only from 65 cm (55–60 cm boxes are crafts again, as in 1.5).
+views = (("standing", 0.8, 0.6, 1.30), ("crouching", 0.96, 0.28, 1.02))
+rev = []
+for name, st, ct, cam in views:
+    for fu, fv in ((0.55, 0.0), (0.0, -0.45), (0.45, -0.35)):
+        rev.append((f"craft on the floor beside the whole table, {name}, at ({fu}, {fv}) m",
+                    coffee_table(st, ct, cam, floor_things=floor_dome(fu, fv, sin_t=st))[:2]))
+    for top, r0 in ((0.02, 0.05), (0.03, 0.05), (0.05, 0.08)):
+        rev.append((f"{top * 100:.0f} cm dome on the whole table, {name}", coffee_table(st, ct, cam, things=table_dome(0, 0, r0, top))[:2]))
+    rev.append((f"table off the photo's sides, craft on the floor in front, {name}",
+                coffee_table(st, ct, cam, long=3.0, floor_things=floor_dome(0.0, -0.50, sin_t=st))[:2]))
+for wd, ln, tall, top in ((0.55, 0.40, 0.20, 0.70), (0.60, 0.45, 0.25, 0.80), (0.55, 0.40, 0.20, 0.50)):
+    rev.append((f"box {cm(wd)}x{cm(ln)}x{cm(tall)} from above at {top} m", box_from_above(wd, ln, tall, top)))
+for tag, (m, q) in rev:
+    fn = (lambda m=m, q=q: K.classify(m, q, trusted=False))
+    o, r = v15(fn), fn()
+    expect(f"review: {tag} (outline {quad_area(q) * 100:.0f} %): 1.5 {o['kind'] or 'unsure'} {o['reason']} {o['conf']:.2f} "
+           f"(畫作 {K.action(o, 'flat')}, 勞作 {K.action(o, 'craft')}) → now {r['kind'] or 'unsure'} {r['reason']} "
+           f"{r['conf']:.2f} (畫作 {K.action(r, 'flat')}, 勞作 {K.action(r, 'craft')}): a 勞作 capture is never switched to 畫作",
+           K.action(r, 'craft') != 'switch')
+for wd, ln, tall, top in ((0.55, 0.40, 0.20, 0.70), (0.60, 0.45, 0.25, 0.80)):
+    m, q = box_from_above(wd, ln, tall, top)
+    fn = (lambda m=m, q=q: K.classify(m, q, trusted=False))
+    o, r = v15(fn), fn()
+    expect(f"review: box {cm(wd)}x{cm(ln)}x{cm(tall)} ({quad_area(q) * 100:.0f} %, ~{cm(r['s'].get('outlineLong'))} cm) "
+           f"as a 畫作 capture: {r['kind']} {r['reason']} {r['conf']:.2f} {K.action(r, 'flat')}, as in 1.5",
+           (r['kind'], r['reason'], round(r['conf'], 2), K.action(r, 'flat')) == (o['kind'], o['reason'], round(o['conf'], 2), K.action(o, 'flat'))
+           and K.action(r, 'flat') == 'switch' and 'tableTopHeight' not in r['s'])
+# a flat verdict on a round-6 table top (off the photo's edge) switched 勞作 captures to 畫作 in 1.5 too: now it asks
+m, q, _ = coffee_table(0.96, 0.28, 1.02, long=3.0)
+r = K.classify(m, q, trusted=False)
+expect(f"table off the photo's sides, nothing on it: flat {r['reason']} {r['conf']:.2f} → 畫作 {K.action(r, 'flat')}, 勞作 "
+       f"{K.action(r, 'craft')} (1.5: switch)", r['kind'] == 'flat' and K.action(r, 'craft') == 'suggest' and K.action(r, 'flat') == 'keep')
 # no metric plane at the corners (disparity in other units): no size → the 1.5 area rule
 big = DepthMap(m.w, m.h, m.d * 100)
 expect("non-metric depth: no real size (outline_size → None)",
@@ -1252,20 +1299,20 @@ expect("non-metric depth: no real size (outline_size → None)",
 # ---- 1.6: the owner's first batch of exported originals (12/30, 8 drawings + 8 crafts; run_real.py on his photos,
 # which stay out of the repo — only the cue numbers from their JSON are here). With depth (5): all as the app
 # (flat level / lowRelief; craft tall 0.92 switch; low clay craft tall 0.70 asked). Without depth: the drawings all had
-# Vision's sheet (no cue is measured then: never asked); of the crafts only the LEGO on a coffee table was asked. The
+# Vision's sheet (no cue is measured then: never asked); of the crafts only one (blocks on a table, no depth) was asked. The
 # misses, judged as a 畫作 capture, against the guards that keep drawings unasked:
 def detector_paper(area):
     return dict(method='detector', guess=False, area=area, document=False)
 
 
 batch = (  # (name, paper, foreground, expected reason)
-    ("LEGO on a coffee table (iPad mini 28 mm)", detector_paper(0.275),
+    ("blocks-on-table (28 mm, no depth)", detector_paper(0.275),
      dict(area=0.0687, fill=0.509, sides=0, n=1, iou=0.250, mid=0.821, quadFit=0.714, quadAspect=1.38), 'objectOnTable'),
-    ("pumpkin lantern (0.5x)", detector_paper(0.397),
+    ("craft-centre-a (0.5x)", detector_paper(0.397),
      dict(area=0.0941, fill=0.629, sides=0, n=1, iou=0.237, mid=0.982, quadFit=0.715, quadAspect=1.18), 'noCue'),
-    ("blocks (0.5x)", detector_paper(0.371),
+    ("craft-centre-b (0.5x)", detector_paper(0.371),
      dict(area=0.0827, fill=0.462, sides=0, n=1, iou=0.223, mid=0.900, quadFit=0.706, quadAspect=1.30), 'noCue'),
-    ("magnetic tiles on a bed (iPad mini)", dict(method='none', guess=True, area=0.0, document=False),
+    ("tiles-ipad (no sheet, 4 pieces)", dict(method='none', guess=True, area=0.0, document=False),
      dict(area=0.258, fill=0.352, sides=1, n=4, quadFit=0.786, quadAspect=1.85), 'noCue'),
 )
 for name, pp, fg, want in batch:
@@ -1277,13 +1324,13 @@ figure = dict(area=0.08, fill=0.45, sides=0, n=1, iou=0.22, mid=1.0)
 expect("…the drawn-figure guard (detector 36 %, fg 8 %, fill 0.45, IoU 0.22, middle 1.0) is not asked either",
        K.image_cues('flat', detector_paper(0.36), figure)['kind'] is None)
 b = batch[2][2]
-expect(f"…the blocks are that guard's twin (outline {batch[2][1]['area']:.3f}/0.36, fg {b['area']:.3f}/0.08, fill "
+expect(f"…craft-centre-b is that guard's twin (outline {batch[2][1]['area']:.3f}/0.36, fg {b['area']:.3f}/0.08, fill "
        f"{b['fill']:.2f}/0.45, IoU {b['iou']:.2f}/0.22; middle {b['mid']:.3f}/1.0): no rule on these numbers asks one "
        f"and not the other, except a middle threshold moved past 0.900 (no drawing data between 0.90 and 0.95)",
        all(abs(x / y - 1) < 0.1 for x, y in ((batch[2][1]['area'], 0.36), (b['area'], 0.08), (b['fill'], 0.45), (b['iou'], 0.22))))
-# the tiles: four pieces; the cap of three is what keeps a drawing whose sheet wasn't found, with a few drawn
+# tiles-ipad: four pieces; the cap of three is what keeps a drawing whose sheet wasn't found, with a few drawn
 # figures, from being asked — the same numbers with three pieces are asked
-expect("…the tiles with three pieces would be asked (objectNoSheet): only the piece count holds them",
+expect("…tiles-ipad with three pieces would be asked (objectNoSheet): only the piece count holds them",
        K.image_cues('flat', batch[3][1], dict(batch[3][2], n=3))['reason'] == 'objectNoSheet')
 
 # ---- run_real.py (real photos, offline): its self-test on synthetic HEICs made from these scenes (needs pillow-heif)

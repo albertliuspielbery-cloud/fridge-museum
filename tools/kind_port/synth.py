@@ -67,13 +67,17 @@ def box_from_above(width, length, tall, top, cols=120, rows=160, inset=0.01, noi
     return m, [(min(1.0, max(0.0, a)), min(1.0, max(0.0, b))) for a, b in q]
 
 
-def coffee_table(sin_t, cos_t, cam, legs=0.42, long=0.70, deep=0.45, cols=160, rows=120, things=None, noise=0.006):
+def coffee_table(sin_t, cos_t, cam, legs=0.42, long=0.70, deep=0.45, cols=160, rows=120, things=None, noise=0.006,
+                 floor_things=None):
     """A `long` x `deep` table top `legs` high, the camera `cam` above the floor pitched down (sin_t, cos_t), the table
     centred on the optical axis, its long side across the photo. `things(u, v)`: extra height on the top (u across,
-    v away from the camera, metres from its centre). Returns the map, the detector's outline on the top (1 cm in) and a
-    function placing a rectangle (u0, v0, u1, v1) of the top in the photo."""
+    v away from the camera, metres from its centre). `floor_things(u, v)`: the same on the floor, from the point where
+    the optical axis meets it (the review of 1.6: a craft standing beside the table). Returns the map, the detector's
+    outline on the top (1 cm in, cut at the photo's edges) and a function placing a rectangle (u0, v0, u1, v1) of the
+    top in the photo."""
     ht = cam - legs
     z0 = ht / sin_t
+    zf0 = cam / sin_t
 
     def floor(x, y):
         xn, yn = p_ray(x, y, cols, rows)
@@ -88,7 +92,10 @@ def coffee_table(sin_t, cos_t, cam, legs=0.42, long=0.70, deep=0.45, cols=160, r
         u = z * xn
         v = -z * yn * sin_t + (z - z0) * cos_t
         if abs(u) > long / 2 or abs(v) > deep / 2:
-            return 0.0
+            if floor_things is None:
+                return 0.0
+            zf = cam / den
+            return floor_things(zf * xn, -zf * yn * sin_t + (zf - zf0) * cos_t)
         return 1 / floor(x, y) - z + (things(u, v) if things else 0.0)
     m = smap(columns=cols, rows=rows, noise=noise, table=floor, height=height)
 
@@ -97,4 +104,20 @@ def coffee_table(sin_t, cos_t, cam, legs=0.42, long=0.70, deep=0.45, cols=160, r
             return p_proj(u, -v * sin_t, z0 + v * cos_t, cols, rows)
         return [at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)]
     q = place(-long / 2 + 0.01, -deep / 2 + 0.01, long / 2 - 0.01, deep / 2 - 0.01)
-    return m, q, place
+    return m, [(min(1.0, max(0.0, a)), min(1.0, max(0.0, b))) for a, b in q], place
+
+
+def floor_dome(fu, fv, r=0.12, top=0.25, sin_t=0.8):
+    """A dome craft standing on the floor (for coffee_table's floor_things), as the review's scenes model it."""
+    def f(u, v):
+        rr = math.sqrt((u - fu) * (u - fu) + (v - fv) * (v - fv)) / r
+        return top * math.sqrt(1 - rr * rr) / max(0.3, sin_t) if rr < 1 else 0.0
+    return f
+
+
+def table_dome(cu, cv, r, top):
+    """A dome on the table top (for coffee_table's things)."""
+    def f(u, v):
+        rr = math.sqrt((u - cu) * (u - cu) + (v - cv) * (v - cv)) / r
+        return top * math.sqrt(1 - rr * rr) if rr < 1 else 0.0
+    return f

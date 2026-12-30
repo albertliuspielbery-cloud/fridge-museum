@@ -44,10 +44,12 @@ enum V16Scene {
     /// the top (1 cm in) and where a rectangle (u0, v0, u1, v1) of the top lands in the photo.
     static func coffeeTable(sin: Double, cos: Double, camera: Double, legs: Double = 0.42, long: Double = 0.70,
                             deep: Double = 0.45, columns: Int = 160, rows: Int = 120,
-                            things: @escaping (Double, Double) -> Double = { _, _ in 0 })
+                            things: @escaping (Double, Double) -> Double = { _, _ in 0 },
+                            floorThings: ((Double, Double) -> Double)? = nil)
         -> (map: DepthMap, outline: Quad, place: (Double, Double, Double, Double) -> Quad) {
         let ht = camera - legs
         let z0 = ht / sin
+        let zf0 = camera / sin
         func floorDisparity(_ x: Double, _ y: Double) -> Double {
             let (_, yn) = V16Scene.ray(x, y, columns, rows)
             return (cos * yn + sin) / camera
@@ -59,14 +61,35 @@ enum V16Scene {
             let z = ht / den
             let u = z * xn
             let v = -z * yn * sin + (z - z0) * cos
-            guard abs(u) <= long / 2, abs(v) <= deep / 2 else { return 0 }
+            guard abs(u) <= long / 2, abs(v) <= deep / 2 else {
+                guard let floorThings else { return 0 }
+                let zf = camera / den
+                return floorThings(zf * xn, -zf * yn * sin + (zf - zf0) * cos)
+            }
             return 1 / floorDisparity(x, y) - z + things(u, v)
         })
         func place(_ u0: Double, _ v0: Double, _ u1: Double, _ v1: Double) -> Quad {
             func at(_ u: Double, _ v: Double) -> NormPoint { V16Scene.project(u, -v * sin, z0 + v * cos, columns, rows) }
             return Quad(topLeft: at(u0, v1), topRight: at(u1, v1), bottomRight: at(u1, v0), bottomLeft: at(u0, v0))
         }
-        return (map, place(-long / 2 + 0.01, -deep / 2 + 0.01, long / 2 - 0.01, deep / 2 - 0.01), place)
+        return (map, place(-long / 2 + 0.01, -deep / 2 + 0.01, long / 2 - 0.01, deep / 2 - 0.01).clampedToUnit(), place)
+    }
+
+    /// A dome craft standing on the floor (for `floorThings`), as the 1.6 review's scenes model it.
+    static func floorDome(_ fu: Double, _ fv: Double, r: Double = 0.12, top: Double = 0.25, sin: Double)
+        -> (Double, Double) -> Double {
+        { u, v in
+            let rr = ((u - fu) * (u - fu) + (v - fv) * (v - fv)).squareRoot() / r
+            return rr < 1 ? top * (1 - rr * rr).squareRoot() / max(0.3, sin) : 0
+        }
+    }
+
+    /// A dome on the table top (for `things`).
+    static func tableDome(_ cu: Double, _ cv: Double, r: Double, top: Double) -> (Double, Double) -> Double {
+        { u, v in
+            let rr = ((u - cu) * (u - cu) + (v - cv) * (v - cv)).squareRoot() / r
+            return rr < 1 ? top * (1 - rr * rr).squareRoot() : 0
+        }
     }
 
     /// 2 cm of magazines at the table's right end.
@@ -117,23 +140,31 @@ struct KindV16Tests {
         #expect(s.action(current: .flat) == .keep)
     }
 
-    /// A 70 × 45 cm coffee table, all of it in the photo (13 % of it from standing, 47 % crouching): ~68 × 43 cm, a
-    /// table top — what lies on it is judged on its own plane: flat, no question. (1.5: from standing it was an
-    /// object's top and switched to 勞作; crouching, the middle of the photo — the table itself — vetoed the flat
-    /// verdict.) A craft standing on it still switches; the A4 drawing's own outline lies flat on it (the render
-    /// straightens that one: `ImageProcessor.sheetOnTable`).
+    /// A 70 × 45 cm coffee table, all of it in the photo, ~68 × 43 cm: a table top. From standing height it covers
+    /// 13 % of the photo — a table top by its size alone (`tableTopBySize`, ≥ `tableTopBigSpan`): what lies on it is
+    /// judged on its own plane, flat, no question (1.5: an object's top, switched to 勞作); a 勞作 capture is only asked.
+    /// Crouching (47 %) it is a table top by round 6's rule and keeps its middle-of-photo cross-check: no verdict, as in
+    /// 1.5. A craft standing on it still switches; the A4 drawing's own outline lies flat on it (the render straightens
+    /// that one: `ImageProcessor.sheetOnTable`).
     @Test func coffeeTableIsATableTop() {
         for view in V16Scene.views {
             let scene = V16Scene.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera, things: V16Scene.magazines)
             let s = KindClassifier.classify(depth: scene.map, paperQuad: scene.outline, outlineTrusted: false)
-            #expect(s.kind == .flat && s.action(current: .flat) == .keep, "\(view.name)")
+            let bySize = scene.outline.area < KindClassifier.tableTopArea
+            #expect(s.scores.tableTopBySize == bySize, "\(view.name)")
+            if bySize {
+                #expect(s.kind == .flat && s.scores.planeSource == "top" && s.scores.crossCheck.isEmpty, "\(view.name)")
+                #expect(s.action(current: .craft) == .suggest(.flat), "\(view.name)")
+            } else {
+                #expect(s.kind == nil && s.reason == "outlineDisagrees", "\(view.name)")
+            }
+            #expect(s.action(current: .flat) == .keep && s.action(current: .craft) != .switchTo(.flat), "\(view.name)")
             #expect((s.scores.tableTopHeight ?? 0) >= KindClassifier.tableTopHeight, "\(view.name)")
-            #expect(s.scores.planeSource == "top" && !s.scores.outlineOnObject, "\(view.name)")
+            #expect(!s.scores.outlineOnObject, "\(view.name)")
             #expect(abs((s.scores.outlineLong ?? 0) - 0.68) < 0.03 && abs((s.scores.outlineShort ?? 0) - 0.43) < 0.03,
                     "\(view.name)")
             #expect(s.scores.lines.contains { $0.contains("a table top") && $0.contains("×") }, "\(view.name)")
             #expect(!KindClassifier.flatRenderSkipsOutline(s), "\(view.name)")
-            #expect(s.scores.crossCheck.isEmpty, "\(view.name)")
 
             let drawing = scene.place(-0.20, -0.105, 0.097, 0.105)
             if drawing.area >= 0.05 {   // (from standing the A4 is under 5 % of the photo: no outline the check uses)
@@ -171,5 +202,70 @@ struct KindV16Tests {
         let scaled = DepthMap(width: scene.map.width, height: scene.map.height, disparity: scene.map.disparity.map { $0 * 100 })
         #expect(KindClassifier.outlineSize(scaled, quad: scene.outline, points: all, focal: KindClassifier.assumedFocal) == nil)
         #expect(KindClassifier.outlineSize(scene.map, quad: scene.outline, points: all, focal: 0) == nil)
+    }
+
+    /// A lens twice as long — the photo's EXIF says 48 mm, or (no EXIF) the depth calibration says so — halves the size
+    /// of the same box seen from straight above (its corners at one distance).
+    @Test func outlineSizeFollowsTheLens() {
+        var box = V16Scene.boxFromAbove(width: 0.30, length: 0.30, tall: 0.18, top: 0.35)
+        let base = KindClassifier.classify(depth: box.map, paperQuad: box.outline, outlineTrusted: false)
+        let tele = PhotoInfo(pixelWidth: 4032, pixelHeight: 3024, focal35mm: 48)
+        let byPhoto = KindClassifier.classify(depth: box.map, paperQuad: box.outline, outlineTrusted: false, photo: tele)
+        box.map.focalOverLongSide = KindClassifier.assumedFocal * 2
+        let byMap = KindClassifier.classify(depth: box.map, paperQuad: box.outline, outlineTrusted: false)
+        let long = base.scores.outlineLong ?? 0
+        #expect(long > 0.25)
+        for s in [byPhoto, byMap] {
+            #expect(abs((s.scores.outlineLong ?? 0) - long / 2) < 0.002)
+            #expect(abs((s.scores.outlineShort ?? 0) - (base.scores.outlineShort ?? 0) / 2) < 0.002)
+        }
+    }
+
+    /// Review of 1.6 (NO-GO): with the middle-of-photo cross-check gone on every table top, a flat 0.80–0.90 there
+    /// switched 勞作 captures to 畫作 — a craft standing on the floor beside a whole coffee table, a 2–5 cm dome on it, a
+    /// table running off the photo with a craft on the floor in front, 55–60 cm box crafts taken for tables. A 勞作
+    /// capture is never switched to 畫作 by a table top now, and the 55–60 cm boxes (25–26 % of the photo, inside it)
+    /// are crafts again, exactly as in 1.5.
+    @Test func reviewCounterexamplesNeverSwitchACraftToFlat() {
+        typealias V = V16Scene
+        var scenes: [(String, DepthMap, Quad)] = []
+        for view in V.views {
+            for (fu, fv) in [(0.55, 0.0), (0.0, -0.45), (0.45, -0.35)] {
+                let c = V.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera,
+                                      floorThings: V.floorDome(fu, fv, sin: view.sin))
+                scenes.append(("floor craft \(view.name) \(fu),\(fv)", c.map, c.outline))
+            }
+            for (top, r) in [(0.02, 0.05), (0.03, 0.05), (0.05, 0.08)] {
+                let c = V.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera, things: V.tableDome(0, 0, r: r, top: top))
+                scenes.append(("dome \(top) \(view.name)", c.map, c.outline))
+            }
+            let off = V.coffeeTable(sin: view.sin, cos: view.cos, camera: view.camera, long: 3.0,
+                                    floorThings: V.floorDome(0, -0.5, sin: view.sin))
+            scenes.append(("off the sides \(view.name)", off.map, off.outline))
+        }
+        for (w, l, tall, top) in [(0.55, 0.40, 0.20, 0.70), (0.60, 0.45, 0.25, 0.80), (0.55, 0.40, 0.20, 0.50)] {
+            let b = V.boxFromAbove(width: w, length: l, tall: tall, top: top)
+            scenes.append(("box \(w)×\(l)×\(tall) @\(top)", b.map, b.outline))
+        }
+        for (name, map, outline) in scenes {
+            let s = KindClassifier.classify(depth: map, paperQuad: outline, outlineTrusted: false)
+            #expect(s.action(current: .craft) != .switchTo(.flat), "\(name): \(s.short)")
+        }
+        // the 55–60 cm boxes under 40 % of the photo: as in 1.5 (an object's top, craft 0.92, switched)
+        for (w, l, tall, top) in [(0.55, 0.40, 0.20, 0.70), (0.60, 0.45, 0.25, 0.80)] {
+            let b = V.boxFromAbove(width: w, length: l, tall: tall, top: top)
+            #expect(b.outline.area < KindClassifier.tableTopArea)
+            let s = KindClassifier.classify(depth: b.map, paperQuad: b.outline, outlineTrusted: false)
+            #expect(s.kind == .craft && s.reason == "tall" && abs(s.confidence - 0.92) < 1e-9, "\(w)")
+            #expect(s.scores.tableTopHeight == nil && s.scores.outlineOnObject, "\(w)")
+            #expect(s.action(current: .flat) == .switchTo(.craft), "\(w)")
+            #expect((s.scores.outlineLong ?? 0) >= KindClassifier.tableTopSpan
+                    && (s.scores.outlineLong ?? 1) < KindClassifier.tableTopBigSpan, "\(w)")
+        }
+        // a round-6 table top (off the photo's sides) with nothing on it: flat, but a 勞作 capture is only asked
+        let bare = V.coffeeTable(sin: 0.96, cos: 0.28, camera: 1.02, long: 3.0)
+        let t = KindClassifier.classify(depth: bare.map, paperQuad: bare.outline, outlineTrusted: false)
+        #expect(t.kind == .flat && t.scores.tableTopHeight != nil && !t.scores.tableTopBySize)
+        #expect(t.action(current: .craft) == .suggest(.flat) && t.action(current: .flat) == .keep)
     }
 }

@@ -389,16 +389,20 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   `photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal` (`assumedFocal` = the 1× camera, 24 mm
   equivalent: 24 × 1.25 / 43.27).
 - Table top: an untrusted outline floating ≥ `tableTopHeight` 15 cm is furniture when it runs off the photo (`highAtEdge`
-  ≥ `tableTopEdge` 50 %: only part of it shows, as in round 6), else when its real longer side ≥ `tableTopSpan` 50 cm
-  (a coffee table ~70 cm, a cardboard-box craft ~30 cm), else — no real size — when it covers ≥ `tableTopArea` 40 %
-  (round 6). `KindScores.outlineLong` / `outlineShort` (card: "outline floats ~27.7cm, ~95×74cm, furniture-sized → a table
-  top…" or "outline ~28×28cm under 50cm → no table"). A 16–20 cm box seen from straight above, its top ≥ 40 % of the
-  photo, was a table top (no switch, no question); it is an object's top now (craft 0.92, switch; the flat render
-  doesn't warp to it). A 70 × 45 cm coffee table all inside the photo: a table top (from standing height, 13 % of the
-  photo, round 6 had switched it to craft).
-- A flat verdict on a table top is no longer cross-checked against the middle of the photo (`outlineDisagrees`): with
-  the whole table in the photo, the tall thing in the middle is the table itself. Round 6's card (the table off the
-  photo's edge: the middle had no verdict) is unchanged.
+  ≥ `tableTopEdge` 50 %: only part of it shows — as in round 6, whatever its visible size); else, with a real size: no
+  table under `tableTopSpan` 50 cm (a cardboard-box craft ~30 cm), a table from 50 cm when it covers ≥ `tableTopArea`
+  40 % (round 6), and under 40 % only from `tableTopBigSpan` 65 cm (`KindScores.tableTopBySize`; 55–60 cm box crafts
+  measure 53–58 cm and stay crafts as in 1.5, a whole 70 × 45 cm coffee table ~68 cm); without a real size, round 6's
+  area rule. `KindScores.outlineLong` / `outlineShort` (card: "outline floats ~27.7cm, ~95×74cm, furniture-sized → a
+  table top…", "(by size)" for `tableTopBySize`, or "outline ~28×28cm under 50cm → no table" / "under 65cm"). A 16–20 cm
+  box seen from straight above, its top ≥ 40 % of the photo, was a table top (no switch, no question); it is an object's
+  top now (craft 0.92, switch; the flat render doesn't warp to it). A 70 × 45 cm coffee table all inside the photo from
+  standing height (13 %): a table top, flat (round 6 had switched it to craft).
+- The middle-of-photo cross-check (`outlineDisagrees`) is skipped only on a `tableTopBySize` table top (the whole table in
+  the photo: the tall thing in the middle is the table itself); round 6's table tops keep it, as in 1.5.
+- `KindSuggestion.action(current:)`: a depth flat verdict with `scores.tableTopHeight` never switches — at most
+  `.suggest(.flat)` (a craft beside the table on the floor, or a low one on it, leaves the table's own plane flat;
+  review of 1.6). Its confidence is unchanged, so `needsImageCues` stays false for a drawing on a coffee table.
 - Offline: `tools/kind_port/run_real.py` runs the port on the owner's exported originals (HEIC + `-capture.json`,
   `heic_depth.py` reads the auxiliary depth image and its XMP float range), with the JSON's outline and foreground cues.
 

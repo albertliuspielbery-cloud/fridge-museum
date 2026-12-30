@@ -50,7 +50,8 @@ def key_of(name):
 
 
 def sidecar(path):
-    """The export's JSON next to the HEIC (…-capture.json, or <stem>.json), or None."""
+    """The export's JSON next to the HEIC (…-capture.json, or <stem>.json), or None. Raises ValueError (with the file's
+    name) when it is there but can't be read."""
     folder, base = os.path.split(path)
     stem = base.rsplit(".", 1)[0]
     cands = []
@@ -60,9 +61,35 @@ def sidecar(path):
     for c in cands:
         p = os.path.join(folder, c)
         if os.path.exists(p):
-            with open(p, encoding="utf-8") as f:
-                return json.load(f)
+            try:
+                with open(p, encoding="utf-8-sig") as f:
+                    js = json.load(f)
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+                raise ValueError(f"{c} 讀不到：{e}") from e
+            if not isinstance(js, dict):
+                raise ValueError(f"{c} 不是 App 匯出的 JSON")
+            return js
     return None
+
+
+def _sidecar_or_none(path):
+    try:
+        return sidecar(path)
+    except ValueError:
+        return None
+
+
+REPO = os.path.normcase(os.path.realpath(os.path.join(HERE, "..", "..")))
+IS_REPO = all(os.path.exists(os.path.join(REPO, x)) for x in ("project.yml", "FridgeMuseum", "tools"))
+
+
+def inside_repo(path):
+    """True when `path` (a folder or an output prefix's folder) lies in this repository (when this script runs from its
+    clone): the owner's photos and anything made from them (results, preview PNGs) must never land in the public repo."""
+    if not IS_REPO:
+        return False
+    p = os.path.normcase(os.path.realpath(path))
+    return p == REPO or p.startswith(REPO.rstrip(os.sep) + os.sep)
 
 
 def quad_from_json(q):
@@ -295,7 +322,8 @@ def collect(folder):
             out += [os.path.join(name, f) for f in sorted(os.listdir(p)) if f.lower().endswith(PHOTO_EXTS)]
         elif name.lower().endswith(PHOTO_EXTS):
             out.append(name)
-    return [f for f in out if not f.lower().endswith((".jpg", ".jpeg")) or sidecar(os.path.join(folder, f)) is not None]
+    return [f for f in out if not f.lower().endswith((".jpg", ".jpeg"))
+            or _sidecar_or_none(os.path.join(folder, f)) is not None]
 
 
 def app_matches(r, js):
@@ -309,9 +337,15 @@ def app_matches(r, js):
     return f"不同（這裡 {r['kind'] or 'unsure'} {r['conf']:.2f} {r['reason']} → {ours}）"
 
 
-def run(folder, labels_path=None, current="flat", out=None, want_preview=False, dump_xmp=False, quiet=False,
+def run(folder, labels_path=None, current=None, out=None, want_preview=False, dump_xmp=False, quiet=False,
         answer_by_folder=False):
-    """Judges every photo in `folder` (and its direct subfolders); writes the CSV / Markdown; returns the rows."""
+    """Judges every photo in `folder` (and its direct subfolders); writes the CSV / Markdown; returns the rows.
+    `current`: the kind every photo was taken as; None = each JSON's kindNow (畫作 without a JSON)."""
+    out = out or os.path.join(folder, "kind_results")
+    for p, what in ((folder, "照片資料夾"), (os.path.dirname(os.path.abspath(out)), "輸出資料夾")):
+        if inside_repo(p):
+            raise SystemExit(f"{what} {p} 在 repo 裡面。照片和結果（含 --preview 的圖）不能放進公開 repo，"
+                             f"請把資料夾放在 repo 外面（例如 C:\\Users\\Albert\\kind-photos）。")
     files = collect(folder)
     labels = read_labels(labels_path) if labels_path else {}
     if answer_by_folder:
@@ -320,63 +354,82 @@ def run(folder, labels_path=None, current="flat", out=None, want_preview=False, 
             ans = FOLDER_ANSWERS.get(sub.lower()) or FOLDER_ANSWERS.get(sub)
             if ans:
                 labels.setdefault(key_of(name), ans)
-    out = out or os.path.join(folder, "kind_results")
     rows = []
     for name in files:
-        path = os.path.join(folder, name)
         row = dict(檔名=name)
-        js = sidecar(path)
-        read, why = None, ""
-        if name.lower().endswith((".heic", ".heif")):
-            try:
-                read = HD.read_depth(path)
-            except (HD.HeifError, OSError, ValueError, struct.error) as e:
-                why = str(e)
-        else:
-            why = "JPEG：這支工具不讀 JPEG 的深度"
-        if dump_xmp:
-            try:
-                print(f"--- {name}\n{HD.describe(path)}\n")
-            except Exception as e2:  # noqa: BLE001 — only a diagnostic
-                print(f"--- {name}: {e2}")
-        r, info = judge(read, js, current)
-        text, final, _ = outcome(r, current)
-        row.update(結果=text, 信心=f"{r['conf']:.2f}", 理由=r["reason"], 依據=r.get("basis", "depth"),
-                   外框=("—" if info["quad"] is None else
-                         f"{(js.get('paper') or {}).get('method', '?')} {quad_area(info['quad']) * 100:.0f}%"),
-                   主要分數=scores_text(r), _final=final, _r=r)
-        if read is not None:
-            row.update(深度=f"{read.disparity.shape[1]}x{read.disparity.shape[0]} {read.accuracy or ''}".strip(),
-                       自檢=self_check(read, info, js), 方向=read.orientation_source)
-            if read.notes:
-                row["自檢"] = "；".join([x for x in [row["自檢"]] + read.notes if x])
-        else:
-            row.update(深度="無", 自檢=f"沒有深度（{why}）" if why else "沒有深度")
-            if js and (js.get("scores") or {}).get("hasDepth"):
-                row["自檢"] += "；但 App 有讀到深度"
-        if js and js.get("verdict"):
-            now = js.get("kindNow", current)
-            r_app = r if now == current else judge(read, js, now)[0]
-            row["App"] = f"{js.get('kindNow', '?')}：{js.get('action', '')} ({js.get('reason', '')} {float(js.get('confidence') or 0):.2f})"
-            row["一致"] = app_matches(r_app, js)
-        lab = labels.get(key_of(name))
-        if lab:
-            row["正確答案"] = KIND_ZH[lab]
-            row["對錯"] = grade(final, lab)
-        if want_preview and read is not None:
-            try:
-                png = out + "-" + key_of(name) + ".png"
-                preview(path, read, info["quad"], png)
-                row["預覽"] = os.path.basename(png)
-            except Exception as e:  # noqa: BLE001 — a preview is optional
-                row["預覽"] = f"（失敗：{e}）"
+        try:
+            _judge_file(folder, name, row, labels, current, out, want_preview, dump_xmp)
+        except Exception as e:  # noqa: BLE001 — one bad file must not stop the batch
+            row.update(結果="—", 理由="讀取失敗", 自檢=f"{type(e).__name__}: {e}")
         rows.append(row)
     write_outputs(rows, labels, out, quiet)
     return rows
 
 
-COLUMNS = ["檔名", "結果", "信心", "理由", "依據", "深度", "外框", "主要分數", "App", "一致", "自檢", "方向", "正確答案", "對錯", "預覽"]
-MD_COLUMNS = ["檔名", "結果", "信心", "理由", "主要分數", "App", "一致", "自檢", "正確答案", "對錯"]
+def _judge_file(folder, name, row, labels, current, out, want_preview, dump_xmp):
+    """One photo: fills `row` (see COLUMNS)."""
+    path = os.path.join(folder, name)
+    notes = []
+    try:
+        js = sidecar(path)
+    except ValueError as e:
+        js = None
+        notes.append(str(e))
+    cur = current or (js or {}).get("kindNow") or "flat"
+    if cur not in ("flat", "craft"):
+        cur = "flat"
+    read, why = None, ""
+    if name.lower().endswith((".heic", ".heif")):
+        try:
+            read = HD.read_depth(path)
+        except (HD.HeifError, OSError, ValueError, struct.error) as e:
+            why = str(e)
+    else:
+        why = "JPEG：這支工具不讀 JPEG 的深度"
+    if dump_xmp:
+        try:
+            print(f"--- {name}\n{HD.describe(path)}\n")
+        except Exception as e2:  # noqa: BLE001 — only a diagnostic
+            print(f"--- {name}: {e2}")
+    r, info = judge(read, js, cur)
+    text, final, _ = outcome(r, cur)
+    row.update(結果=text, 信心=f"{r['conf']:.2f}", 理由=r["reason"], 依據=r.get("basis", "depth"),
+               外框=("—" if info["quad"] is None else
+                     f"{(js.get('paper') or {}).get('method', '?')} {quad_area(info['quad']) * 100:.0f}%"),
+               主要分數=scores_text(r), _final=final, _r=r)
+    if read is not None:
+        row.update(深度=f"{read.disparity.shape[1]}x{read.disparity.shape[0]} {read.accuracy or ''}".strip(),
+                   自檢=self_check(read, info, js), 方向=read.orientation_source)
+        if read.notes:
+            row["自檢"] = "；".join([x for x in [row["自檢"]] + read.notes if x])
+    else:
+        row.update(深度="無", 自檢=f"沒有深度（{why}）" if why else "沒有深度")
+        if js and (js.get("scores") or {}).get("hasDepth"):
+            row["自檢"] += "；但 App 有讀到深度"
+    if notes:
+        row["自檢"] = "；".join([x for x in [row.get("自檢", "")] + notes if x])
+    row["拍成"] = KIND_ZH[cur]
+    if js and js.get("verdict"):
+        now = js.get("kindNow", cur)
+        r_app = r if now == cur else judge(read, js, now)[0]
+        row["App"] = f"{js.get('kindNow', '?')}：{js.get('action', '')} ({js.get('reason', '')} {float(js.get('confidence') or 0):.2f})"
+        row["一致"] = app_matches(r_app, js)
+    lab = labels.get(key_of(name))
+    if lab:
+        row["正確答案"] = KIND_ZH[lab]
+        row["對錯"] = grade(final, lab)
+    if want_preview and read is not None:
+        try:
+            png = out + "-" + key_of(name) + ".png"
+            preview(path, read, info["quad"], png)
+            row["預覽"] = os.path.basename(png)
+        except Exception as e:  # noqa: BLE001 — a preview is optional
+            row["預覽"] = f"（失敗：{e}）"
+
+
+COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "依據", "深度", "外框", "主要分數", "App", "一致", "自檢", "方向",
+           "正確答案", "對錯", "預覽"]
+MD_COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "主要分數", "App", "一致", "自檢", "正確答案", "對錯"]
 
 
 def summary(rows, labels):
@@ -450,18 +503,19 @@ def _synthetic_file(folder, stem, depth_map, quad, method, orientation=6, irot=N
     tiff = HD.exif_tiff_bytes(orientation if irot is None else 1, 24, 6.86)
     path = os.path.join(folder, stem + "-original.heic")
     HD.write_heic(path, photo, stored, xmp, exif_tiff=tiff, photo_irot=irot)
-    float_r = K.classify(depth_map, quad, trusted=(method == "vision"))
-    act = K.action(float_r, "flat")
     m = depth_map.downsampled(K.MAP_EDGE)
     js = dict(app="selftest (synthetic)", kindNow="flat", originalFile=os.path.basename(path),
               photo=dict(focal35mm=24, pixelWidth=photo.width, pixelHeight=photo.height,
                          orientation=orientation if irot is None else 1),
-              kind=float_r["kind"], reason=float_r["reason"], confidence=float_r["conf"],
-              action=app_action_text(act, float_r["kind"]), verdict=f"→ {float_r['kind']} {float_r['conf']:.2f}",
               scores=dict(depthSize=f"{m.w}×{m.h} ({depth_map.w}×{depth_map.h})", mapDistance=map_distance(depth_map)))
     if quad is not None:
         qd = dict(zip(("topLeft", "topRight", "bottomRight", "bottomLeft"), ({"x": x, "y": y} for x, y in quad)))
         js["paper"] = dict(method=method, isGuess=False, quad=qd, area=quad_area(quad))
+    # the app's verdict on the float map: depth, then the photo's cues (none recorded here) as suggestKind does
+    float_r = _cues(dict(K.classify(depth_map, quad, trusted=(method == "vision")), basis="depth"), js, "flat")
+    act = K.action(float_r, "flat")
+    js.update(kind=float_r["kind"], reason=float_r["reason"], confidence=float_r["conf"],
+              action=app_action_text(act, float_r["kind"]), verdict=f"→ {float_r['kind']} {float_r['conf']:.2f}")
     with open(os.path.join(folder, stem + "-capture.json"), "w", encoding="utf-8") as f:
         json.dump(js, f, ensure_ascii=False, indent=2)
     return float_r
@@ -528,8 +582,9 @@ def main():
     ap = argparse.ArgumentParser(description="冰箱美術館：用實拍 HEIC 離線跑畫作／勞作判斷（Python 移植版）")
     ap.add_argument("folder", nargs="?", help="放 HEIC（和 -capture.json）的資料夾")
     ap.add_argument("--labels", help="labels.csv：檔名, 正確答案（畫作／勞作）")
-    ap.add_argument("--current", choices=("flat", "craft"), default="flat",
-                    help="拍的時候是哪一種（相機預設畫作 flat）；決定「自動切／問」")
+    ap.add_argument("--current", choices=("flat", "craft"), default=None,
+                    help="當成每張都拍成這一種（flat＝畫作、craft＝勞作）來算「自動切／問」；不給就用每張 JSON 的 kindNow"
+                         "（沒有 JSON 當畫作）")
     ap.add_argument("--out", help="輸出檔名（不含副檔名），預設 <資料夾>/kind_results")
     ap.add_argument("--preview", action="store_true", help="每張另存一張照片＋深度圖的 PNG（只在本機看）")
     ap.add_argument("--dump-xmp", action="store_true", help="印出深度圖的 XMP（讀不到深度範圍時用）")

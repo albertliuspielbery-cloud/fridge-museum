@@ -79,6 +79,10 @@ TABLE_TOP_EDGE = 0.5
 # photo (edge >= TABLE_TOP_EDGE) shows only part of itself: still a table top, as before. No real size (the plane isn't
 # metric at its corners): the old area rule (>= TABLE_TOP_AREA of the photo).
 TABLE_TOP_SPAN = 0.5
+# review of 1.6: an outline under TABLE_TOP_AREA that doesn't run off the photo is a table top only from this real
+# longer side (55–60 cm box crafts measure ~53–58 cm and were crafts in 1.5; a whole 70 x 45 cm coffee table ~68 cm);
+# only such a table top skips the middle-of-photo cross-check
+TABLE_TOP_BIG_SPAN = 0.65
 ASSUMED_FOCAL = 24 * 1.25 / 43.27
 # port only (check.py's "as in 1.5" runs): no real size (the area rule) and the middle-of-photo cross-check on table tops
 V15_TABLE_RULE = False
@@ -455,10 +459,17 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
             size = None if V15_TABLE_RULE else outline_size(m, quad, subject, focal)
             if size is not None:
                 s['outlineLong'], s['outlineShort'] = size
+            s['tableTopBySize'] = False
             if s['edge'] >= TABLE_TOP_EDGE:
                 furniture = True
             elif size is not None:
-                furniture = size[0] >= TABLE_TOP_SPAN
+                if size[0] < TABLE_TOP_SPAN:
+                    furniture = False
+                elif quad_area(quad) >= TABLE_TOP_AREA:
+                    furniture = True
+                else:
+                    furniture = size[0] >= TABLE_TOP_BIG_SPAN
+                    s['tableTopBySize'] = furniture
             else:
                 furniture = quad_area(quad) >= TABLE_TOP_AREA
             if furniture:
@@ -549,7 +560,7 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
     if quad is not None and r['reason'] == 'tableTop':
         t = evaluate(m, quad, base, trusted, on_top=True, focal=focal)
         t['s']['tableTopHeight'] = r['s']['tableTopHeight']
-        for k in ('outlineLong', 'outlineShort'):
+        for k in ('outlineLong', 'outlineShort', 'tableTopBySize'):
             if k in r['s']:
                 t['s'][k] = r['s'][k]
         r = t
@@ -579,11 +590,13 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                         r = judged_on_middle(c, r)
                         r['conf'] = min(r['conf'], UNCERTAIN)
             # (1.6: not for a table top — the tall thing in the middle of the photo is that table, seen from its floor)
-            if r['kind'] == 'flat' and (V15_TABLE_RULE or 'tableTopHeight' not in r['s']):
+            if r['kind'] == 'flat' and (V15_TABLE_RULE or not r['s'].get('tableTopBySize')):
                 c = evaluate(m, None, base)
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
                     r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
+    if V15_TABLE_RULE:
+        r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)
     return r
 
 
@@ -691,10 +704,13 @@ def combine(depth, cues):
 
 
 def action(sug, current, basis='depth'):
-    """KindSuggestion.action(current:): 'keep' / 'switch' / 'suggest'."""
+    """KindSuggestion.action(current:): 'keep' / 'switch' / 'suggest'. 1.6: a flat verdict on a table top
+    (tableTopHeight) only asks."""
     k = sug['kind']
     if k is None or k == current:
         return 'keep'
     if sug.get('basis', basis) == 'depth' and sug['conf'] >= SWITCH:
+        if k == 'flat' and (sug.get('s') or {}).get('tableTopHeight') is not None and not sug.get('v15'):
+            return 'suggest'
         return 'switch'
     return 'suggest' if sug['conf'] >= SUGGEST else 'keep'
