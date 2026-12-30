@@ -46,7 +46,7 @@ struct BibiMotionTests {
         }
         // The banner stays up 3.2 s: everything has long finished before it goes.
         #expect(BibiMotion.Timing.celebrationEnd(flies: true, milestone: true) < 3.2)
-        // Bibi only wiggles once the print has landed in her.
+        // Bibi only wiggles once the print has landed.
         #expect(BibiMotion.Timing.swayStart(flies: true) >= BibiMotion.Timing.flyDelay + BibiMotion.Timing.fly)
         // Breathing: short, and rare.
         #expect(BibiMotion.Timing.breathPause >= 3)

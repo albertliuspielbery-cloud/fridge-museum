@@ -643,7 +643,7 @@ struct PanelCard<Content: View>: View {
     }
 }
 
-/// Bibi as a tiny hint-giver next to a line of text. 1.6: she bounces when the line appears or changes, hops when
+/// Bibi as a tiny hint-giver next to a line of text. 1.6: Bibi bounces when the line appears or changes, hops when
 /// `hop` goes up (the editor's capture is ready) and breathes a little now and then (BibiHintFigure; still with
 /// Reduce Motion and in screenshot runs).
 struct BibiHint: View {

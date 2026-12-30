@@ -88,7 +88,7 @@ struct BibiHintFigure: View {
 
 // MARK: 自動判斷 card
 
-/// The KindAdviceBanner icon: when the card first shows, the cube (or page) turns into bibi-think, who tilts her head
+/// The KindAdviceBanner icon: when the card first shows, the cube (or page) turns into bibi-think, tilting its head
 /// as if thinking it over, and turns back. Same 42 pt frame, so the card never moves.
 struct ThinkingKindIcon: View {
     let to: ArtworkKind
@@ -177,7 +177,7 @@ struct CelebrationBibi: View {
             }
         }
         .background {
-            // Behind Bibi, bigger than her frame (the pieces fly out over the banner); takes no taps, no layout.
+            // Behind Bibi, bigger than Bibi's frame (the pieces fly out over the banner); takes no taps, no layout.
             if moves, waves {
                 ConfettiBurst(trigger: play)
                     .frame(width: 240, height: 220)
