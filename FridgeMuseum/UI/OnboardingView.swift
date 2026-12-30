@@ -80,7 +80,7 @@ struct OnboardingView: View {
             if !isLast {
                 Button { onFinish(nil) } label: {
                     Text("略過")
-                        .font(.fm(17, bold: true, relativeTo: .body))
+                        .font(.fmBody(true))
                         .foregroundStyle(Palette.muted)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
@@ -150,7 +150,7 @@ private struct OnboardingPageView: View {
                     .accessibilityHidden(true)
                 speech
                 Text(page.message)
-                    .font(.fm(19, relativeTo: .body))
+                    .font(.fmLead)
                     .foregroundStyle(Palette.ink)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
@@ -178,14 +178,14 @@ private struct OnboardingPageView: View {
                 .frame(width: 84, height: 84)
                 .accessibilityHidden(true)
             Text(page.title)
-                .font(.fmDisplay(27, relativeTo: .title))
+                .font(.fmHero)
                 .foregroundStyle(Palette.bubbleInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 26)
                 .padding(.trailing, 16)
                 .padding(.vertical, 14)
-                .background(SpeechBubble().fill(Palette.bubble).shadow(color: Palette.shadow, radius: 4, y: 3))
+                .background(SpeechBubble().fill(Palette.bubble).elevation(.card))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(focusedTitle, equals: page)
         }
@@ -208,7 +208,7 @@ private struct OnboardingPageView: View {
             .buttonStyle(OnboardingButtonStyle(prominent: false))
             Button { onFinish(nil) } label: {
                 Text("直接開始")
-                    .font(.fm(17, bold: true, relativeTo: .body))
+                    .font(.fmBody(true))
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -227,27 +227,32 @@ struct OnboardingButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.fm(18, bold: true, relativeTo: .headline))
+            .font(.fmBody(true))
             .foregroundStyle(prominent ? Palette.primaryInk : Palette.tealInk)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
+            // Same build as PrimaryCapsuleStyle / SecondaryCapsuleStyle (a face on a base 3 pt below), as a rounded
+            // rectangle so wrapped labels still fit.
             .background {
-                if prominent {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 27, style: .continuous).fill(Palette.primaryDeep)
-                            .offset(y: configuration.isPressed ? 1 : 4)
-                        RoundedRectangle(cornerRadius: 27, style: .continuous).fill(Palette.primary)
-                            .offset(y: configuration.isPressed ? 2 : 0)
-                    }
-                } else {
-                    RoundedRectangle(cornerRadius: 27, style: .continuous).fill(Palette.surface)
-                        .shadow(color: Palette.shadow, radius: 5, y: 3)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 27, style: .continuous)
+                        .fill(prominent ? Palette.primaryDeep : Palette.surfaceBase)
+                        .offset(y: configuration.isPressed ? 1 : 3)
+                    RoundedRectangle(cornerRadius: 27, style: .continuous)
+                        .fill(prominent ? Palette.primary : Palette.surface)
+                        .overlay {
+                            if !prominent {
+                                RoundedRectangle(cornerRadius: 27, style: .continuous)
+                                    .strokeBorder(Palette.line, lineWidth: Border.hairline)
+                            }
+                        }
+                        .offset(y: configuration.isPressed ? 2 : 0)
                 }
             }
-            .offset(y: prominent && configuration.isPressed ? 2 : 0)
+            .offset(y: configuration.isPressed ? 2 : 0)
             .contentShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
     }
 }
@@ -296,9 +301,9 @@ private struct OnboardingPicture: View {
                 }
             }
             .frame(width: 108, height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
             .rotationEffect(.degrees(-5))
-            .shadow(color: Palette.printShadow.opacity(0.6), radius: 5, y: 3)
+            .elevation(.print)
             VStack(spacing: 4) {
                 Image("sparkle").resizable().scaledToFit().frame(width: 26)
                 Image(systemName: "arrow.right").font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.teal)
@@ -327,7 +332,7 @@ private struct OnboardingPicture: View {
                     Image(systemName: "photo.on.rectangle")
                 }
                 .labelStyle(TightLabelStyle())
-                .font(.fm(13.5, bold: true))
+                .font(.fmCaption(true))
                 .foregroundStyle(Palette.muted)
             }
             .frame(width: 186, alignment: .leading)
@@ -357,7 +362,7 @@ private struct OnboardingPicture: View {
                 Rectangle().fill(Palette.print)
                     .frame(width: 96, height: 124)
                     .overlay(Image("bibi-mini").resizable().scaledToFit().frame(width: 40).opacity(0.5))
-                    .shadow(color: Palette.printShadow, radius: 6, y: 4)
+                    .elevation(.print)
                     .overlay(alignment: .top) { Tape(style: .dots, width: 78, angle: -4).offset(y: -9) }
                     .rotationEffect(.degrees(3))
                     .padding(.bottom, 18)

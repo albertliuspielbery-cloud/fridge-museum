@@ -186,7 +186,7 @@ struct MuseumSmallTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
             .padding(2.5)
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Palette.print))
-            .shadow(color: Palette.printShadow.opacity(0.5), radius: 2, y: 1)
+            .elevation(.printSmall)
             .overlay(alignment: .bottomLeading) {
                 if showChild, let c = artwork.child {
                     Circle().fill(Color(hex: c.avatarColorHex))
@@ -199,11 +199,7 @@ struct MuseumSmallTile: View {
                 HStack(spacing: 2) {
                     if processing { ProgressView().controlSize(.mini) }
                     if artwork.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Palette.yellow)
-                            .padding(3)
-                            .background(Circle().fill(.white))
+                        FavoriteBadge(size: 8)
                     }
                 }
                 .padding(5)
@@ -223,14 +219,14 @@ struct CompactSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: title)
-                .font(.fmDisplay(18, relativeTo: .headline))
+                .font(.fmHeadlineD)
                 .foregroundStyle(Palette.title)
                 .lineLimit(1)
             if let subtitle {
-                Text(verbatim: subtitle).font(.fm(12.5)).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(verbatim: subtitle).font(.fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text("\(count) 張").font(.fm(12.5, bold: true)).foregroundStyle(Palette.muted)
+            Text("\(count) 張").font(.fmCaption(true)).foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -281,8 +277,7 @@ struct MuseumLargeTile: View {
                 HStack(spacing: 6) {
                     if processing { ProgressView().controlSize(.small) }
                     if artwork.isFavorite {
-                        Image(systemName: "star.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.yellow)
-                            .padding(6).background(Circle().fill(.white)).shadow(radius: 1)
+                        FavoriteBadge(size: 16)
                     }
                 }
                 .padding(12)

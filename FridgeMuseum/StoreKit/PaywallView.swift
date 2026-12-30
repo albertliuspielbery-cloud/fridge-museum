@@ -27,13 +27,13 @@ struct PaywallView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(title)
-                        .font(.fmDisplay(25, relativeTo: .title2))
+                        .font(.fmHero)
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     bibi
                     Text(subtitle)
-                        .font(.fm(16))
+                        .font(.fmCallout())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     perks
@@ -100,12 +100,12 @@ struct PaywallView: View {
             .frame(width: 120, height: 120)
             .accessibilityHidden(true)
             Text(PaywallText.bibiSays)
-                .font(.fm(15.5, bold: true))
+                .font(.fmSubhead(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 24).padding(.trailing, 14).padding(.vertical, 12)
                 .background(SpeechBubble().fill(Palette.card))
-                .overlay(SpeechBubble().stroke(Palette.cardLine, lineWidth: 2))
+                .overlay(SpeechBubble().stroke(Palette.cardLine, lineWidth: Border.hairline))
         }
     }
 
@@ -118,16 +118,16 @@ struct PaywallView: View {
             + [PaywallText.perkICloud, PaywallText.perkFamilyMuseum, PaywallText.perkFamily, PaywallText.perkUpdates]
         return VStack(alignment: .leading, spacing: 12) {
             Text(PaywallText.perksTitle)
-                .font(.fm(15, bold: true))
+                .font(.fmSubhead(true))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(items.enumerated()), id: \.offset) { i, perk in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Circle().fill(dots[i % dots.count]).frame(width: 18, height: 18)
-                        .shadow(color: Palette.shadow, radius: 1, y: 1)
+                        .elevation(.raised)
                         .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 5 }
-                    Text(perk).font(.fm(16)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(perk).font(.fmCallout()).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -137,16 +137,16 @@ struct PaywallView: View {
     private var ticket: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(PaywallText.ticketKicker)
-                .font(.fm(13, bold: true))
+                .font(.fmCaption(true))
                 .tracking(2)
                 .foregroundStyle(Palette.cardMuted)
             HStack(alignment: .firstTextBaseline) {
                 Text(PaywallText.productName)
-                    .font(.fmDisplay(22, relativeTo: .title3))
+                    .font(.fmTitle)
                     .foregroundStyle(Palette.cardInk)
                 Spacer(minLength: 8)
                 priceText
-                    .font(.fm(26, bold: true, relativeTo: .title))
+                    .font(.fmFigure)
                     .foregroundStyle(Palette.cardInk)
                     .monospacedDigit()
             }
@@ -154,7 +154,7 @@ struct PaywallView: View {
                 .stroke(Palette.red, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .frame(height: 1)
             Text(PaywallText.oneTime)
-                .font(.fm(14))
+                .font(.fmFootnote())
                 .foregroundStyle(Palette.cardMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -162,7 +162,7 @@ struct PaywallView: View {
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity)
         .background(TicketShape().fill(Palette.card))
-        .overlay(TicketShape().stroke(Palette.cardLine, lineWidth: 2))
+        .overlay(TicketShape().stroke(Palette.cardLine, lineWidth: Border.hairline))
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .combine)
     }
@@ -188,16 +188,16 @@ struct PaywallView: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Palette.warn)
             Text(PaywallText.priceUnavailable)
-                .font(.fm(15))
+                .font(.fmSubhead())
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button { Task { await store.load() } } label: {
                 Text(PaywallText.retry)
-                    .font(.fm(15, bold: true))
+                    .font(.fmSubhead(true))
                     .foregroundStyle(Palette.tealInk)
                     .padding(.horizontal, 14)
-                    .frame(height: 40)
+                    .frame(minHeight: 40)
                     .background(Capsule().fill(Palette.tealSoft))
             }
             .buttonStyle(.plain)
@@ -205,7 +205,7 @@ struct PaywallView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.surface2))
+        .background(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).fill(Palette.surface2))
     }
 
     private var buttons: some View {
@@ -236,7 +236,7 @@ struct PaywallView: View {
             Button(action: restore) {
                 Text(PaywallText.restore).underline()
             }
-            .font(.fm(15, bold: true))
+            .font(.fmSubhead(true))
             .foregroundStyle(Palette.muted)
             .disabled(store.isPurchasing)
         }
@@ -307,7 +307,7 @@ struct PaywallView: View {
 /// Admission-ticket outline: rounded card with a half-circle notch on each side.
 private struct TicketShape: Shape {
     func path(in r: CGRect) -> Path {
-        let card = Path(roundedRect: r, cornerRadius: 16, style: .continuous)
+        let card = Path(roundedRect: r, cornerRadius: Radius.m, style: .continuous)
         let notch: CGFloat = 9
         var holes = Path()
         holes.addEllipse(in: CGRect(x: r.minX - notch, y: r.midY - notch, width: notch * 2, height: notch * 2))
@@ -325,15 +325,21 @@ private struct Line: Shape {
     }
 }
 
-/// 明天再收 / 先不要: a soft cream capsule.
+/// 明天再收 / 先不要: a soft cream capsule on a base, built like the app's other capsules (UI polish 12/31).
 private struct LaterCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.fm(18, bold: true, relativeTo: .headline))
+            .font(.fmBody(true))
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(Capsule().fill(Palette.surface2))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .background {
+                ZStack {
+                    Capsule().fill(Palette.surfaceBase).offset(y: configuration.isPressed ? 1 : 3)
+                    Capsule().fill(Palette.surface2).offset(y: configuration.isPressed ? 2 : 0)
+                }
+            }
+            .offset(y: configuration.isPressed ? 2 : 0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

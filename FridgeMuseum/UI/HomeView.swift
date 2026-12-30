@@ -197,7 +197,7 @@ struct HomeView: View {
                 settingsButton(size: 44)
             }
             // Full width under the title row, so the line no longer wraps its last character.
-            privacyLine(size: 13)
+            privacyLine(font: .fmCaption())
             // Which child new captures go to (hidden until a child profile exists).
             CaptureChildMenu(style: .home)
         }
@@ -210,7 +210,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 MagnetWordmark(size: pad == .landscape ? 1.1 : 1.4)
-                privacyLine(size: 16)
+                privacyLine(font: .fmCallout())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             CaptureChildMenu(style: .home)
@@ -227,7 +227,7 @@ struct HomeView: View {
                 .foregroundStyle(Palette.ink)
                 .frame(width: size, height: size)
                 .background(Circle().fill(Palette.surface))
-                .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1.5))
+                .overlay(Circle().strokeBorder(Palette.line, lineWidth: Border.hairline))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -235,7 +235,7 @@ struct HomeView: View {
         .accessibilityLabel(Text("設定"))
     }
 
-    private func privacyLine(size: CGFloat) -> some View {
+    private func privacyLine(font: Font) -> some View {
         Label {
             // With iCloud sync on this session, "never uploaded" would no longer be true.
             if app.sync.isActive {
@@ -246,7 +246,7 @@ struct HomeView: View {
         } icon: {
             Image(systemName: app.sync.isActive ? "icloud" : "lock")
         }
-        .font(.fm(size, relativeTo: .footnote))
+        .font(font)
         .foregroundStyle(Palette.muted)
         .labelStyle(TightLabelStyle())
         .fixedSize(horizontal: false, vertical: true)
@@ -270,8 +270,9 @@ struct HomeView: View {
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
             Spacer(minLength: 0)
-            Text(verbatim: app.store.bubbleText(for: app.captureKind))
-                .font(.fm(16.5, bold: true, relativeTo: .callout))
+            // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
+            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind)))
+                .font(.fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -279,7 +280,7 @@ struct HomeView: View {
                 .padding(.trailing, 16)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 220, alignment: .leading)
-                .background(SpeechBubble().fill(Palette.bubble).shadow(color: Palette.shadow, radius: 4, y: 3))
+                .background(SpeechBubble().fill(Palette.bubble).elevation(.card))
                 .padding(.trailing, 36)
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
         }
@@ -321,15 +322,13 @@ struct HomeView: View {
             Button(action: showSettings) {
                 HStack(spacing: 8) {
                     Image("bibi-head").resizable().scaledToFit().frame(width: 30, height: 22)
-                    Text("冰箱美術館").font(.fm(14))
-                    Text(verbatim: Bundle.main.shortVersion).font(.fm(14, bold: true))
+                    Text("冰箱美術館").font(.fmFootnote())
+                    Text(verbatim: Bundle.main.shortVersion).font(.fmFootnote(true))
                 }
                 .foregroundStyle(Palette.cardInk)
                 .padding(.horizontal, 16)
-                .frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.cardLine, lineWidth: 2))
-                .shadow(color: Palette.shadow, radius: 2, y: 2)
+                .frame(minHeight: 40)
+                .paperCard(radius: Radius.s)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
@@ -374,8 +373,8 @@ struct HomeView: View {
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
             nameMagnets
             Spacer(minLength: 0)
-            Text(verbatim: app.store.bubbleText(for: app.captureKind))
-                .font(.fm(23, bold: true, relativeTo: .title3))
+            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind)))
+                .font(.fm(22, bold: true, relativeTo: .title3))   // iPad bubble: bigger than fmCallout on purpose
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -383,7 +382,7 @@ struct HomeView: View {
                 .padding(.trailing, 22)
                 .padding(.vertical, 16)
                 .frame(maxWidth: compact ? 520 : 356, alignment: .leading)
-                .background(SpeechBubble(tail: 16).fill(Palette.bubble).shadow(color: Palette.shadow, radius: 4, y: 3))
+                .background(SpeechBubble(tail: 16).fill(Palette.bubble).elevation(.card))
                 .padding(.trailing, 50)
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
         }
@@ -505,8 +504,8 @@ struct HomeView: View {
         Button { showCamera = true } label: {
             VStack(spacing: 10) {
                 Image(systemName: "plus").font(.system(size: 34, weight: .semibold))
-                Text("下一張貼這裡").font(.fmDisplay(22, relativeTo: .title3))
-                Text("點這裡拍下一張").font(.fm(15))
+                Text("下一張貼這裡").font(.fmTitle)
+                Text("點這裡拍下一張").font(.fmSubhead())
             }
             .foregroundStyle(Palette.doorMuted)
             .frame(maxWidth: .infinity, minHeight: pad == .landscape ? 300 : 420)
@@ -572,7 +571,7 @@ struct HomeView: View {
                         .resizable().scaledToFit().frame(height: 72)
                         .accessibilityHidden(true)
                     Text("收進美術館的作品，會掛在這扇門上。")
-                        .font(.fm(16))
+                        .font(.fmCallout())
                         .foregroundStyle(Palette.doorMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -595,7 +594,7 @@ struct HomeView: View {
     private var emptyFridge: some View {
         VStack(spacing: 12) {
             Text("冰箱還空空的，拍第一張作品掛上來吧")
-                .font(.fmDisplay(19, relativeTo: .headline))
+                .font(.fmHeadlineD)
                 .foregroundStyle(Palette.doorInk)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -611,7 +610,7 @@ struct HomeView: View {
                     .resizable().scaledToFit().frame(height: 64)
                     .accessibilityHidden(true)
                 Text("按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
-                    .font(.fm(14.5))
+                    .font(.fmFootnote())
                     .foregroundStyle(Palette.doorMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -751,34 +750,34 @@ struct PendingCard: View {
                 .padding(4)
                 .background(Palette.print)
                 .rotationEffect(.degrees(-4))
-                .shadow(color: Palette.printShadow.opacity(0.6), radius: 3, y: 2)
+                .elevation(.printSmall)
             VStack(alignment: .leading, spacing: 4) {
                 Text(extra > 0 ? "還有 \(extra + 1) 張還沒收進" as LocalizedStringKey : "上一張還沒收進")
-                    .font(.fm(17, bold: true))
+                    .font(.fmBody(true))
                     .foregroundStyle(Palette.noteInk)
                 Text("存到手機或收進這次，才不會不見")
-                    .font(.fm(14))
+                    .font(.fmFootnote())
                     .foregroundStyle(Palette.noteInk.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
-                // Side by side when they fit; stacked on narrow phones / long English labels.
+                // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry 4 pt of
+                // tap area above and below — CardPillStyle — which is the gap above and between them.)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         resumeButton
                         if extra > 0 { keepAllButton }
                         discardButton
                     }
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
                         resumeButton
                         if extra > 0 { keepAllButton }
                         discardButton
                     }
                 }
-                .padding(.top, 4)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Rectangle().fill(Palette.note).shadow(color: Palette.printShadow.opacity(0.5), radius: 6, y: 4))
+        .background(Rectangle().fill(Palette.note).elevation(.print))
         .rotationEffect(.degrees(-0.8))
         .overlay(alignment: .topTrailing) { Tape(style: .check, width: 96, angle: 4).offset(x: -24, y: -10) }
         // .contain (not .combine) so VoiceOver can reach 繼續 and 不要了 separately.
@@ -787,43 +786,20 @@ struct PendingCard: View {
     }
 
     private var resumeButton: some View {
-        Button(action: resume) {
-            Text("繼續")
-                .font(.fm(15, bold: true))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .padding(.horizontal, 18)
-                .frame(minHeight: 38)
-                .background(Capsule().fill(Color(0x2B2E4A, 0x1E2340)))
-        }
-        .buttonStyle(.plain)
+        Button(action: resume) { Text("繼續") }
+            .buttonStyle(CardPillStyle(look: .filled(Palette.noteAction, ink: .white)))
     }
 
     private var keepAllButton: some View {
-        Button(action: keepAll) {
-            Text("全部收進")
-                .font(.fm(15, bold: true))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 38)
-                .background(Capsule().fill(Color(0x1F6E60, 0x1B5E52)))
-        }
-        .buttonStyle(.plain)
+        Button(action: keepAll) { Text("全部收進") }
+            .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
     }
 
     private var discardButton: some View {
         Button(action: discard) {
             Text(extra > 0 ? "全部不要" as LocalizedStringKey : "不要了")
-                .font(.fm(15, bold: true))
-                .foregroundStyle(Palette.noteInk)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 38)
-                .overlay(Capsule().strokeBorder(Palette.noteInk.opacity(0.5), lineWidth: 1.5))
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardPillStyle(look: .outlined(Palette.noteInk, fill: nil)))
     }
 }
 
@@ -841,11 +817,11 @@ struct BackupCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("還有 \(count) 張只在 App 裡")
-                        .font(.fm(17, bold: true, relativeTo: .headline))
+                        .font(.fmBody(true))
                         .foregroundStyle(Palette.cardInk)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("存到照片，手機換了也不怕")
-                        .font(.fm(14, relativeTo: .subheadline))
+                        .font(.fmFootnote())
                         .foregroundStyle(Palette.cardMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -856,33 +832,30 @@ struct BackupCard: View {
                     ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                         .tint(Palette.teal)
                     Text("正在存到照片… \(progress.done)／\(progress.total)")
-                        .font(.fm(13.5, bold: true, relativeTo: .footnote))
+                        .font(.fmCaption(true))
                         .foregroundStyle(Palette.cardMuted)
                         .monospacedDigit()
                         .fixedSize()
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                // Side by side when they fit; stacked on narrow phones / large text.
+                // Side by side when they fit; stacked on narrow phones / large text (the pills' own 4 pt tap margins
+                // are the gap).
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         saveButton
                         laterButton
                     }
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
                         saveButton
                         laterButton
                     }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.card))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.cardLine, lineWidth: 2))
-        .shadow(color: Palette.shadow, radius: 3, y: 2)
+        .padding(Space.card)
+        .paperCard()
         .overlay(alignment: .topTrailing) { Tape(style: .mint, width: 74, angle: 5).offset(x: -24, y: -10) }
-        .environment(\.colorScheme, .light)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("備份提醒"))
     }
@@ -895,29 +868,14 @@ struct BackupCard: View {
                 Image(systemName: "square.and.arrow.down")
             }
             .labelStyle(TightLabelStyle())
-            .font(.fm(15, bold: true))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 38)
-            .background(Capsule().fill(Color(0x1F6E60, 0x1B5E52)))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
         .accessibilityHint(Text("存到照片，手機換了也不怕"))
     }
 
     private var laterButton: some View {
-        Button(action: later) {
-            Text("之後再說")
-                .font(.fm(15, bold: true))
-                .foregroundStyle(Palette.cardInk)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 38)
-                .overlay(Capsule().strokeBorder(Palette.cardInk.opacity(0.4), lineWidth: 1.5))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        Button(action: later) { Text("之後再說") }
+            .buttonStyle(CardPillStyle(look: .outlined(Palette.cardInk, fill: nil)))
     }
 }
 
@@ -929,25 +887,23 @@ struct SampleTile: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: kind.longTitle).font(.fmDisplay(17, relativeTo: .headline)).foregroundStyle(Palette.cardInk)
+                Text(verbatim: kind.longTitle).font(.fmHeadlineD).foregroundStyle(Palette.cardInk)
                 Text(kind == .flat ? "找出紙張四角，拉正、修平光線" as LocalizedStringKey : "AI 去掉桌面，換上乾淨背景和陰影")
-                    .font(.fm(12.5)).foregroundStyle(Palette.cardMuted)
+                    .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
                 HStack(spacing: 4) {
                     Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                 }
-                .font(.fm(13.5, bold: true))
+                .font(.fmCaption(true))
                 .foregroundStyle(Palette.color(for: kind))
                 .environment(\.colorScheme, .light)
             }
             .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
             .padding(12)
             .padding(.top, 8)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.card))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.cardLine, lineWidth: 2))
-            .shadow(color: Palette.shadow, radius: 4, y: 3)
+            .paperCard()
             .overlay(alignment: .topTrailing) {
                 Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: 36)
                     .offset(x: 6, y: -16)
@@ -969,7 +925,7 @@ struct TipsCard: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "lightbulb").foregroundStyle(Palette.teal)
-                    Text("拍照小技巧").font(.fm(16, bold: true)).foregroundStyle(Palette.cardInk)
+                    Text("拍照小技巧").font(.fmCallout(true)).foregroundStyle(Palette.cardInk)
                     Spacer()
                     Image(systemName: expanded ? "minus" : "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.green)
                 }
@@ -987,19 +943,15 @@ struct TipsCard: View {
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.card))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.cardLine, lineWidth: 2))
-        .shadow(color: Palette.shadow, radius: 3, y: 2)
+        .padding(Space.card)
+        .paperCard()
         .overlay(alignment: .topLeading) { Tape(style: .mint, width: 74, angle: -6).offset(x: 24, y: -10) }
-        .environment(\.colorScheme, .light)
     }
 
     private func tip(_ key: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(Palette.teal).frame(width: 6, height: 6)
-            Text(key).font(.fm(14)).foregroundStyle(Palette.cardMuted).fixedSize(horizontal: false, vertical: true)
+            Text(key).font(.fmFootnote()).foregroundStyle(Palette.cardMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -1052,12 +1004,15 @@ struct CounterDock: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if museumCount > 0 {
+                            // UI polish 12/31: a 2 pt counter-coloured ring, so the badge's edge reads on any thumbnail.
                             Text(verbatim: "\(museumCount)")
-                                .font(.fm(12, bold: true))
+                                .font(.fmCaption2(true))
                                 .foregroundStyle(Palette.cardInk)
                                 .padding(.horizontal, 6)
                                 .frame(minWidth: 22, minHeight: 22)
-                                .background(Circle().fill(Palette.yellow))
+                                .background(Capsule().fill(Palette.yellow))
+                                .overlay(Capsule().strokeBorder(Palette.counter, lineWidth: 2))
+                                .elevation(.raised)
                                 .offset(x: 6, y: -6)
                                 .accessibilityHidden(true)
                         }
@@ -1086,10 +1041,10 @@ struct SideButton<Icon: View>: View {
                 icon
                     .foregroundStyle(Palette.ink)
                     .frame(width: 58, height: 58)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.dockRaise))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .shadow(color: Palette.shadow, radius: 3, y: 2)
-                Text(verbatim: title).font(.fm(13, bold: true)).foregroundStyle(Palette.muted)
+                    .background(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).fill(Palette.dockRaise))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+                    .elevation(.card)
+                Text(verbatim: title).font(.fmCaption(true)).foregroundStyle(Palette.muted)
             }
             .frame(width: 72)
         }
@@ -1105,7 +1060,7 @@ struct ShutterButton: View {
         Button(action: action) {
             ZStack {
                 Circle().fill(Palette.dockRaise).frame(width: 92, height: 92)
-                    .shadow(color: Palette.shadow, radius: 5, y: 3)
+                    .elevation(.card)
                 if highlight {
                     Circle().strokeBorder(Palette.yellow, lineWidth: 4).frame(width: 92, height: 92)
                 }

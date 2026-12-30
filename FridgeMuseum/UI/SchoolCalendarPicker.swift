@@ -18,7 +18,7 @@ struct SchoolCalendarPicker: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: system.title)
-                                    .font(.fm(16, bold: true))
+                                    .font(.fmCallout(true))
                                     .foregroundStyle(Palette.ink)
                                     .fixedSize(horizontal: false, vertical: true)
                                 terms(of: system)
@@ -39,11 +39,11 @@ struct SchoolCalendarPicker: View {
                 Text("作品依日期分到學期，換制度不會改到作品的日期。")
             }
         }
-        .font(.fm(16))
+        .font(.fmCallout())
         .tint(Palette.teal)
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
-        .navigationTitle(Text("學期制度"))
+        .fmNavigationTitle(Text("學期制度"))
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: selection)
         .overlay(alignment: .topLeading) { if DemoMode.scene("school-calendar") { ReadyMarker() } }
@@ -62,7 +62,7 @@ struct SchoolCalendarPicker: View {
                 }
             }
         }
-        .font(.fm(13.5))
+        .font(.fmCaption())
         .foregroundStyle(Palette.muted)
     }
 }

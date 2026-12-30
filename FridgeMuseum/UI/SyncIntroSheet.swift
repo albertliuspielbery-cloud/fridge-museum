@@ -11,7 +11,7 @@ struct SyncIntroSheet: View {
             VStack(spacing: 18) {
                 Image("bibi-wave").resizable().scaledToFit().frame(width: 116, height: 116)
                     .accessibilityHidden(true)
-                Text("iCloud 同步").font(.fmDisplay(28)).foregroundStyle(Palette.title)
+                Text("iCloud 同步").font(.fmHero).foregroundStyle(Palette.title)
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 14) {
                     point("arrow.triangle.2.circlepath",
@@ -27,17 +27,13 @@ struct SyncIntroSheet: View {
                     dismiss()
                 } label: {
                     Text("開啟 iCloud 同步")
-                        .font(.fm(17, bold: true))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Palette.teal)
+                .buttonStyle(PrimaryCapsuleStyle.teal)
                 Button {
                     app.sync.answerIntro(enable: false)
                     dismiss()
                 } label: {
-                    Text("先不要").font(.fm(16))
+                    Text("先不要").font(.fmCallout())
                 }
             }
             .padding(24)
@@ -47,7 +43,7 @@ struct SyncIntroSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.surface)
-        .presentationCornerRadius(32)
+        .presentationCornerRadius(Radius.xl)
     }
 
     private func point(_ systemImage: String, _ text: LocalizedStringKey) -> some View {
@@ -58,7 +54,7 @@ struct SyncIntroSheet: View {
                 .frame(width: 26)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.fm(16))
+                .font(.fmCallout())
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }

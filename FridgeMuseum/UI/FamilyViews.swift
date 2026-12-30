@@ -82,7 +82,7 @@ struct FamilySection: View {
             }
             if let detail = status.detail {
                 Text(verbatim: detail)
-                    .font(.fm(13.5))
+                    .font(.fmCaption())
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -199,18 +199,18 @@ struct FamilyJoinSheet: View {
                 Image("bibi-wave").resizable().scaledToFit().frame(width: 116, height: 116)
                     .accessibilityHidden(true)
                 title
-                    .font(.fmDisplay(26))
+                    .font(.fmHero)
                     .foregroundStyle(Palette.title)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 if joined {
                     Text("加入好了！從背景把 App 滑掉再打開，就會進入家庭美術館。")
-                        .font(.fm(16)).foregroundStyle(Palette.ink)
+                        .font(.fmCallout()).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     doneButton
                 } else if alreadyInFamily {
                     Text("你已經在家庭美術館裡了。要加入別的家庭美術館，請先到設定離開。")
-                        .font(.fm(16)).foregroundStyle(Palette.ink)
+                        .font(.fmCallout()).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     doneButton
                 } else {
@@ -222,24 +222,21 @@ struct FamilyJoinSheet: View {
                     if !museum.isEmpty {
                         Toggle(isOn: $copyMine) {
                             Text("也把我手機上的 \(museum.count) 件作品放進家庭美術館")
-                                .font(.fm(16)).foregroundStyle(Palette.ink)
+                                .font(.fmCallout()).foregroundStyle(Palette.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .tint(Palette.teal)
                     }
                     Button { join() } label: {
                         HStack(spacing: 8) {
-                            if app.family.isWorking { ProgressView().tint(.white) }
-                            Text("加入").font(.fm(17, bold: true))
+                            if app.family.isWorking { ProgressView().tint(Palette.onAccent) }
+                            Text("加入")
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.teal)
+                    .buttonStyle(PrimaryCapsuleStyle.teal)
                     .disabled(app.family.isWorking)
                     Button { dismiss() } label: {
-                        Text("先不要").font(.fm(16))
+                        Text("先不要").font(.fmCallout())
                     }
                     .disabled(app.family.isWorking)
                 }
@@ -250,7 +247,7 @@ struct FamilyJoinSheet: View {
         .interactiveDismissDisabled(app.family.isWorking)
         .presentationDetents([.large])
         .presentationBackground(Palette.surface)
-        .presentationCornerRadius(32)
+        .presentationCornerRadius(Radius.xl)
         .alert(Text("家庭美術館"), isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button(role: .cancel) {} label: { Text("好") }
         } message: {
@@ -269,10 +266,9 @@ struct FamilyJoinSheet: View {
 
     private var doneButton: some View {
         Button { dismiss() } label: {
-            Text("好").font(.fm(17, bold: true)).frame(maxWidth: .infinity).padding(.vertical, 8)
+            Text("好")
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Palette.teal)
+        .buttonStyle(PrimaryCapsuleStyle.teal)
     }
 
     private func join() {
@@ -296,7 +292,7 @@ struct FamilyJoinSheet: View {
                 .frame(width: 26)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.fm(16))
+                .font(.fmCallout())
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }

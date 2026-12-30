@@ -82,7 +82,7 @@ struct MuseumViewer: View {
             Spacer()
             if let current, let i = list.firstIndex(where: { $0.id == current.id }) {
                 Text(verbatim: "\(i + 1) / \(list.count)")
-                    .font(.fm(15, bold: true))
+                    .font(.fmSubhead(true))
                     .monospacedDigit()
             }
             Spacer()
@@ -106,10 +106,10 @@ struct MuseumViewer: View {
     private func caption(_ a: Artwork) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: a.placardTitle)
-                .font(.fmDisplay(20, relativeTo: .headline))
+                .font(.fmTitle3)
                 .lineLimit(1)
             Text(verbatim: a.placardArtist)
-                .font(.fm(14, relativeTo: .subheadline))
+                .font(.fmFootnote())
                 .foregroundStyle(.white.opacity(0.8))
                 .lineLimit(1)
         }

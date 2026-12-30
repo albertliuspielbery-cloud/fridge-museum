@@ -34,7 +34,7 @@ struct ArtworkDetailView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .ignoresSafeArea(.keyboard)
         .background(Wallpaper())
-        .navigationTitle(Text(verbatim: artwork.placardTitle))
+        .fmNavigationTitle(Text(verbatim: artwork.placardTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
@@ -139,14 +139,13 @@ struct ArtworkDetailView: View {
         if artwork.isTrashed {
             HStack(spacing: 12) {
                 Image(systemName: "trash").foregroundStyle(Palette.muted)
-                Text("這件作品在「最近刪除」裡").font(.fm(15, bold: true)).foregroundStyle(Palette.ink)
+                Text("這件作品在「最近刪除」裡").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
                 Button { app.restore([artwork], context: modelContext) } label: { Text("復原") }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.teal)
+                    .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.surface))
+            .surfaceCard()
         }
         Placard(title: artwork.placardTitle, lines: [artwork.placardArtist, artwork.placardMedium, artwork.placardTerm])
             .padding(.horizontal, 6)
@@ -170,10 +169,9 @@ struct ArtworkDetailView: View {
                 ForEach(artwork.tags, id: \.self) { t in
                     ChipLabel(title: "#\(t)", selected: false)
                 }
-                // 自動標籤: lighter, so they read as suggestions the app added.
+                // 自動標籤: a dashed outline and muted text, so they read as suggestions the app added (not as disabled).
                 ForEach(autoNames, id: \.self) { t in
-                    ChipLabel(title: "#\(t)", selected: false)
-                        .opacity(0.6)
+                    ChipLabel(title: "#\(t)", selected: false, suggested: true)
                         .accessibilityLabel(Text("自動標籤 \(t)"))
                 }
             }
@@ -181,15 +179,15 @@ struct ArtworkDetailView: View {
         if !artwork.note.isEmpty || artwork.voiceNoteData != nil || !artwork.voiceTranscript.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Label("孩子說", systemImage: "quote.bubble")
-                    .font(.fm(15, bold: true)).foregroundStyle(Palette.muted)
+                    .font(.fmSubhead(true)).foregroundStyle(Palette.muted)
                 if !artwork.note.isEmpty {
-                    Text(verbatim: artwork.note).font(.fm(16)).foregroundStyle(Palette.ink)
+                    Text(verbatim: artwork.note).font(.fmCallout()).foregroundStyle(Palette.ink)
                 }
                 VoiceNoteRow(artwork: artwork)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
+            .surfaceCard()
         } else {
             VoiceNoteRow(artwork: artwork)
         }

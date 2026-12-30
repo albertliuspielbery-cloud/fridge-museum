@@ -196,7 +196,7 @@ struct TemporaryStoreBanner: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(0xFFD45A, 0xFFD45A))
             Text("作品資料庫打不開，這次收的作品不會被保存。請先存到照片，再重新開啟 App。")
-                .font(.fm(14, bold: true))
+                .font(.fmFootnote(true))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -222,39 +222,39 @@ struct ToastBanner: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     if let headline = toast.headline {
-                        CrayonText(text: headline, size: 30)
+                        CrayonText(text: headline, size: 30)   // = fmLargeTitle; CrayonText sets its own font
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
                     if let milestone = toast.milestone {
                         // 1.6: which milestone it is — shown (and read by VoiceOver) with or without the animation.
                         Text("美術館第 \(milestone) 件作品！")
-                            .font(.fm(14.5, bold: true, relativeTo: .subheadline))
+                            .font(.fmFootnote(true))
                             .foregroundStyle(Palette.tealInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(verbatim: toast.text)
-                        .font(.fm(14.5))
+                        .font(.fmFootnote())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             case .problem:
                 Image("bibi-oops").resizable().scaledToFit().frame(width: 52, height: 52)
-                Text(verbatim: toast.text).font(.fm(16)).foregroundStyle(Palette.ink)
+                Text(verbatim: toast.text).font(.fmCallout()).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             case .info:
                 Image("bibi-head").resizable().scaledToFit().frame(width: 34, height: 26)
-                Text(verbatim: toast.text).font(.fm(16)).foregroundStyle(Palette.ink)
+                Text(verbatim: toast.text).font(.fmCallout()).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, toast.isCelebration ? 12 : 12)
+        .padding(.vertical, 14)
         // The shadow belongs to the card only (1.6: the confetti and the flying print carry none).
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Palette.surface)
-            .shadow(color: Palette.shadow, radius: 12, y: 6))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Palette.line, lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: Radius.l, style: .continuous).fill(Palette.surface)
+            .elevation(.floating))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l, style: .continuous).strokeBorder(Palette.line, lineWidth: Border.hairline))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isStaticText)
     }
@@ -274,6 +274,6 @@ struct PaywallSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.surface)
-        .presentationCornerRadius(32)
+        .presentationCornerRadius(Radius.xl)
     }
 }

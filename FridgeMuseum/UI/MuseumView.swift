@@ -139,7 +139,7 @@ struct MuseumView: View {
                     noMatches
                 } else {
                     HStack {
-                        Text("共 \(list.count) 件").font(.fm(14, bold: true)).foregroundStyle(Palette.muted)
+                        Text("共 \(list.count) 件").font(.fmFootnote(true)).foregroundStyle(Palette.muted)
                         Spacer()
                         sortMenu
                     }
@@ -154,7 +154,7 @@ struct MuseumView: View {
                 if trashedCount > 0 {
                     Button { showTrash = true } label: {
                         Label("最近刪除（\(trashedCount)）", systemImage: "trash")
-                            .font(.fm(15, bold: true))
+                            .font(.fmSubhead(true))
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
@@ -185,7 +185,8 @@ struct MuseumView: View {
         // A term picked under the old 學期制度 matches nothing under the new one.
         .onChange(of: schoolCalendarRaw) { termFilter = nil }
         .background(Wallpaper())
-        .navigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
+        .fmNavigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selecting)
         .toolbarBackground(Palette.wall, for: .navigationBar)
         .toolbar {
@@ -194,7 +195,7 @@ struct MuseumView: View {
                     Button {
                         if allVisibleSelected { selection = [] } else { selection = Set(filtered.map(\.id)) }
                     } label: {
-                        Text(allVisibleSelected ? "全不選" as LocalizedStringKey : "全選")
+                        Text(allVisibleSelected ? "全不選" as LocalizedStringKey : "全選").font(.fmBody(true))
                     }
                 }
             }
@@ -205,13 +206,13 @@ struct MuseumView: View {
                     Button {
                         withAnimation { endSelection() }
                     } label: {
-                        Text("完成").font(.fm(17, bold: true))
+                        Text("完成").font(.fmBody(true))
                     }
                 } else {
                     Button {
                         withAnimation { selecting = true }
                     } label: {
-                        Text("選取")
+                        Text("選取").font(.fmBody(true))
                     }
                     .disabled(artworks.isEmpty)
                     Button(action: showSettings) { Image(systemName: "gearshape") }
@@ -357,14 +358,15 @@ struct MuseumView: View {
             VStack(spacing: 5) {
                 avatar()
                     .padding(3)
-                    .overlay(Circle().strokeBorder(selected ? Palette.teal : Color.clear, lineWidth: 3))
-                    .shadow(color: Palette.shadow, radius: selected ? 4 : 2, y: 2)
+                    .overlay(Circle().strokeBorder(selected ? Palette.teal : Color.clear, lineWidth: Border.selection))
+                    .elevation(.raised)
                 Text(verbatim: title)
-                    .font(.fm(13.5, bold: selected))
+                    .font(.fmCaption(selected))
                     .foregroundStyle(selected ? Palette.ink : Palette.muted)
                     .lineLimit(1)
                 if let count {
-                    Text("\(count) 件").font(.fm(11.5)).foregroundStyle(Palette.faint)
+                    // muted, not faint: faint is for icons / disabled only (2.98 : 1 read as disabled).
+                    Text("\(count) 件").font(.fmCaption2()).foregroundStyle(Palette.muted)
                 }
             }
             .frame(width: 72)
@@ -400,11 +402,11 @@ struct MuseumView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(ArtworkKind.allCases) { k in
-                    Chip(title: k.title, systemImage: nil, selected: kindFilter == k, tint: Palette.color(for: k)) {
+                    Chip(title: k.title, systemImage: nil, selected: kindFilter == k, tint: Palette.accent(for: k)) {
                         kindFilter = kindFilter == k ? nil : k
                     }
                 }
-                Chip(title: String(localized: "最愛"), systemImage: "star.fill", selected: favoritesOnly, tint: Color(0xD99A14, 0xC98A10)) {
+                Chip(title: String(localized: "最愛"), systemImage: "star.fill", selected: favoritesOnly, tint: Palette.accentGold) {
                     favoritesOnly.toggle()
                 }
                 Menu {
@@ -416,7 +418,7 @@ struct MuseumView: View {
                     }
                 } label: {
                     ChipLabel(title: termFilter?.localizedLabel ?? String(localized: "學期"), systemImage: "calendar",
-                              selected: termFilter != nil, tint: Palette.blue, showsMenuIndicator: true)
+                              selected: termFilter != nil, tint: Palette.accentBlue, showsMenuIndicator: true)
                 }
                 .disabled(terms.isEmpty)
                 if !ages.isEmpty {
@@ -430,7 +432,7 @@ struct MuseumView: View {
                         }
                     } label: {
                         ChipLabel(title: ageFilter.map { ChildAge(years: $0, months: 0).localizedYearLabel } ?? String(localized: "年齡"),
-                                  systemImage: "birthday.cake", selected: ageFilter != nil, tint: Palette.pink, showsMenuIndicator: true)
+                                  systemImage: "birthday.cake", selected: ageFilter != nil, tint: Palette.accentPink, showsMenuIndicator: true)
                     }
                 }
                 if !tags.isEmpty {
@@ -443,7 +445,7 @@ struct MuseumView: View {
                         }
                     } label: {
                         ChipLabel(title: tagFilter.map { "#\($0)" } ?? String(localized: "標籤"), systemImage: "tag",
-                                  selected: tagFilter != nil, tint: Palette.green, showsMenuIndicator: true)
+                                  selected: tagFilter != nil, tint: Palette.accentGreen, showsMenuIndicator: true)
                     }
                 }
                 if hasFilters {
@@ -453,10 +455,10 @@ struct MuseumView: View {
                         }
                     } label: {
                         Label("清除", systemImage: "xmark.circle.fill")
-                            .font(.fm(14.5, bold: true))
+                            .font(.fmFootnote(true))
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, 8)
-                            .frame(height: 36)
+                            .frame(minHeight: 36)
                     }
                     .buttonStyle(.plain)
                 }
@@ -484,7 +486,7 @@ struct MuseumView: View {
                 Image(systemName: "arrow.up.arrow.down")
                 Text(newestFirst ? "新的在前" as LocalizedStringKey : "舊的在前")
             }
-            .font(.fm(14, bold: true))
+            .font(.fmFootnote(true))
             .foregroundStyle(Palette.tealInk)
         }
     }
@@ -522,13 +524,12 @@ struct MuseumView: View {
             Image("bibi-think").resizable().scaledToFit().frame(height: 52)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text("有 \(duplicatePairs) 組作品很像").font(.fm(16, bold: true)).foregroundStyle(Palette.cardInk)
-                Text("可能拍了兩次，或家人也收了同一張。").font(.fm(13.5)).foregroundStyle(Palette.cardMuted)
+                Text("有 \(duplicatePairs) 組作品很像").font(.fmCallout(true)).foregroundStyle(Palette.cardInk)
+                Text("可能拍了兩次，或家人也收了同一張。").font(.fmCaption()).foregroundStyle(Palette.cardMuted)
             }
             Spacer(minLength: 0)
             Button { showDuplicates = true } label: { Text("看看") }
-                .buttonStyle(.borderedProminent)
-                .tint(Palette.teal)
+                .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
             Button {
                 duplicateNoticeDismissedAt = duplicatePairs
             } label: {
@@ -538,10 +539,8 @@ struct MuseumView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text("不用了"))
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.card))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.cardLine, lineWidth: 2))
-        .environment(\.colorScheme, .light)
+        .padding(Space.card)
+        .paperCard()
         .padding(.horizontal, Metrics.gutter)
     }
 
@@ -759,9 +758,9 @@ struct MuseumView: View {
     private var emptyMuseum: some View {
         VStack(spacing: 12) {
             Image("bibi-empty").resizable().scaledToFit().frame(height: 160)
-            Text("美術館還是空的").font(.fmDisplay(22)).foregroundStyle(Palette.title)
+            Text("美術館還是空的").font(.fmTitle).foregroundStyle(Palette.title)
             Text("回到廚房拍下第一張作品，按「收進這次」就會掛到這裡。")
-                .font(.fm(15)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 30)
@@ -771,7 +770,7 @@ struct MuseumView: View {
     private var noMatches: some View {
         VStack(spacing: 12) {
             Image("bibi-think").resizable().scaledToFit().frame(height: 150)
-            Text("沒有符合的作品").font(.fmDisplay(21)).foregroundStyle(Palette.title)
+            Text("沒有符合的作品").font(.fmTitle3).foregroundStyle(Palette.title)
             Button {
                 withAnimation {
                     kindFilter = nil; favoritesOnly = false; termFilter = nil; ageFilter = nil; tagFilter = nil
@@ -810,20 +809,19 @@ struct MuseumTile: View {
                 HStack(spacing: 4) {
                     if processing { ProgressView().controlSize(.small) }
                     if artwork.isFavorite {
-                        Image(systemName: "star.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.yellow)
-                            .padding(5).background(Circle().fill(.white)).shadow(radius: 1)
+                        FavoriteBadge(size: 13)
                     }
                 }
                 .padding(8)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: artwork.placardTitle)
-                    .font(.fmDisplay(16, relativeTo: .headline))
+                    .font(.fmCardTitle)
                     .foregroundStyle(Palette.title)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Circle().fill(Palette.color(for: artwork.kind)).frame(width: 7, height: 7)
-                    Text(verbatim: subtitle).font(.fm(12.5)).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(verbatim: subtitle).font(.fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
             .padding(.horizontal, 2)

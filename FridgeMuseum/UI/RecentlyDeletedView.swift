@@ -25,7 +25,7 @@ struct RecentlyDeletedView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("作品會在這裡保留 30 天，之後自動永久刪除。點選作品可以只復原或刪除其中幾件。")
-                                .font(.fm(14)).foregroundStyle(Palette.muted)
+                                .font(.fmFootnote()).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 220), spacing: 16)],
                                       alignment: .leading, spacing: 20) {
@@ -44,7 +44,7 @@ struct RecentlyDeletedView: View {
             .overlay(alignment: .topLeading) {
                 if DemoMode.scene("trash"), !alive.isEmpty { ReadyMarker() }
             }
-            .navigationTitle(Text("最近刪除"))
+            .fmNavigationTitle(Text("最近刪除"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -65,15 +65,15 @@ struct RecentlyDeletedView: View {
                     .frame(maxWidth: .infinity, maxHeight: 180)
                     .padding(6)
                     .background(Palette.print)
-                    .shadow(color: Palette.printShadow, radius: 5, y: 3)
+                    .elevation(.printSmall)
                     .overlay(alignment: .topLeading) {
                         SelectionMark(selected: selected, size: 24).padding(8)
                     }
                     .opacity(selection.isEmpty || selected ? 1 : 0.7)
                 Text(verbatim: artwork.placardTitle)
-                    .font(.fm(14, bold: true)).foregroundStyle(Palette.ink).lineLimit(1)
+                    .font(.fmFootnote(true)).foregroundStyle(Palette.ink).lineLimit(1)
                 if let left = TrashPolicy.daysLeft(deletedAt: artwork.deletedAt, now: Date()) {
-                    Text("還有 \(left) 天").font(.fm(12.5)).foregroundStyle(Palette.muted)
+                    Text("還有 \(left) 天").font(.fmCaption()).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -123,9 +123,9 @@ struct RecentlyDeletedView: View {
         VStack(spacing: 12) {
             Image("bibi-empty").resizable().scaledToFit().frame(height: 140)
                 .accessibilityHidden(true)
-            Text("最近刪除是空的").font(.fmDisplay(22)).foregroundStyle(Palette.title)
+            Text("最近刪除是空的").font(.fmTitle).foregroundStyle(Palette.title)
             Text("刪掉的作品會在這裡放 30 天，可以隨時復原。")
-                .font(.fm(15)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

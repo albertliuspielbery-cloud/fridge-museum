@@ -24,7 +24,7 @@ struct FridgeMuseumApp: App {
                         .environment(appModel)
                         .environment(appModel.store.purchases)   // PaywallView reads PurchaseStore from the environment
                         .environment(appModel.store.quota)
-                        .font(.fm(17))
+                        .font(.fmBody())
                         .lineSpacing(FMFont.wrappedLineSpacing)   // Japanese only (Hiragino's tight lines)
                         .tint(Palette.teal)
                         .modelContainer(container)

@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+@testable import FridgeMuseum
+
+/// UI polish (12/31): numbers never break off their words in Chinese / Japanese (CJKType.bindNumbers, Theme.swift).
+struct CJKTypeTests {
+    private let nbsp = "\u{00A0}"
+    private let joiner = "\u{2060}"
+
+    @Test func chineseSpacesAroundANumberBecomeNoBreakSpaces() {
+        // Bibi's bubble: 「今天還能再收 1／張畫作喔！」 must not split 1 from 張.
+        #expect(CJKType.bindNumbers("今天還能再收 1 張畫作喔！", cjk: true) == "今天還能再收\(nbsp)1\(nbsp)張畫作喔！")
+        // The hint line's extra.
+        #expect(CJKType.bindNumbers("已自動清掉 3 個小黑點", cjk: true) == "已自動清掉\(nbsp)3\(nbsp)個小黑點")
+        #expect(CJKType.bindNumbers("12 張", cjk: true) == "12\(nbsp)張")
+    }
+
+    @Test func japaneseNumbersTouchingLettersGetWordJoiners() {
+        #expect(CJKType.bindNumbers("今日はあと3枚、絵を飾れますよ！", cjk: true) == "今日はあと\(joiner)3\(joiner)枚、絵を飾れますよ！")
+        #expect(CJKType.bindNumbers("小さな黒い点を12個、自動で消しました", cjk: true)
+                == "小さな黒い点を\(joiner)12\(joiner)個、自動で消しました")
+    }
+
+    @Test func mixedSidesAndDates() {
+        // A space on one side, a letter on the other.
+        #expect(CJKType.bindNumbers("收 1張", cjk: true) == "收\(nbsp)1\(joiner)張")
+        // Dates stay in one piece.
+        #expect(CJKType.bindNumbers("2026/03/14", cjk: true) == "2026\(joiner)/\(joiner)03\(joiner)/\(joiner)14")
+    }
+
+    @Test func textWithoutNumbersAndEnglishAreUnchanged() {
+        #expect(CJKType.bindNumbers("冰箱還空空的", cjk: true) == "冰箱還空空的")
+        let english = "You can keep 1 more drawing today!"
+        #expect(CJKType.bindNumbers(english, cjk: false) == english)
+        #expect(CJKType.bindNumbers("", cjk: true) == "")
+    }
+
+    @Test func bindingTwiceChangesNothing() {
+        for s in ["今天還能再收 1 張畫作喔！", "今日はあと3枚、絵を飾れますよ！", "收 1張"] {
+            let once = CJKType.bindNumbers(s, cjk: true)
+            #expect(CJKType.bindNumbers(once, cjk: true) == once)
+        }
+    }
+
+    @Test func onlyTheSpacesNextToANumberChange() {
+        let out = CJKType.bindNumbers("這次 收了 2 張 作品", cjk: true)
+        #expect(out == "這次 收了\(nbsp)2\(nbsp)張 作品")
+    }
+}
+
+/// The token scales stay on the 4 / 8 grid and in order (Theme.swift).
+struct DesignTokenTests {
+    @Test func radiiAndSpacingAreOnTheGrid() {
+        let radii = [Radius.xs, Radius.s, Radius.m, Radius.l, Radius.xl]
+        #expect(radii == [8, 12, 16, 24, 32])
+        let spaces = [Space.xxs, Space.xs, Space.s, Space.m, Space.l, Space.xl, Space.xxl, Space.xxxl, Space.huge]
+        #expect(spaces.allSatisfy { $0.truncatingRemainder(dividingBy: 4) == 0 })
+        #expect(spaces == spaces.sorted())
+    }
+
+    @Test func bordersGrowFromHairlineToSelection() {
+        #expect(Border.hairline < Border.outline)
+        #expect(Border.outline < Border.selection)
+    }
+}

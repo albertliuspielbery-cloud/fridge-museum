@@ -12,7 +12,7 @@ struct SelectionMark: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(selected ? Palette.teal : Color.white)
             .background(Circle().fill(selected ? Color.white : Color.black.opacity(0.28)))
-            .shadow(color: Palette.shadow, radius: 2, y: 1)
+            .elevation(.raised)
             .padding(size < 24 ? 5 : 10)
             .accessibilityHidden(true)
     }
@@ -79,7 +79,7 @@ struct MuseumSelectionBar: View {
             if saving {
                 VStack(spacing: 4) {
                     ProgressView()
-                    Text("存到手機").font(.fm(12.5, bold: true, relativeTo: .caption)).lineLimit(1)
+                    Text("存到手機").font(.fmCaption(true)).lineLimit(1)
                 }
                 .foregroundStyle(Palette.ink)
                 .padding(.horizontal, 6)
@@ -99,7 +99,7 @@ struct MuseumSelectionBar: View {
                 .font(.system(.title3, weight: .semibold))
                 .accessibilityHidden(true)
             Text(title)
-                .font(.fm(12.5, bold: true, relativeTo: .caption))
+                .font(.fmCaption(true))
                 .lineLimit(1)
         }
         .foregroundStyle(tint)
@@ -126,11 +126,11 @@ struct BatchTagSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("會加到選取的 \(count) 件作品，原本的標籤會保留。")
-                        .font(.fm(14.5)).foregroundStyle(Palette.muted)
+                        .font(.fmFootnote()).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if !existingLeft.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("美術館裡的標籤").font(.fm(14.5)).foregroundStyle(Palette.muted)
+                            Text("美術館裡的標籤").font(.fmFootnote()).foregroundStyle(Palette.muted)
                             FlowLayout(spacing: 6) {
                                 ForEach(existingLeft, id: \.self) { t in
                                     Chip(title: "#\(t)", systemImage: "plus", selected: false) { tags.append(t) }
@@ -145,7 +145,7 @@ struct BatchTagSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.surface)
-            .navigationTitle(Text("加標籤"))
+            .fmNavigationTitle(Text("加標籤"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -157,7 +157,7 @@ struct BatchTagSheet: View {
                         onApply(tags)
                         dismiss()
                     } label: {
-                        Text("套用").font(.fm(17, bold: true))
+                        Text("套用").font(.fmBody(true))
                     }
                     .tint(Palette.tealInk)
                     .disabled(tags.isEmpty)
@@ -198,13 +198,13 @@ struct BatchDateSheet: View {
                     } icon: {
                         Image(systemName: "info.circle")
                     }
-                    .font(.fm(14.5))
+                    .font(.fmFootnote())
                     .foregroundStyle(Palette.muted)
                 }
                 .padding(20)
             }
             .background(Palette.surface)
-            .navigationTitle(Text("日期"))
+            .fmNavigationTitle(Text("日期"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -216,7 +216,7 @@ struct BatchDateSheet: View {
                         onApply(date)
                         dismiss()
                     } label: {
-                        Text("套用").font(.fm(17, bold: true))
+                        Text("套用").font(.fmBody(true))
                     }
                     .tint(Palette.tealInk)
                 }
@@ -286,13 +286,13 @@ struct CaptureChildMenu: View {
             Text("拍給：\(name)").lineLimit(1)
             Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
         }
-        .font(.fm(14, bold: true))
+        .font(.fmFootnote(true))
         .foregroundStyle(Palette.ink)
         .padding(.leading, 6)
         .padding(.trailing, 12)
         .frame(minHeight: 36)
         .background(Capsule().fill(Palette.surface))
-        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1.5))
+        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
         .contentShape(Capsule())
     }
 
@@ -300,14 +300,14 @@ struct CaptureChildMenu: View {
         VStack(spacing: 4) {
             avatar
             Text(verbatim: name)
-                .font(.fm(12.5, bold: true))
+                .font(.fmCaption(true))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .foregroundStyle(.white)
         .frame(width: 72)
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(.black.opacity(0.45)))
         .contentShape(Rectangle())
     }
 }

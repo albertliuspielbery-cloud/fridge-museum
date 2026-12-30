@@ -105,11 +105,11 @@ struct ChildEditorView: View {
                     }
                 }
             }
-            .font(.fm(16))
+            .font(.fmCallout())
             .tint(Palette.teal)
             .scrollContentBackground(.hidden)
             .background(Palette.wall)
-            .navigationTitle(child == nil ? Text("新增小朋友") : Text("編輯小朋友"))
+            .fmNavigationTitle(child == nil ? Text("新增小朋友") : Text("編輯小朋友"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -217,7 +217,7 @@ struct AvatarArtworkPicker: View {
                 .padding(Metrics.gutter)
             }
             .background(Palette.wall)
-            .navigationTitle(Text("選一件作品"))
+            .fmNavigationTitle(Text("選一件作品"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -247,7 +247,7 @@ struct AvatarArtworkPicker: View {
                     Palette.surface2
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
             .contentShape(Rectangle())
     }
 }
@@ -288,12 +288,12 @@ struct AvatarCropView: View {
                 }
                 .frame(maxWidth: side)
                 Text("拖曳移動，兩指縮放")
-                    .font(.fm(14))
+                    .font(.fmFootnote())
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
             } else if failed {
                 Text("這張照片打不開，請換一張再試一次。")
-                    .font(.fm(16))
+                    .font(.fmCallout())
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: side, minHeight: side)
@@ -306,7 +306,7 @@ struct AvatarCropView: View {
         .padding(.horizontal, Metrics.gutter)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.wall)
-        .navigationTitle(Text("調整頭像"))
+        .fmNavigationTitle(Text("調整頭像"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

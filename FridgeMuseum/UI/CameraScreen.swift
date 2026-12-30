@@ -133,7 +133,7 @@ struct CameraScreen: View {
                     .lineLimit(4)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Color.black.opacity(0.6)))
                     .padding(.horizontal, 16)
                     .allowsHitTesting(false)
             }
@@ -247,7 +247,7 @@ struct CameraScreen: View {
         HStack(spacing: 8) {
             Image("bibi-head").resizable().scaledToFit().frame(width: 26, height: 20)
                 .accessibilityHidden(true)
-            Text(text).font(.fm(15, bold: true))
+            Text(text).font(.fmSubhead(true))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(.white)
@@ -267,7 +267,7 @@ struct CameraScreen: View {
                     .font(.system(size: 14, weight: .bold))
                     .accessibilityHidden(true)
                 Text("連拍")
-                    .font(.fm(15, bold: true, relativeTo: .subheadline))
+                    .font(.fmSubhead(true))
                     .lineLimit(1)
                 if burst {
                     Image(systemName: "checkmark")
@@ -350,13 +350,13 @@ struct CameraScreen: View {
         case .denied:
             VStack(spacing: 14) {
                 Image("bibi-oops").resizable().scaledToFit().frame(height: 120)
-                Text("需要相機權限才能拍作品").font(.fm(18, bold: true))
+                Text("需要相機權限才能拍作品").font(.fmBody(true))
                 Button("打開設定") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 .buttonStyle(PrimaryCapsuleStyle())
                 .frame(width: 220)
-                Text("也可以回到廚房，按「相簿」從照片挑選").font(.fm(14))
+                Text("也可以回到廚房，按「相簿」從照片挑選").font(.fmFootnote())
             }
             .foregroundStyle(.white)
             .padding()
@@ -364,7 +364,7 @@ struct CameraScreen: View {
             VStack(spacing: 14) {
                 Image("bibi-think").resizable().scaledToFit().frame(height: 120)
                 Text("這台裝置不能使用相機\n可以回到廚房，按「相簿」從照片挑選")
-                    .font(.fm(16))
+                    .font(.fmCallout())
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(.white)
@@ -374,12 +374,12 @@ struct CameraScreen: View {
                 VStack(spacing: 14) {
                     Image("bibi-think").resizable().scaledToFit().frame(height: 120)
                     Text("相機暫時停住了\n分割畫面時，請把冰箱美術館放大成全螢幕再拍")
-                        .font(.fm(16))
+                        .font(.fmCallout())
                         .multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.white)
                 .padding()
-                .background(RoundedRectangle(cornerRadius: 20).fill(Color.black.opacity(0.55)))
+                .background(RoundedRectangle(cornerRadius: Radius.l, style: .continuous).fill(Color.black.opacity(0.55)))
             }
         }
     }
@@ -433,7 +433,7 @@ struct CameraScreen: View {
                         .frame(width: 52, height: 52)
                         .overlay(alignment: .topTrailing) {
                             Text(verbatim: "\(burstShots.count)")
-                                .font(.fm(12, bold: true))
+                                .font(.fmCaption2(true))
                                 .foregroundStyle(Palette.cardInk)
                                 .padding(.horizontal, 6)
                                 .frame(minWidth: 22, minHeight: 22)
@@ -441,7 +441,7 @@ struct CameraScreen: View {
                                 .offset(x: 10, y: -8)
                         }
                     Text("完成")
-                        .font(.fm(14, bold: true))
+                        .font(.fmFootnote(true))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(Palette.cardInk)
@@ -479,9 +479,9 @@ struct CameraScreen: View {
             }
         }
         .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white, lineWidth: 2))
-        .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(.white, lineWidth: 2))
+        .elevation(.printSmall)
     }
 
     private func shoot() {

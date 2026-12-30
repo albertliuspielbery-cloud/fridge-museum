@@ -63,8 +63,8 @@ struct SettingsView: View {
                     } else {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("免費版").font(.fm(16, bold: true))
-                                Text(verbatim: quotaSummary).font(.fm(13.5)).foregroundStyle(Palette.muted)
+                                Text("免費版").font(.fmCallout(true))
+                                Text(verbatim: quotaSummary).font(.fmCaption()).foregroundStyle(Palette.muted)
                             }
                             Spacer()
                         }
@@ -112,7 +112,7 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("兌換代碼")
                                     Text("兌換後通常會自動解鎖；若沒有解鎖，請按「恢復購買」")
-                                        .font(.fm(13)).foregroundStyle(Palette.muted)
+                                        .font(.fmCaption()).foregroundStyle(Palette.muted)
                                 }
                             } icon: {
                                 Image(systemName: "gift")
@@ -135,9 +135,9 @@ struct SettingsView: View {
                             HStack(spacing: 12) {
                                 ChildAvatar(child: c, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: c.displayName).font(.fm(16, bold: true)).foregroundStyle(Palette.ink)
+                                    Text(verbatim: c.displayName).font(.fmCallout(true)).foregroundStyle(Palette.ink)
                                     if let b = c.birthday, let age = AgeCalculator.age(birthday: b, at: Date()) {
-                                        Text(verbatim: age.localizedLabel).font(.fm(13.5)).foregroundStyle(Palette.muted)
+                                        Text(verbatim: age.localizedLabel).font(.fmCaption()).foregroundStyle(Palette.muted)
                                     }
                                 }
                                 Spacer()
@@ -261,15 +261,15 @@ struct SettingsView: View {
 
                 if diagnosticsOn && !DemoMode.isActive { diagnosticsSection }
             }
-            .font(.fm(16))
+            .font(.fmCallout())
             .tint(Palette.teal)
             .scrollContentBackground(.hidden)
             .background(Wallpaper())
-            .navigationTitle(Text("設定"))
+            .fmNavigationTitle(Text("設定"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("完成").font(.fm(17, bold: true)) }
+                    Button { dismiss() } label: { Text("完成").font(.fmBody(true)) }
                 }
             }
             .sheet(item: $editingChild) { ChildEditorView(child: $0) }
@@ -448,7 +448,7 @@ struct SettingsView: View {
                 }
                 if let detail = status.detail {
                     Text(verbatim: detail)
-                        .font(.fm(13.5))
+                        .font(.fmCaption())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -491,10 +491,10 @@ struct SettingsView: View {
         HStack(spacing: 14) {
             Image("bibi-wave").resizable().scaledToFit().frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 4) {
-                Text("冰箱美術館").font(.fmDisplay(26)).foregroundStyle(Palette.title)
+                Text("冰箱美術館").font(.fmHero).foregroundStyle(Palette.title)
                 Text(verbatim: "\(String(localized: "版本")) \(Bundle.main.shortVersion)")
-                    .font(.fm(14, bold: true)).foregroundStyle(Palette.muted)
-                Text("把孩子的作品掛上冰箱").font(.fm(14)).foregroundStyle(Palette.muted)
+                    .font(.fmFootnote(true)).foregroundStyle(Palette.muted)
+                Text("把孩子的作品掛上冰箱").font(.fmFootnote()).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
         }
@@ -537,12 +537,12 @@ struct LicensesView: View {
                                 .textSelection(.enabled)
                                 .padding()
                         }
-                        .navigationTitle(Text(verbatim: n.name))
+                        .fmNavigationTitle(Text(verbatim: n.name))
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: n.name).font(.fm(16, bold: true))
-                            Text("SIL Open Font License 1.1").font(.fm(13)).foregroundStyle(Palette.muted)
+                            Text(verbatim: n.name).font(.fmCallout(true))
+                            Text("SIL Open Font License 1.1").font(.fmCaption()).foregroundStyle(Palette.muted)
                         }
                     }
                 }
@@ -553,15 +553,15 @@ struct LicensesView: View {
             }
             Section {
                 Text("App 內購（StoreKit）、相機、照片、Vision 與語音辨識都是 Apple 的系統功能，沒有使用第三方程式庫。")
-                    .font(.fm(14.5))
+                    .font(.fmFootnote())
             } header: {
                 Text("其他")
             }
         }
-        .font(.fm(16))
+        .font(.fmCallout())
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
-        .navigationTitle(Text("授權條款"))
+        .fmNavigationTitle(Text("授權條款"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -594,10 +594,10 @@ struct FridgeColorPicker: View {
                             .padding(4)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .stroke(selected ? Palette.ink : Color.clear, lineWidth: 2.5)
+                                    .stroke(selected ? Palette.ink : Color.clear, lineWidth: Border.selection)
                             }
                         Text(verbatim: color.name)
-                            .font(.fm(12, bold: selected))
+                            .font(.fmCaption2(selected))
                             .foregroundStyle(selected ? Palette.ink : Palette.muted)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)

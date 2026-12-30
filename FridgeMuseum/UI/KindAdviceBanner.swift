@@ -43,17 +43,17 @@ struct KindAdviceBanner: View {
             ThinkingKindIcon(to: advice.to, playsIntro: playsIntro)
             VStack(alignment: .leading, spacing: 3) {
                 title
-                    .font(.fm(15.5, bold: true))
+                    .font(.fmSubhead(true))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let quotaNote {
                     Text(verbatim: quotaNote)
-                        .font(.fm(13.5))
+                        .font(.fmCaption())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry their
-                // own 5 pt of tap area above and below, so no extra gap here.)
+                // own 4 pt of tap area above and below, so no extra gap here.)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { buttons }
                     VStack(alignment: .leading, spacing: 0) { buttons }
@@ -61,14 +61,10 @@ struct KindAdviceBanner: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 5)   // + the pills' 5 pt tap margin = the 10 pt the card had
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Palette.surface)
-                .shadow(color: Palette.shadow, radius: 4, y: 2)
-        )
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 8)   // + the pills' 4 pt tap margin = 12
+        .surfaceCard()
         .accessibilityElement(children: .contain)
     }
 
@@ -93,42 +89,21 @@ struct KindAdviceBanner: View {
     }
 
     private func filled(_ label: Text, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label
-                .font(.fm(14.5, bold: true))
-                .foregroundStyle(Palette.onTeal)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(Palette.teal))
-                .hintCardTapArea()
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { label }
+            .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
     }
 
     private func outlined(_ label: Text, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label
-                .font(.fm(14.5, bold: true))
-                .foregroundStyle(Palette.tealInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(Palette.surface))
-                .overlay(Capsule().strokeBorder(Palette.teal, lineWidth: 2))
-                .hintCardTapArea()
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { label }
+            .buttonStyle(CardPillStyle(look: .outlined(Palette.tealInk)))
     }
 }
 
 extension View {
-    /// The pills on the cards in the editor's hint-line slot (KindAdviceBanner, 這張好像收過了) look 34 pt tall but take
-    /// taps over 44 pt, the HIG minimum: 5 pt more above and below, part of the button.
+    /// The pills on cards (CardPillStyle: KindAdviceBanner, 這張好像收過了, the sticky note, 備份提醒) look 36 pt tall
+    /// but take taps over 44 pt, the HIG minimum: 4 pt more above and below, part of the button.
     func hintCardTapArea() -> some View {
-        self.padding(.vertical, 5).contentShape(Rectangle())
+        self.padding(.vertical, 4).contentShape(Rectangle())
     }
 }
 
@@ -179,7 +154,7 @@ struct KindDiagnosticsCard: View {
         .lineLimit(3)
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.72)))
+        .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Color.black.opacity(0.72)))
         .contentShape(Rectangle())
         .onTapGesture { folded.toggle() }
     }

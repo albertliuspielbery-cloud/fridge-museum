@@ -29,7 +29,7 @@ struct DuplicatesView: View {
             .overlay(alignment: .topLeading) {
                 if DemoMode.scene("duplicates"), loaded { ReadyMarker() }
             }
-            .navigationTitle(Text("找重複作品"))
+            .fmNavigationTitle(Text("找重複作品"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -68,7 +68,7 @@ struct DuplicatesView: View {
         return ScrollView {
             VStack(spacing: 18) {
                 Text("這兩件很像，要留哪一件？（還有 \(remaining) 組）")
-                    .font(.fmDisplay(20, relativeTo: .title3))
+                    .font(.fmTitle3)
                     .foregroundStyle(Palette.title)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -77,7 +77,7 @@ struct DuplicatesView: View {
                     side(b, other: a)
                 }
                 Text("沒留的那件會移到「最近刪除」，30 天內可以復原；它的標題、備註、標籤和錄音會併到留下的那件。")
-                    .font(.fm(13.5)).foregroundStyle(Palette.muted)
+                    .font(.fmCaption()).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
@@ -102,7 +102,7 @@ struct DuplicatesView: View {
                 .frame(maxWidth: .infinity, maxHeight: 360)
                 .padding(6)
                 .background(Palette.print)
-                .shadow(color: Palette.printShadow, radius: 5, y: 3)
+                .elevation(.print)
             Placard(artwork: keep, compact: true)
             Button {
                 DuplicateMerge.fill(keep, from: other)
@@ -123,10 +123,10 @@ struct DuplicatesView: View {
             Image(handled > 0 ? "bibi-proud" : "bibi-empty").resizable().scaledToFit().frame(height: 140)
                 .accessibilityHidden(true)
             Text(handled > 0 ? "整理好了！" as LocalizedStringKey : "沒有找到重複的作品")
-                .font(.fmDisplay(22)).foregroundStyle(Palette.title)
+                .font(.fmTitle).foregroundStyle(Palette.title)
             if handled > 0 {
                 Text("沒留的作品在「最近刪除」，30 天內可以復原。")
-                    .font(.fm(15)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             }
         }
         .padding(32)

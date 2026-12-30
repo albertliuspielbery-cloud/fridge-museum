@@ -132,9 +132,31 @@ enum Palette {
     static let teal = Color(0x227F6E, 0x4FC3A8)
     static let tealInk = Color(0x1F6E60, 0x8FE3CF)
     static let tealSoft = Color(0xD5EFE7, 0x234A48)
-    /// Text on a `teal` pill: white by day; the night-kitchen navy on the brighter night teal, where white would be
-    /// 2.2 : 1 (navy 7 : 1) — the same idea as `primaryInk` and the magnet letters.
-    static let onTeal = Color(0xFFFFFF, 0x1E2340)
+    /// Text and icons on every filled accent (selected chips, the selected tool knob, 對比 / 完成選取 when on, teal
+    /// pills): white by day; the night-kitchen navy at night, where white on the brighter night accents would be
+    /// about 2.2 : 1 (navy ≥ 7 : 1) — the same idea as `primaryInk` and the magnet letters.
+    static let onAccent = Color(0xFFFFFF, 0x1E2340)
+    /// Older name of `onAccent`.
+    static let onTeal = onAccent
+    /// Selected-state fills (UI polish 12/31): deeper / lighter versions of the crayon box (`CrayonText.crayons`), so
+    /// `onAccent` on them is ≥ 4.5 : 1 in both looks (light white: teal 4.9, blue 6.1, red 5.2, gold 4.7, pink 5.4,
+    /// green 4.7; dark navy: 7.1, 7.7, 6.7, 8.1, 8.4, 9.0). `color(for:)` keeps the brighter crayons for the dots.
+    static let accentTeal = teal
+    static let accentBlue = Color(0x2F5CC4, 0x9DB6FF)
+    static let accentRed = Color(0xC63A22, 0xFF8A70)
+    static let accentGold = Color(0x9A6A00, 0xE6B54A)
+    static let accentPink = Color(0xB83A70, 0xFFA6C8)
+    static let accentGreen = Color(0x23845A, 0x5EDCA6)
+    static func accent(for kind: ArtworkKind) -> Color { kind == .flat ? accentBlue : accentRed }
+    /// The "base" under raised cream controls (round knobs, secondary capsules): a little darker than the wall by day,
+    /// and darker than the knob face at night too (it used to be `surface2`, lighter than the face — a bright rim).
+    static let surfaceBase = Color(0xF1E0C6, 0x191D36)
+    /// The base under a selected (teal) knob.
+    static let tealDeep = Color(0x1B6D5F, 0x2F8F7D)
+    /// The marker stroke under section titles (was yellow at 55 %, olive on the night door).
+    static let highlighter = Color(0xF8C14A, 0xFFD45A, alpha: 0.45, darkAlpha: 0.28)
+    /// The dark 繼續 pill on the sticky note.
+    static let noteAction = Color(0x2B2E4A, 0x1E2340)
     static let switchOff = Color(0xE6D6BF, 0x444A7A)
     static let warn = Color(0xB8361F, 0xFFAB8A)
 
@@ -190,6 +212,261 @@ extension Font {
     /// Chiron GoRound TC — everything else.
     static func fm(_ size: CGFloat, bold: Bool = false, relativeTo style: Font.TextStyle = .body) -> Font {
         .custom(bold ? FMFont.bold : FMFont.regular, size: size, relativeTo: style)
+    }
+
+    // MARK: Type scale (UI polish 12/31) — screens use these, not sizes. Each scales with its own Dynamic Type style.
+    // Exceptions that keep their own sizes: the magnet letters (MagnetWordmark, the iPad name magnets), CrayonText,
+    // the share card, and the iPad home's bigger headers / bubble.
+
+    // Huninn (one weight)
+    /// The crayon lettering in the celebration banner.
+    static var fmLargeTitle: Font { .fmDisplay(30, relativeTo: .largeTitle) }
+    /// Big sheet headers (付費頁, iCloud 同步, 家庭美術館, Settings › 關於, the onboarding bubble).
+    static var fmHero: Font { .fmDisplay(26, relativeTo: .title) }
+    /// Section titles (CrayonHeader), empty-state titles.
+    static var fmTitle: Font { .fmDisplay(22, relativeTo: .title2) }
+    /// Panel titles, the full placard title.
+    static var fmTitle3: Font { .fmDisplay(20, relativeTo: .title3) }
+    /// Small-tile section titles, sample tiles, the empty-fridge headline.
+    static var fmHeadlineD: Font { .fmDisplay(18, relativeTo: .headline) }
+    /// Artwork tile titles, the compact placard title.
+    static var fmCardTitle: Font { .fmDisplay(16, relativeTo: .headline) }
+
+    // Chiron GoRound (regular / bold)
+    /// The onboarding pages' message.
+    static var fmLead: Font { .fm(19, relativeTo: .body) }
+    /// Main buttons, 完成, navigation titles.
+    static func fmBody(_ bold: Bool = false) -> Font { .fm(17, bold: bold, relativeTo: .body) }
+    /// Card titles, Bibi's bubble, list rows.
+    static func fmCallout(_ bold: Bool = false) -> Font { .fm(16, bold: bold, relativeTo: .callout) }
+    /// Small pills, stage chips, the full placard's lines, segmented controls.
+    static func fmSubhead(_ bold: Bool = false) -> Font { .fm(15, bold: bold, relativeTo: .subheadline) }
+    /// The hint line, card secondary text, filter chips.
+    static func fmFootnote(_ bold: Bool = false) -> Font { .fm(14, bold: bold, relativeTo: .footnote) }
+    /// Tile secondary text, tool names, the compact placard's lines.
+    static func fmCaption(_ bold: Bool = false) -> Font { .fm(13, bold: bold, relativeTo: .caption) }
+    /// Counts, number badges.
+    static func fmCaption2(_ bold: Bool = false) -> Font { .fm(12, bold: bold, relativeTo: .caption2) }
+    /// The price on the paywall.
+    static var fmFigure: Font { .fm(26, bold: true, relativeTo: .title) }
+}
+
+extension FMFont {
+    /// Wrapped two-line text (the hint line, card secondary text): 2 pt between lines; Japanese keeps its 4
+    /// (`wrappedLineSpacing`), never both.
+    static var relaxedLineSpacing: CGFloat { AppLanguage.isJapanese ? wrappedLineSpacing : 2 }
+}
+
+// MARK: Corner radii, borders, spacing, elevation (UI polish 12/31)
+
+/// Corner radii. Buttons, chips and pills are `Capsule()`; the fridge doors (40 / 12) and the magnet letters (9) keep
+/// their own shapes. Always `style: .continuous`.
+enum Radius {
+    /// Value badges, small thumbnail frames.
+    static let xs: CGFloat = 8
+    /// Thumbnails, text fields, the version plate.
+    static let s: CGFloat = 12
+    /// Every card; the Photos / museum square buttons.
+    static let m: CGFloat = 16
+    /// Floating panels: the editor's PanelCard, the toast banner.
+    static let l: CGFloat = 24
+    /// The editor stage, the detail page's door, sheets.
+    static let xl: CGFloat = 32
+}
+
+/// Stroke widths.
+enum Border {
+    /// Every card (paper: `cardLine`, otherwise `line`), unselected chips, the settings button.
+    static let hairline: CGFloat = 1
+    /// Outlined buttons (保持畫作, 不要這張, 之後再說, 對比 when off), in the button's text colour.
+    static let outline: CGFloat = 1.5
+    /// The ring around a selected avatar / background swatch (`teal`).
+    static let selection: CGFloat = 2.5
+    /// Suggested (automatic) tags: 1 pt, dashed.
+    static let dash: [CGFloat] = [4, 3]
+}
+
+/// Spacing: multiples of 4 only.
+enum Space {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 8
+    static let s: CGFloat = 12
+    static let m: CGFloat = 16
+    static let l: CGFloat = 20
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+    static let xxxl: CGFloat = 40
+    static let huge: CGFloat = 48
+    /// Card padding (16 × 14) and the compact version (12 × 10).
+    static let card = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+    static let cardCompact = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+}
+
+/// Shadows: a close, faint contact shadow (holds the edge) + a soft ambient one. Every `.shadow(…)` in the UI goes
+/// through `.elevation(_:)` (exceptions: Bibi's animations, the share card). At night shadows hardly show, so the
+/// layers are told apart by their 1 pt borders.
+enum Elevation {
+    /// Selected chips, number / star / count badges.
+    case raised
+    /// Cards, Bibi's bubble, the Photos / museum buttons, the editor panel.
+    case card
+    /// The toast banner, the crop loupe.
+    case floating
+    /// Prints: on the fridge (HungPrint), on the editor stage (PrintShadow), the sticky note.
+    case print
+    /// Small thumbnails (小圖, the sticky note's photo): one layer, since a page can hold hundreds.
+    case printSmall
+    /// Controls drawn over the artwork itself (the compare line and knob, crop corners): a dark edge in both looks,
+    /// so they read on white paper and on dark photos alike.
+    case overImage
+}
+
+struct ElevationModifier: ViewModifier {
+    let level: Elevation
+
+    private static let warm = (light: UInt32(0x5A3214), dark: UInt32(0x000000))
+    private static let paper = (light: UInt32(0x3C2814), dark: UInt32(0x000000))
+
+    private static func tone(_ c: (light: UInt32, dark: UInt32), _ alpha: CGFloat, _ darkAlpha: CGFloat) -> Color {
+        Color(c.light, c.dark, alpha: alpha, darkAlpha: darkAlpha)
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch level {
+        case .raised:
+            content.shadow(color: Self.tone(Self.warm, 0.10, 0.30), radius: 2, y: 1)
+        case .card:
+            content
+                .shadow(color: Self.tone(Self.warm, 0.08, 0.25), radius: 1, y: 1)
+                .shadow(color: Self.tone(Self.warm, 0.10, 0.35), radius: 8, y: 4)
+        case .floating:
+            content
+                .shadow(color: Self.tone(Self.warm, 0.06, 0), radius: 1, y: 1)
+                .shadow(color: Self.tone(Self.warm, 0.14, 0.50), radius: 20, y: 10)
+        case .print:
+            content
+                .shadow(color: Self.tone(Self.paper, 0.22, 0.45), radius: 1.5, y: 1)
+                .shadow(color: Self.tone(Self.paper, 0.18, 0.35), radius: 10, y: 6)
+        case .printSmall:
+            content.shadow(color: Self.tone(Self.paper, 0.18, 0.40), radius: 1.5, y: 1)
+        case .overImage:
+            content.shadow(color: Color.black.opacity(0.32), radius: 3, y: 1)
+        }
+    }
+}
+
+extension View {
+    /// The shadow for this layer (see `Elevation`). Put it outside any `.environment(\.colorScheme, .light)`, so a cream
+    /// card still casts a night shadow at night.
+    func elevation(_ level: Elevation) -> some View {
+        modifier(ElevationModifier(level: level))
+    }
+
+    /// A cream paper card (說明牌, 拍照小技巧, 備份提醒, 看範例, notices): `card` fill, 1 pt `cardLine`, the `card`
+    /// shadow. The paper and its text stay in the light look at night; the shadow follows the real look.
+    /// Tape or magnets go on after this, so the card's shadow doesn't fall from them.
+    func paperCard(radius: CGFloat = Radius.m, elevation level: Elevation = .card) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return self
+            .background(shape.fill(Palette.card))
+            .overlay(shape.strokeBorder(Palette.cardLine, lineWidth: Border.hairline))
+            .environment(\.colorScheme, .light)
+            .elevation(level)
+    }
+
+    /// A card on the wall or under the editor stage (自動判斷, 這張好像收過了, 孩子說, 在最近刪除裡): `surface` fill,
+    /// 1 pt `line`, the `raised` shadow.
+    func surfaceCard(radius: CGFloat = Radius.m, elevation level: Elevation = .raised) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return self
+            .background(shape.fill(Palette.surface))
+            .overlay(shape.strokeBorder(Palette.line, lineWidth: Border.hairline))
+            .elevation(level)
+    }
+
+    /// A navigation title in the kitchen font. iOS 26+'s glass bar ignores `UINavigationBarAppearance`'s title font
+    /// (iOS 18 honours it), so the title is also drawn as the principal item; `navigationTitle` stays for the back
+    /// button, VoiceOver and the app switcher. Not for screens whose principal slot holds something else (the editor).
+    func fmNavigationTitle(_ title: Text) -> some View {
+        self
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    NavigationTitleText(title: title)
+                }
+            }
+    }
+}
+
+/// The principal-slot title (`fmNavigationTitle`).
+struct NavigationTitleText: View {
+    let title: Text
+
+    var body: some View {
+        title
+            .font(.fmBody(true))
+            .foregroundStyle(Palette.title)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: Numbers that must not break off their words (UI polish 12/31)
+
+enum CJKType {
+    private static let nbsp: Character = "\u{00A0}"
+    private static let wordJoiner: Character = "\u{2060}"
+
+    /// 「收 1 張」「清掉 3 個」「あと3枚」: the number never ends up on another line than the words around it. The spaces
+    /// next to a number become no-break spaces (U+00A0); a number touching a letter gets a word joiner (U+2060, no
+    /// width) on that side. Chinese and Japanese only — English and everything else comes back unchanged.
+    /// The bundled fonts have neither character; iOS falls back to the system font for them (same width as a space /
+    /// none), and VoiceOver reads the text the same.
+    static func bindNumbers(_ s: String, cjk: Bool = AppLanguage.isCJK) -> String {
+        guard cjk, s.contains(where: Self.isDigit) else { return s }
+        let chars = Array(s)
+        var out: [Character] = []
+        out.reserveCapacity(chars.count + 8)
+        var i = 0
+        while i < chars.count {
+            guard Self.isDigit(chars[i]) else {
+                out.append(chars[i])
+                i += 1
+                continue
+            }
+            var j = i
+            while j < chars.count, Self.isDigit(chars[j]) { j += 1 }
+            // Left side: the character before the number is already in `out`.
+            if let left = out.last {
+                if left == " " {
+                    out[out.count - 1] = nbsp
+                } else if !Self.isBreakNeutral(left) {
+                    out.append(wordJoiner)
+                }
+            }
+            out.append(contentsOf: chars[i..<j])
+            // Right side.
+            if j < chars.count {
+                let right = chars[j]
+                if right == " " {
+                    out.append(nbsp)
+                    j += 1
+                } else if !Self.isBreakNeutral(right) {
+                    out.append(wordJoiner)
+                }
+            }
+            i = j
+        }
+        return String(out)
+    }
+
+    private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
+
+    /// Whitespace (a line may break there anyway) or a binder already.
+    private static func isBreakNeutral(_ c: Character) -> Bool {
+        c == nbsp || c == wordJoiner || c.isWhitespace
     }
 }
 

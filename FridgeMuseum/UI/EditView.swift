@@ -424,7 +424,7 @@ struct EditView: View {
                     Image(systemName: "camera")
                     Text("重拍")
                 }
-                .font(.fm(16, bold: true))
+                .font(.fmCallout(true))
                 .foregroundStyle(Palette.ink)
                 .fixedSize()
             }
@@ -445,7 +445,7 @@ struct EditView: View {
     // MARK: Stage
 
     private var stage: some View {
-        let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)
         return GeometryReader { geo in
             let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - 72))
             ZStack {
@@ -467,28 +467,28 @@ struct EditView: View {
                     .padding(.leading, 18).padding(.top, 60)
             }
         }
+        // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 10 pt from the stage edge;
+        // 對比 / 完成選取 while on are teal with `onAccent` text.
         .overlay(alignment: .topLeading) {
             if artwork.isSample {
                 Text("範例")
-                    .font(.fm(15, bold: true))
+                    .font(.fmSubhead(true))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
                     .padding(.horizontal, 14)
-                    .frame(height: 36)
+                    .frame(minHeight: 36)
                     .background(Capsule().fill(Palette.chip))
-                    .padding(12)
+                    .padding(10)
             } else if !artwork.isKept, tool == nil, !pickingParts, !compare {
                 // 不要這張: throw a capture away without reopening the camera (asks first).
                 Button { confirmDiscard = true } label: {
-                    Label("不要這張", systemImage: "trash")
-                        .font(.fm(15, bold: true))
-                        .foregroundStyle(Palette.red)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(Capsule().fill(Palette.surface))
-                        .overlay(Capsule().strokeBorder(Palette.red, lineWidth: 2))
+                    StagePill(title: Text("不要這張"), ink: Palette.red, accent: Palette.red) {
+                        Image(systemName: "trash")
+                    }
                 }
                 .buttonStyle(.plain)
-                .padding(12)
+                .accessibilityLabel(Text("不要這張"))
+                .padding(10)
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -496,31 +496,22 @@ struct EditView: View {
                 Button {
                     withAnimation(.spring(duration: 0.3)) { pickingParts.toggle() }
                 } label: {
-                    Label(pickingParts ? "完成選取" as LocalizedStringKey : "點選要留的部分",
-                          systemImage: pickingParts ? "checkmark" : "hand.tap")
-                        .font(.fm(15, bold: true))
-                        .foregroundStyle(pickingParts ? Color.white : Palette.tealInk)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(Capsule().fill(pickingParts ? Palette.teal : Palette.surface))
-                        .overlay(Capsule().strokeBorder(Palette.teal, lineWidth: 2))
+                    StagePill(title: pickingParts ? Text("完成選取") : Text("點選要留的部分"), on: pickingParts) {
+                        Image(systemName: pickingParts ? "checkmark" : "hand.tap")
+                    }
                 }
                 .buttonStyle(.plain)
-                .padding(12)
+                .accessibilityLabel(pickingParts ? Text("完成選取") : Text("點選要留的部分"))
+                .padding(10)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if pickingParts, tool == nil {
                 Button { model.keepAllParts() } label: {
-                    Text("全部保留")
-                        .font(.fm(15, bold: true))
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(Capsule().fill(Palette.surface))
+                    StagePill(title: Text("全部保留"), ink: Palette.ink, accent: nil)
                 }
                 .buttonStyle(.plain)
-                .padding(12)
+                .padding(10)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -528,16 +519,14 @@ struct EditView: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { compare.toggle() }
                 } label: {
-                    Label("對比", systemImage: "rectangle.split.2x1")
-                        .font(.fm(15, bold: true))
-                        .foregroundStyle(compare ? Color.white : Palette.tealInk)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(Capsule().fill(compare ? Palette.teal : Palette.surface))
-                        .overlay(Capsule().strokeBorder(Palette.teal, lineWidth: 2))
+                    StagePill(title: Text("對比"), on: compare) {
+                        Image(systemName: "rectangle.split.2x1")
+                    }
                 }
                 .buttonStyle(.plain)
-                .padding(12)
+                .accessibilityLabel(Text("對比"))
+                .accessibilityAddTraits(compare ? .isSelected : [])
+                .padding(10)
             }
         }
     }
@@ -589,10 +578,10 @@ struct EditView: View {
                         let r = CGRect(x: rect.minX + part.bounds.minX * rect.width, y: rect.minY + part.bounds.minY * rect.height,
                                        width: part.bounds.width * rect.width, height: part.bounds.height * rect.height)
                             .intersection(rect)
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(part.isRemoved ? Palette.red : Palette.mark,
                                           style: StrokeStyle(lineWidth: 3, dash: part.isRemoved ? [7, 6] : []))
-                            .background(RoundedRectangle(cornerRadius: 10).fill(part.isRemoved ? Palette.red.opacity(0.12) : Color.clear))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(part.isRemoved ? Palette.red.opacity(0.12) : Color.clear))
                             .overlay(alignment: .topLeading) {
                                 Image(systemName: part.isRemoved ? "minus.circle.fill" : "checkmark.circle.fill")
                                     .font(.system(size: 20, weight: .bold))
@@ -654,9 +643,9 @@ struct EditView: View {
         } else if model.failed {
             VStack(spacing: 12) {
                 Image("bibi-oops").resizable().scaledToFit().frame(height: 150)
-                Text("這張照片處理不了").font(.fmDisplay(20)).foregroundStyle(Palette.doorInk)
+                Text("這張照片處理不了").font(.fmTitle3).foregroundStyle(Palette.doorInk)
                 Text(model.recipe.kind == .flat ? "可以試試「裁切」對準紙張四角，或改成勞作。" as LocalizedStringKey : "可以試試改成畫作，或重拍一張。")
-                    .font(.fm(14.5)).foregroundStyle(Palette.doorMuted).multilineTextAlignment(.center)
+                    .font(.fmFootnote()).foregroundStyle(Palette.doorMuted).multilineTextAlignment(.center)
                 Button { model.render() } label: {
                     Label("再試一次", systemImage: "arrow.clockwise")
                 }
@@ -670,12 +659,12 @@ struct EditView: View {
                 HStack(spacing: 10) {
                     ProgressView().tint(Palette.teal)
                     Text(model.recipe.kind == .craft ? "AI 去背中…" as LocalizedStringKey : "處理中…")
-                        .font(.fm(17, bold: true))
+                        .font(.fmBody(true))
                         .foregroundStyle(Palette.ink)
                 }
                 .padding(.horizontal, 22)
-                .frame(height: 50)
-                .background(Capsule().fill(Palette.surface).shadow(color: Palette.shadow, radius: 5, y: 3))
+                .frame(minHeight: 50)
+                .background(Capsule().fill(Palette.surface).elevation(.card))
             }
             .frame(width: size.width, height: size.height)
         }
@@ -781,10 +770,10 @@ struct EditView: View {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                 Text(verbatim: "\(Int((stageZoom.scale * 100).rounded()))%")
             }
-            .font(.fm(14, bold: true))
+            .font(.fmFootnote(true))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(minHeight: 34)
             .background(Capsule().fill(Palette.chip))
         }
         .buttonStyle(.plain)
@@ -1088,7 +1077,7 @@ struct EditView: View {
                     VStack(spacing: 6) {
                         RoundKnob(systemImage: t.systemImage, selected: tool == t, size: 54)
                         Text(verbatim: t.title)
-                            .font(.fm(13.5, bold: true))
+                            .font(.fmCaption(true))
                             .foregroundStyle(tool == t ? Palette.tealInk : Palette.muted)
                     }
                     .frame(maxWidth: .infinity)
@@ -1267,18 +1256,18 @@ struct DuplicateNotice: View {
                 .padding(3)
                 .background(Palette.print)
                 .rotationEffect(.degrees(-4))
-                .shadow(color: Palette.printShadow.opacity(0.6), radius: 3, y: 2)
+                .elevation(.printSmall)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("這張好像收過了")
-                    .font(.fm(15.5, bold: true))
+                    .font(.fmSubhead(true))
                     .foregroundStyle(Palette.ink)
                 Text(verbatim: existing.duplicateCaption)
-                    .font(.fm(13.5))
+                    .font(.fmCaption())
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
                 // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry their
-                // own 5 pt of tap area above and below, so no extra gap here.)
+                // own 4 pt of tap area above and below, so no extra gap here.)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         peekButton
@@ -1292,46 +1281,22 @@ struct DuplicateNotice: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 5)   // + the pills' 5 pt tap margin = the 10 pt the card had
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Palette.surface)
-                .shadow(color: Palette.shadow, radius: 4, y: 2)
-        )
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 8)   // + the pills' 4 pt tap margin = 12
+        .surfaceCard()
         // .contain so VoiceOver reaches 看一下 and 不要這張 separately.
         .accessibilityElement(children: .contain)
     }
 
     private var peekButton: some View {
-        Button(action: onPeek) {
-            Text("看一下")
-                .font(.fm(14.5, bold: true))
-                .foregroundStyle(Palette.onTeal)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(Palette.teal))
-                .hintCardTapArea()
-        }
-        .buttonStyle(.plain)
+        Button(action: onPeek) { Text("看一下") }
+            .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
     }
 
     private var discardButton: some View {
-        Button(action: onDiscard) {
-            Text("不要這張")
-                .font(.fm(14.5, bold: true))
-                .foregroundStyle(Palette.red)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .overlay(Capsule().strokeBorder(Palette.red, lineWidth: 1.5))
-                .hintCardTapArea()
-        }
-        .buttonStyle(.plain)
+        Button(action: onDiscard) { Text("不要這張") }
+            .buttonStyle(CardPillStyle(look: .outlined(Palette.red, fill: nil)))
     }
 }
 
@@ -1348,12 +1313,12 @@ struct DuplicatePeekSheet: View {
                     ArtworkImage(artwork: existing)
                         .padding(6)
                         .background(Palette.print)
-                        .shadow(color: Palette.printShadow, radius: 8, y: 4)
+                        .elevation(.print)
                         .frame(maxHeight: 340)
                     Placard(artwork: existing)
                         .padding(.horizontal, 24)
                     Text("已經在美術館裡了。兩張都想留，就按「收進這次」。")
-                        .font(.fm(14.5))
+                        .font(.fmFootnote())
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1366,18 +1331,18 @@ struct DuplicatePeekSheet: View {
                 .padding(20)
             }
             .background(Palette.surface)
-            .navigationTitle(Text("已經收過的作品"))
+            .fmNavigationTitle(Text("已經收過的作品"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("關閉").font(.fm(17, bold: true)) }
+                    Button { dismiss() } label: { Text("關閉").font(.fmBody(true)) }
                         .tint(Palette.tealInk)
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(30)
+        .presentationCornerRadius(Radius.xl)
     }
 }
 
@@ -1405,7 +1370,7 @@ struct PrintShadow: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
-            content.shadow(color: Palette.printShadow, radius: 8, y: 4)
+            content.elevation(.print)
         } else {
             content
         }
@@ -1431,10 +1396,10 @@ struct StageChip: View {
 
     var body: some View {
         Text(verbatim: text)
-            .font(.fm(14, bold: true))
+            .font(.fmFootnote(true))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .background(Capsule().fill(Palette.chip))
     }
 }
@@ -1445,7 +1410,7 @@ struct CompareDivider: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.white).frame(width: 3, height: height).shadow(color: .black.opacity(0.3), radius: 2)
+            Rectangle().fill(.white).frame(width: 3, height: height).elevation(.overImage)
             Circle().fill(.white).frame(width: 44, height: 44)
                 .overlay(Circle().strokeBorder(Color(0x2B2E4A, 0x2B2E4A), lineWidth: 2))
                 .overlay(
@@ -1456,7 +1421,7 @@ struct CompareDivider: View {
                     .font(.system(size: 13, weight: .heavy))
                     .foregroundStyle(Color(0x2B2E4A, 0x2B2E4A))
                 )
-                .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+                .elevation(.overImage)
         }
         .frame(width: 44, height: height)
         .allowsHitTesting(false)
@@ -1494,7 +1459,7 @@ struct CornerHandle: View {
             .frame(width: active ? 30 : 26, height: active ? 30 : 26)
             .overlay(Circle().strokeBorder(Palette.mark, lineWidth: 5))
             .overlay(Circle().strokeBorder(Palette.markEdge, lineWidth: 1).padding(-1))
-            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            .elevation(.overImage)
             .frame(width: 52, height: 52)
             .contentShape(Circle())
     }
@@ -1533,7 +1498,7 @@ struct Loupe: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().strokeBorder(.white, lineWidth: 4))
-        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+        .elevation(.floating)
         .accessibilityHidden(true)
     }
 }

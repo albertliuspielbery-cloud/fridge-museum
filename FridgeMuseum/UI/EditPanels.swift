@@ -23,7 +23,7 @@ struct CropPanel: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("拉直").font(.fm(15.5, bold: true)).foregroundStyle(Palette.ink)
+                    Text("拉直").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
                     Spacer(minLength: 4)
                     ValueBadge(text: "\(Int(model.recipe.straightenDegrees.rounded()))°")
                 }
@@ -57,7 +57,7 @@ struct RecipeSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(verbatim: title).font(.fm(16.5, bold: true)).foregroundStyle(Palette.ink)
+                Text(verbatim: title).font(.fmCallout(true)).foregroundStyle(Palette.ink)
                 Spacer()
                 ValueBadge(text: "\(Int((value * 100).rounded()))")
             }
@@ -67,7 +67,7 @@ struct RecipeSlider: View {
                 .accessibilityLabel(Text(verbatim: title))
                 .accessibilityValue(Text(verbatim: "\(Int((value * 100).rounded()))"))
             if let footnote {
-                Text(verbatim: footnote).font(.fm(13.5)).foregroundStyle(Palette.muted)
+                Text(verbatim: footnote).font(.fmCaption()).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -86,9 +86,9 @@ struct AdjustPanel: View {
                 RecipeSlider(title: String(localized: "色彩鮮豔"), value: $model.recipe.vivid) { model.render(debounceMilliseconds: 120) }
                 Toggle(isOn: $model.recipe.removeSpecks) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自動清掉紙上的小黑點").font(.fm(16.5, bold: true)).foregroundStyle(Palette.ink)
+                        Text("自動清掉紙上的小黑點").font(.fmCallout(true)).foregroundStyle(Palette.ink)
                         if model.recipe.removeSpecks && model.specksRemoved > 0 {
-                            Text("這張清掉了 \(model.specksRemoved) 個").font(.fm(13.5)).foregroundStyle(Palette.muted)
+                            Text("這張清掉了 \(model.specksRemoved) 個").font(.fmCaption()).foregroundStyle(Palette.muted)
                         }
                     }
                 }
@@ -96,7 +96,7 @@ struct AdjustPanel: View {
             } else {
                 RecipeSlider(title: String(localized: "去背範圍"), value: $model.recipe.sensitivity) { model.render(debounceMilliseconds: 200) }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("背景").font(.fm(16.5, bold: true)).foregroundStyle(Palette.ink)
+                    Text("背景").font(.fmCallout(true)).foregroundStyle(Palette.ink)
                     HStack(spacing: 14) {
                         ForEach(CraftBackground.allCases) { bg in
                             Button {
@@ -110,8 +110,8 @@ struct AdjustPanel: View {
                                               : AnyShapeStyle(Color(bg.color)))
                                         .frame(width: 38, height: 38)
                                         .overlay(Circle().strokeBorder(model.recipe.background == bg ? Palette.teal : Palette.line,
-                                                                       lineWidth: model.recipe.background == bg ? 3 : 1.5))
-                                    Text(verbatim: bg.title).font(.fm(12)).foregroundStyle(Palette.muted)
+                                                                       lineWidth: model.recipe.background == bg ? Border.selection : Border.hairline))
+                                    Text(verbatim: bg.title).font(.fmCaption2()).foregroundStyle(Palette.muted)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -121,7 +121,7 @@ struct AdjustPanel: View {
                     }
                 }
                 Toggle(isOn: $model.recipe.shadow) {
-                    Text("加上自然陰影").font(.fm(16.5, bold: true)).foregroundStyle(Palette.ink)
+                    Text("加上自然陰影").font(.fmCallout(true)).foregroundStyle(Palette.ink)
                 }
                 .tint(Palette.track)
             }
@@ -144,13 +144,13 @@ struct SoftSegmented<Value: Hashable>: View {
                     withAnimation(.spring(duration: 0.25)) { selection = option.0 }
                 } label: {
                     Text(verbatim: option.1)
-                        .font(.fm(15.5, bold: true))
+                        .font(.fmSubhead(true))
                         .foregroundStyle(selected ? Palette.tealInk : Palette.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background {
-                            if selected { Capsule().fill(Palette.surface).shadow(color: Palette.shadow, radius: 3, y: 2) }
+                            if selected { Capsule().fill(Palette.surface).elevation(.raised) }
                         }
                         .contentShape(Capsule())
                 }
@@ -178,7 +178,7 @@ struct BrushPanel: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("筆刷大小").font(.fm(16.5, bold: true)).foregroundStyle(Palette.ink)
+                    Text("筆刷大小").font(.fmCallout(true)).foregroundStyle(Palette.ink)
                     Spacer()
                     ValueBadge(text: "\(Int(brushSize))")
                 }
@@ -225,7 +225,7 @@ struct LabelSheet: View {
                         .overlay(alignment: .top) { Tape(style: .dots, width: 110, angle: -3).offset(y: 12) }
                     Text(app.sync.isActive ? "這是掛在冰箱上的作品說明牌。名字和生日只記在你的裝置和你自己的 iCloud，下次不用再填。" as LocalizedStringKey
                          : "這是掛在冰箱上的作品說明牌。名字和生日只會記在這支手機上，下次不用再填。")
-                        .font(.fm(14.5)).foregroundStyle(Palette.muted)
+                        .font(.fmFootnote()).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(alignment: .top, spacing: 12) {
@@ -242,7 +242,7 @@ struct LabelSheet: View {
                     }
                     field("作品日期") {
                         DatePicker(selection: edited(\.capturedAt), in: ...Date(), displayedComponents: .date) {
-                            Text(verbatim: artwork.placardTerm).font(.fm(14.5, bold: true)).foregroundStyle(Palette.teal)
+                            Text(verbatim: artwork.placardTerm).font(.fmFootnote(true)).foregroundStyle(Palette.teal)
                         }
                         .tint(Palette.teal)
                     }
@@ -254,7 +254,7 @@ struct LabelSheet: View {
                     }
                     field("錄音") { VoiceNoteRow(artwork: artwork) }
                     Toggle(isOn: $model.recipe.caption) {
-                        Text("在圖片下方加上名字、年齡、日期").font(.fm(15.5, bold: true)).foregroundStyle(Palette.ink)
+                        Text("在圖片下方加上名字、年齡、日期").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
                     }
                     .tint(Palette.track)
                 }
@@ -262,18 +262,18 @@ struct LabelSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.surface)
-            .navigationTitle(Text("作品說明牌"))
+            .fmNavigationTitle(Text("作品說明牌"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("完成").font(.fm(17, bold: true)) }
+                    Button { dismiss() } label: { Text("完成").font(.fmBody(true)) }
                         .tint(Palette.tealInk)
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(30)
+        .presentationCornerRadius(Radius.xl)
         .overlay(alignment: .topLeading) { if DemoMode.scene("label") { ReadyMarker() } }
         // Edits are marked in the field bindings (`edited`); these only save.
         .onChange(of: artwork.capturedAt) { try? modelContext.save() }
@@ -296,7 +296,7 @@ struct LabelSheet: View {
 
     private func field<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.fm(14.5)).foregroundStyle(Palette.muted)
+            Text(title).font(.fmFootnote()).foregroundStyle(Palette.muted)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -318,10 +318,10 @@ struct LabelSheet: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.muted)
             }
-            .font(.fm(16))
+            .font(.fmCallout())
             .padding(.horizontal, 14)
-            .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2))
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
         }
     }
 
@@ -331,10 +331,10 @@ struct LabelSheet: View {
             BirthdayEditor(child: child)
         } else {
             Text("先選小朋友")
-                .font(.fm(15)).foregroundStyle(Palette.faint)
+                .font(.fmSubhead()).foregroundStyle(Palette.faint)
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2))
+                .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
         }
     }
 
@@ -377,7 +377,7 @@ struct BirthdayEditor: View {
                     try? modelContext.save()
                 } label: {
                     Label("填生日", systemImage: "birthday.cake")
-                        .font(.fm(15, bold: true))
+                        .font(.fmSubhead(true))
                         .foregroundStyle(Palette.tealInk)
                 }
                 .buttonStyle(.plain)
@@ -386,7 +386,7 @@ struct BirthdayEditor: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 48)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2))
+        .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
     }
 }
 
@@ -394,11 +394,11 @@ extension View {
     /// Cream rounded field (the web's form inputs).
     func kitchenField() -> some View {
         self
-            .font(.fm(16))
+            .font(.fmCallout())
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surface2))
+            .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
     }
 }
 
@@ -412,7 +412,7 @@ struct TagEditor: View {
             if !tags.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(tags, id: \.self) { tag in
-                        Chip(title: "#\(tag)", systemImage: "xmark", selected: true, tint: Palette.green) {
+                        Chip(title: "#\(tag)", systemImage: "xmark", selected: true, tint: Palette.accentGreen) {
                             tags.removeAll { $0 == tag }
                         }
                         .accessibilityLabel(Text("移除標籤 \(tag)"))
@@ -426,7 +426,7 @@ struct TagEditor: View {
                     .submitLabel(.done)
                 Button(action: addDraft) {
                     // Own key: 加入 alone is the Family Museum's Join (en Join / ja 参加). zh-Hant still shows 加入.
-                    Text("tag.add").font(.fm(15, bold: true))
+                    Text("tag.add").font(.fmSubhead(true))
                 }
                 .buttonStyle(SoftPillStyle())
                 .frame(width: 80)
@@ -517,11 +517,11 @@ struct VoiceNoteRow: View {
                 } label: {
                     Label(recorder.isRecording ? "停止錄音" as LocalizedStringKey : "錄下孩子的介紹",
                           systemImage: recorder.isRecording ? "stop.circle.fill" : "mic.fill")
-                        .font(.fm(15.5, bold: true))
-                        .foregroundStyle(recorder.isRecording ? Color.white : Palette.ink)
+                        .font(.fmSubhead(true))
+                        .foregroundStyle(recorder.isRecording ? Palette.onAccent : Palette.ink)
                         .padding(.horizontal, 16)
-                        .frame(height: 44)
-                        .background(Capsule().fill(recorder.isRecording ? Palette.red : Palette.surface2))
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(recorder.isRecording ? Palette.accentRed : Palette.surface2))
                 }
                 .buttonStyle(.plain)
 
@@ -539,10 +539,10 @@ struct VoiceNoteRow: View {
                 if recorder.isTranscribing { ProgressView() }
             }
             if !artwork.voiceTranscript.isEmpty {
-                Text(verbatim: "「\(artwork.voiceTranscript)」").font(.fm(14)).foregroundStyle(Palette.muted)
+                Text(verbatim: "「\(artwork.voiceTranscript)」").font(.fmFootnote()).foregroundStyle(Palette.muted)
             }
             if let msg = recorder.message {
-                Text(verbatim: msg).font(.fm(13)).foregroundStyle(Palette.warn)
+                Text(verbatim: msg).font(.fmCaption()).foregroundStyle(Palette.warn)
             }
         }
     }
