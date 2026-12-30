@@ -70,6 +70,16 @@ SPLIT_SURE_HEIGHT = 0.05
 TABLE_TOP_HEIGHT = 0.15
 TABLE_TOP_AREA = 0.4
 TABLE_TOP_EDGE = 0.5
+# 1.6 (fix/v16-kind): "furniture-sized" is the outline's REAL size when it can be worked out — its corners on the plane
+# of its own readings, through the lens's field of view (focal length / long side of the frame: the photo's EXIF, else
+# the depth camera's calibration, else ASSUMED_FOCAL = the 1x camera, 24 mm equivalent): a table top when its longer
+# side is >= TABLE_TOP_SPAN (a coffee table ~70 cm, a big cardboard-box craft ~30 cm). An outline that runs off the
+# photo (edge >= TABLE_TOP_EDGE) shows only part of itself: still a table top, as before. No real size (the plane isn't
+# metric at its corners): the old area rule (>= TABLE_TOP_AREA of the photo).
+TABLE_TOP_SPAN = 0.5
+ASSUMED_FOCAL = 24 * 1.25 / 43.27
+# port only (check.py's "as in 1.5" runs): no real size (the area rule) and the middle-of-photo cross-check on table tops
+V15_TABLE_RULE = False
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -203,7 +213,36 @@ def subject_mask(w, h, quad):
     return ((fx >= CENTER_MARGIN) & (fx <= 1 - CENTER_MARGIN) & (fy >= CENTER_MARGIN) & (fy <= 1 - CENTER_MARGIN)).astype(np.uint8)
 
 
-def evaluate(m, quad, base, trusted=True, on_top=False):
+def outline_size(m, quad, subject, focal):
+    """KindClassifier.outlineSize: the outline's real size in metres (longer side, shorter side) — its corners on the
+    plane fitted to the readings inside it, through a pinhole camera whose focal length over the frame's long side is
+    `focal` (principal point in the middle). Opposite sides are averaged. None when the plane can't be fitted or isn't
+    metric (5 cm … 10 m) at a corner."""
+    f = fit(m, list(np.nonzero(subject)[0]))
+    if f is None or not focal or focal <= 0:
+        return None
+    w, h = m.w, m.h
+    L = float(max(w, h))
+    pts = []
+    for (x, y) in quad:
+        d = pdisp(f['plane'], x, y)
+        if not d > 0:
+            return None
+        z = 1 / d
+        if not (0.05 <= z <= 10):
+            return None
+        pts.append(((x - 0.5) * (w / L) / focal * z, (y - 0.5) * (h / L) / focal * z, z))
+
+    def side(i):
+        a, b = pts[i], pts[(i + 1) % 4]
+        dx, dy, dz = a[0] - b[0], a[1] - b[1], a[2] - b[2]
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+    sides = [side(i) for i in range(4)]
+    a, b = (sides[0] + sides[2]) / 2, (sides[1] + sides[3]) / 2
+    return max(a, b), min(a, b)
+
+
+def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
     w, h, n = m.w, m.h, m.w * m.h
     s = dict(base)
     subject = subject_mask(w, h, quad)
@@ -408,11 +447,22 @@ def evaluate(m, quad, base, trusted=True, on_top=False):
             s['objectTop'] = True
             objtop_unsure = True
         h = s.get('objectTopHeight')
-        if h is not None and h >= TABLE_TOP_HEIGHT and (quad_area(quad) >= TABLE_TOP_AREA or s['edge'] >= TABLE_TOP_EDGE):
-            # 12/10 round 6: furniture-sized — a table top (the floor is the ring), not an object's top
-            s['objectTop'] = False
-            s['tableTopHeight'] = h
-            return unsure('tableTop', s)
+        if h is not None and h >= TABLE_TOP_HEIGHT:
+            # 12/10 round 6: furniture-sized — a table top (the floor is the ring), not an object's top. 1.6: by its
+            # real size (TABLE_TOP_SPAN) when known; running off the photo still counts; else the old area rule
+            size = None if V15_TABLE_RULE else outline_size(m, quad, subject, focal)
+            if size is not None:
+                s['outlineLong'], s['outlineShort'] = size
+            if s['edge'] >= TABLE_TOP_EDGE:
+                furniture = True
+            elif size is not None:
+                furniture = size[0] >= TABLE_TOP_SPAN
+            else:
+                furniture = quad_area(quad) >= TABLE_TOP_AREA
+            if furniture:
+                s['objectTop'] = False
+                s['tableTopHeight'] = h
+                return unsure('tableTop', s)
     if tallArea or tallPeak:
         if quad is not None and s['objectTop']:
             # the outline is the top of an object (round 4): judged as that object, no sheet checks
@@ -480,7 +530,10 @@ def map_stats(m):
     return dict(median=med, spread=(q(0.98) - q(0.02)) / med, near=q(0.98), far=q(0.02))
 
 
-def classify(depth, paper_quad, trusted=True, focus=None):
+def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
+    """`focal`: focal length / long side of the frame (PhotoInfo.focalOverLongSide, else the depth calibration's);
+    None = ASSUMED_FOCAL (the 1x camera)."""
+    focal = focal or ASSUMED_FOCAL
     m = depth.downsampled(MAP_EDGE)
     base = dict(size=f"{m.w}x{m.h}")
     ms = map_stats(m)
@@ -490,10 +543,13 @@ def classify(depth, paper_quad, trusted=True, focus=None):
     if ms['spread'] < MIN_SPREAD:
         return unsure('flatMap', base)
     quad = paper_quad if (paper_quad is not None and 0.05 <= quad_area(paper_quad) <= 0.97) else None
-    r = evaluate(m, quad, base, trusted)
+    r = evaluate(m, quad, base, trusted, focal=focal)
     if quad is not None and r['reason'] == 'tableTop':
-        t = evaluate(m, quad, base, trusted, on_top=True)
+        t = evaluate(m, quad, base, trusted, on_top=True, focal=focal)
         t['s']['tableTopHeight'] = r['s']['tableTopHeight']
+        for k in ('outlineLong', 'outlineShort'):
+            if k in r['s']:
+                t['s'][k] = r['s'][k]
         r = t
     if quad is not None:
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
@@ -520,7 +576,8 @@ def classify(depth, paper_quad, trusted=True, focus=None):
                     elif c['kind'] == 'craft' and c['conf'] >= SUGGEST:
                         r = judged_on_middle(c, r)
                         r['conf'] = min(r['conf'], UNCERTAIN)
-            if r['kind'] == 'flat':
+            # (1.6: not for a table top — the tall thing in the middle of the photo is that table, seen from its floor)
+            if r['kind'] == 'flat' and (V15_TABLE_RULE or 'tableTopHeight' not in r['s']):
                 c = evaluate(m, None, base)
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])

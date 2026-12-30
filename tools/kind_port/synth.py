@@ -33,3 +33,68 @@ def quad(x0, y0, x1, y1):
 
 
 SHEET = quad(0.2, 0.2, 0.8, 0.8)
+
+
+# ---- 1.6 (fix/v16-kind): scenes built through a pinhole camera (KindV16Tests.V16Scene), so an outline's real size is
+# known: the lens is KindClassifier.assumedFocal (focal length / long side of the frame, the 1x camera, 24 mm eq.)
+F1X = 24 * 1.25 / 43.27
+
+
+def p_ray(x, y, w, h, focal=F1X):
+    """Normalized photo point → the ray's X/Z, Y/Z (principal point in the middle, square pixels)."""
+    L = max(w, h)
+    return (x - 0.5) * (w / L) / focal, (y - 0.5) * (h / L) / focal
+
+
+def p_proj(X, Y, Z, w, h, focal=F1X):
+    L = max(w, h)
+    return 0.5 + X / Z * focal / (w / L), 0.5 + Y / Z * focal / (h / L)
+
+
+def box_from_above(width, length, tall, top, cols=120, rows=160, inset=0.01, noise=0.004, shift=0.0):
+    """A cardboard-box craft `width` x `length` (across x, along y), `tall` metres, seen from straight above: its top
+    `top` metres from the camera, the table `top + tall`, its centre `shift` metres left of the optical axis. Returns
+    the map and the detector's outline on its top (`inset` in from the edges, cut at the photo's edges)."""
+    zt = top + tall
+
+    def height(x, y):
+        xn, yn = p_ray(x, y, cols, rows)
+        return tall if abs(xn * top + shift) <= width / 2 and abs(yn * top) <= length / 2 else 0.0
+    m = smap(columns=cols, rows=rows, noise=noise, table=lambda x, y: 1 / zt, height=height)
+    hx, hy = width / 2 - inset, length / 2 - inset
+    q = [p_proj(-hx - shift, -hy, top, cols, rows), p_proj(hx - shift, -hy, top, cols, rows),
+         p_proj(hx - shift, hy, top, cols, rows), p_proj(-hx - shift, hy, top, cols, rows)]
+    return m, [(min(1.0, max(0.0, a)), min(1.0, max(0.0, b))) for a, b in q]
+
+
+def coffee_table(sin_t, cos_t, cam, legs=0.42, long=0.70, deep=0.45, cols=160, rows=120, things=None, noise=0.006):
+    """A `long` x `deep` table top `legs` high, the camera `cam` above the floor pitched down (sin_t, cos_t), the table
+    centred on the optical axis, its long side across the photo. `things(u, v)`: extra height on the top (u across,
+    v away from the camera, metres from its centre). Returns the map, the detector's outline on the top (1 cm in) and a
+    function placing a rectangle (u0, v0, u1, v1) of the top in the photo."""
+    ht = cam - legs
+    z0 = ht / sin_t
+
+    def floor(x, y):
+        xn, yn = p_ray(x, y, cols, rows)
+        return (cos_t * yn + sin_t) / cam
+
+    def height(x, y):
+        xn, yn = p_ray(x, y, cols, rows)
+        den = cos_t * yn + sin_t
+        if den <= 0:
+            return 0.0
+        z = ht / den
+        u = z * xn
+        v = -z * yn * sin_t + (z - z0) * cos_t
+        if abs(u) > long / 2 or abs(v) > deep / 2:
+            return 0.0
+        return 1 / floor(x, y) - z + (things(u, v) if things else 0.0)
+    m = smap(columns=cols, rows=rows, noise=noise, table=floor, height=height)
+
+    def place(u0, v0, u1, v1):
+        def at(u, v):
+            return p_proj(u, -v * sin_t, z0 + v * cos_t, cols, rows)
+        return [at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)]
+    q = place(-long / 2 + 0.01, -deep / 2 + 0.01, long / 2 - 0.01, deep / 2 - 0.01)
+    return m, q, place

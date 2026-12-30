@@ -30,6 +30,11 @@ import Foundation
 // 12/9 fourth round: a stuffed heart under the brightness detector's outline floated wholesale above the table and was
 // read as a sheet on a book, vetoed, and nothing was asked: such an outline is an object's top now (`objectTopHeight`:
 // at least 3.5 cm, a real height — review: 10 % of the distance let drawings on a book switch at 1×).
+//
+// 1.6 (fix/v16-kind): "furniture-sized" (12/10 round 6: a coffee table's top under the detector's outline) is the
+// outline's real size now — its corners on the plane of its own readings, through the lens's field of view
+// (`outlineSize`, `tableTopSpan` 50 cm): a 16–20 cm cardboard-box craft (~30 cm) seen from straight above, its top
+// filling the photo, was taken for a table and neither switched nor asked.
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -130,6 +135,10 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// 12/10 round 6: the outline floated this high and was furniture-sized — a table top (`KindClassifier.tableTopHeight`);
     /// the verdict is about what lies on it, measured on its own plane.
     var tableTopHeight: Double?
+    /// 1.6: the floating outline's real size (metres, longer and shorter side: `KindClassifier.outlineSize`), when it
+    /// was worked out (it floated ≥ `tableTopHeight` and the plane under its corners is metric).
+    var outlineLong: Double?
+    var outlineShort: Double?
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -199,9 +208,13 @@ struct KindScores: Sendable, Equatable, Encodable {
                 out.append(String(format: "outline floats ~%.1fcm → middle of photo, ask only", h * 100))
             }
             if judgedOnMiddle, outlineOnObject { out.append("judged on the middle of the photo") }
+            let size = outlineLong.flatMap { l in outlineShort.map { String(format: " ~%.0f×%.0fcm,", l * 100, $0 * 100) } } ?? ""
             if let t = tableTopHeight {
-                out.append(String(format: "outline floats ~%.1fcm, furniture-sized → a table top: judged on its own plane",
-                                  t * 100))
+                out.append(String(format: "outline floats ~%.1fcm,%@ furniture-sized → a table top: judged on its own plane",
+                                  t * 100, size))
+            } else if !size.isEmpty {
+                out.append(String(format: "outline%@ under %.0fcm → no table", String(size.dropLast()),
+                                  KindClassifier.tableTopSpan * 100))
             }
         } else {
             out.append("depth none")
@@ -483,6 +496,15 @@ enum KindClassifier {
     static let tableTopHeight = 0.15
     static let tableTopArea = 0.4
     static let tableTopEdge = 0.5
+    /// 1.6 (fix/v16-kind): "furniture-sized" by the outline's REAL size when it can be worked out (`outlineSize`): its
+    /// longer side ≥ `tableTopSpan` (a coffee table ~70 cm; a big cardboard-box craft ~30 cm, 16–20 cm tall, seen from
+    /// straight above, its top filling ≥ 40 % of the photo, was taken for a table: no switch, no question). An outline
+    /// running off the photo (`highAtEdge` ≥ `tableTopEdge`) shows only part of itself: still a table top, as in round 6.
+    /// No real size (no metric plane at its corners): the round-6 area rule (≥ `tableTopArea` of the photo).
+    static let tableTopSpan = 0.5
+    /// The lens when neither the photo's EXIF nor the depth calibration says (focal length / long side of the frame):
+    /// the 1× camera, 24 mm equivalent — depth only comes from it (or a Portrait photo).
+    static let assumedFocal = 24 * 1.25 / 43.27
     static let strongInliers = 0.7
     static let strongObject = 0.05
     static let strongHeight = 0.035
@@ -543,11 +565,15 @@ enum KindClassifier {
 
         let usable: Quad? = paperQuad.flatMap { q -> Quad? in q.isConvex && q.area >= 0.05 && q.area <= 0.97 ? q : nil }
         let quad: Quad? = aligned ? usable : nil
-        var result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base)
+        // 1.6: the lens's field of view, for the outline's real size (`outlineSize`).
+        let focal = photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal
+        var result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, focal: focal)
         if quad != nil, result.reason == "tableTop" {
             // 12/10 round 6: the outline is a table top (the ring is the floor): judge what lies on it, on its plane.
-            var onTop = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, onTop: true)
+            var onTop = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, onTop: true, focal: focal)
             onTop.scores.tableTopHeight = result.scores.tableTopHeight
+            onTop.scores.outlineLong = result.scores.outlineLong
+            onTop.scores.outlineShort = result.scores.outlineShort
             result = onTop
         }
         if !aligned, usable != nil {
@@ -586,9 +612,11 @@ enum KindClassifier {
                         }
                     }
                 }
-                if result.kind == .flat {
+                if result.kind == .flat, result.scores.tableTopHeight == nil {
                     // A flat outline with something tall in the middle of the photo: the "sheet" may be the face of an
                     // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
+                    // (1.6: not on a table top — the tall thing in the middle of the photo is that table itself, seen
+                    // from its floor, when the whole table is in the photo; round 6's ran off it.)
                     let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                     let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
                     if center.kind == .craft, center.confidence >= bar {
@@ -660,10 +688,34 @@ enum KindClassifier {
         return z >= 0.05 && z <= 10 ? z : nil
     }
 
+    /// 1.6 (fix/v16-kind): an outline's real size in metres (its longer and shorter side; opposite sides averaged) —
+    /// its corners put on the plane fitted to the readings at `points` (the readings inside it), through a pinhole
+    /// camera whose focal length over the frame's long side is `focal` (principal point in the middle; the map has the
+    /// photo's aspect ratio). nil when no plane fits or it isn't metric (`metricDistance`) at a corner. A coffee table
+    /// seen from standing height ≈ 0.7–1 m, a cardboard-box craft ≈ 0.3 m.
+    static func outlineSize(_ map: DepthMap, quad: Quad, points: [Int], focal: Double) -> (long: Double, short: Double)? {
+        guard focal > 0, let fit = TablePlane.fit(map, points: points) else { return nil }
+        let long = Double(max(map.width, map.height))
+        let ax = Double(map.width) / long, ay = Double(map.height) / long
+        var corners: [(Double, Double, Double)] = []
+        for p in quad.points {
+            guard let z = metricDistance(fit.plane.disparity(x: p.x, y: p.y)) else { return nil }
+            corners.append(((p.x - 0.5) * ax / focal * z, (p.y - 0.5) * ay / focal * z, z))
+        }
+        func side(_ i: Int) -> Double {
+            let a = corners[i], b = corners[(i + 1) % 4]
+            let dx = a.0 - b.0, dy = a.1 - b.1, dz = a.2 - b.2
+            return (dx * dx + dy * dy + dz * dz).squareRoot()
+        }
+        let across = (side(0) + side(2)) / 2, down = (side(1) + side(3)) / 2
+        return (max(across, down), min(across, down))
+    }
+
     /// One region's verdict: the sheet (`quad`), or the middle of the photo (nil). `outlineTrusted`: see `classify`.
     /// `onTop`: the outline is a table top (`tableTopHeight`): its own readings are the plane (12/10 round 6).
+    /// `focal`: focal length / long side of the frame, for the outline's real size (1.6, `outlineSize`).
     private static func evaluate(_ map: DepthMap, quad: Quad?, outlineTrusted: Bool, base: KindScores,
-                                 onTop: Bool = false) -> KindSuggestion {
+                                 onTop: Bool = false, focal: Double = assumedFocal) -> KindSuggestion {
         let w = map.width, h = map.height, n = w * h
         var s = base
 
@@ -968,12 +1020,28 @@ enum KindClassifier {
                 s.outlineOnObject = true
                 objectTopUnsure = true
             }
-            // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor).
-            if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight,
-               q.area >= tableTopArea || s.highAtEdge >= tableTopEdge {
-                s.outlineOnObject = false
-                s.tableTopHeight = top
-                return .unsure("tableTop", basis: .depth, scores: s)
+            // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor). 1.6: by
+            // its real size when known (`tableTopSpan`); one running off the photo still is; else the round-6 area rule.
+            if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight {
+                var subjectIndices: [Int] = []
+                subjectIndices.reserveCapacity(subjectCount)
+                for i in 0..<n where subject[i] != 0 { subjectIndices.append(i) }
+                let size = outlineSize(map, quad: q, points: subjectIndices, focal: focal)
+                s.outlineLong = size?.long
+                s.outlineShort = size?.short
+                let furniture: Bool
+                if s.highAtEdge >= tableTopEdge {
+                    furniture = true
+                } else if let size {
+                    furniture = size.long >= tableTopSpan
+                } else {
+                    furniture = q.area >= tableTopArea
+                }
+                if furniture {
+                    s.outlineOnObject = false
+                    s.tableTopHeight = top
+                    return .unsure("tableTop", basis: .depth, scores: s)
+                }
             }
         }
         if tallArea || tallPeak {

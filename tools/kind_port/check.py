@@ -15,7 +15,7 @@ from synth import smap, dome, quad, SHEET  # noqa: E402
 import classify as K  # noqa: E402
 import cutout as C  # noqa: E402
 import paper as PP  # noqa: E402
-from port import components  # noqa: E402
+from port import components, quad_area  # noqa: E402
 
 fails = 0
 
@@ -1166,6 +1166,86 @@ alt = PP.sheet_around_detector(A4_DRAWING, [dict(quad=A3_MAT, source='rectangles
                                             dict(quad=OWN, source='document', score=0.78)], ASPECT)
 expect(f"…with Vision's own box of the drawing ({PP.quad_area(OWN) / PP.quad_area(A4_DRAWING):.2f}x): that one",
        alt is not None and alt['quad'] == OWN)
+
+
+# ---- 1.6 (fix/v16-kind): furniture by the outline's real size (KindV16Tests) ----
+from synth import box_from_above, coffee_table, F1X  # noqa: E402
+
+
+def v15(fn):
+    """Runs fn with the 1.5 table-top rule (12/10 round 6): >= 15 cm and (>= 40 % of the photo or off its edge); the
+    middle-of-photo cross-check also on table tops."""
+    K.V15_TABLE_RULE = True
+    try:
+        return fn()
+    finally:
+        K.V15_TABLE_RULE = False
+
+
+def cm(v):
+    return f"{v * 100:.0f}" if v is not None else "?"
+
+
+# a big cardboard-box craft (16–20 cm, ~30 cm wide) seen from straight above, its top filling >= 40 % of the photo
+for wd, ln, tall, top in ((0.30, 0.30, 0.18, 0.35), (0.30, 0.30, 0.16, 0.35), (0.30, 0.30, 0.20, 0.35),
+                          (0.30, 0.40, 0.18, 0.40)):
+    m, q = box_from_above(wd, ln, tall, top)
+    fn = (lambda m=m, q=q: K.classify(m, q, trusted=False))
+    o, r = v15(fn), fn()
+    s_ = r['s']
+    expect(f"box {cm(wd)}x{cm(ln)} cm, {cm(tall)} cm tall, from above (outline {quad_area(q) * 100:.0f} %): 1.5 "
+           f"{o['reason']} {K.action(o, 'flat')}; now ~{cm(s_.get('outlineLong'))}x{cm(s_.get('outlineShort'))} cm → "
+           f"{r['kind']} {r['reason']} {r['conf']:.2f} {K.action(r, 'flat')}",
+           quad_area(q) >= K.TABLE_TOP_AREA and 'tableTopHeight' in o['s'] and K.action(o, 'flat') == 'keep'
+           and 'tableTopHeight' not in s_ and s_.get('objectTop') and K.action(r, 'flat') == 'switch'
+           and abs(s_['outlineLong'] - (max(wd, ln) - 0.02)) < 0.02 and abs(s_['outlineShort'] - (min(wd, ln) - 0.02)) < 0.02
+           and skips_outline(r))
+# the same box cut by the photo's edge: only part of it shows — still a table top (as in 1.5; known trade-off)
+m, q = box_from_above(0.30, 0.30, 0.18, 0.35, shift=0.12)
+r = K.classify(m, q, trusted=False)
+expect(f"box running off the photo's left edge (outline {quad_area(q) * 100:.0f} %, ~{cm(r['s'].get('outlineLong'))}x"
+       f"{cm(r['s'].get('outlineShort'))} cm of it in the photo): still a table top, as in 1.5 ({r['reason']})",
+       'tableTopHeight' in r['s'] and r['s']['outlineLong'] < K.TABLE_TOP_SPAN and K.action(r, 'flat') == 'keep')
+# a 70 x 45 cm coffee table, the whole of it in the photo, from standing height and crouching
+A4 = (-0.20, -0.105, 0.097, 0.105)
+for name, sin_t, cos_t, cam in (("standing (1.30 m, 53°)", 0.8, 0.6, 1.30), ("crouching (1.02 m, 74°)", 0.96, 0.28, 1.02)):
+    def mags(u, v):
+        return 0.02 if 0.22 <= u <= 0.33 and -0.12 <= v <= 0.1 else 0.0
+    m, q, place = coffee_table(sin_t, cos_t, cam, things=mags)
+    fn = (lambda m=m, q=q: K.classify(m, q, trusted=False))
+    o, r = v15(fn), fn()
+    s_ = r['s']
+    expect(f"coffee table, {name} (outline {quad_area(q) * 100:.0f} %): 1.5 {o['kind']} {o['reason']} "
+           f"{K.action(o, 'flat')}; now ~{cm(s_.get('outlineLong'))}x{cm(s_.get('outlineShort'))} cm, floats "
+           f"~{cm(s_.get('tableTopHeight'))} cm → a table top: {r['kind']} {r['reason']} {r['conf']:.2f}, no question",
+           r['kind'] == 'flat' and K.action(r, 'flat') == 'keep' and s_.get('tableTopHeight', 0) >= K.TABLE_TOP_HEIGHT
+           and s_['planeSource'] == 'top' and not s_.get('objectTop') and not skips_outline(r)
+           and abs(s_['outlineLong'] - 0.68) < 0.03 and abs(s_['outlineShort'] - 0.43) < 0.03
+           and not (o['kind'] == 'flat' and K.action(o, 'flat') == 'keep'))
+    a4 = place(*A4)
+    if quad_area(a4) >= 0.05:   # (from standing, the A4 is under 5 % of the photo: no outline the check would use)
+        sheet = K.classify(m, a4, trusted=False)
+        expect(f"…the A4 drawing's own outline on it ({quad_area(a4) * 100:.0f} %) lies flat ({sheet['reason']}): "
+               f"the render straightens that one",
+               sheet['kind'] != 'craft' and K.float_class(sheet) is None and not sheet['s'].get('fallback')
+               and 'tableTopHeight' not in sheet['s'])
+
+    def craft(u, v):
+        rr = math.sqrt((u - 0.08) * (u - 0.08) + v * v) / 0.1
+        return mags(u, v) + (0.12 * math.sqrt(1 - rr * rr) if rr < 1 else 0.0)
+    m2, q2, _ = coffee_table(sin_t, cos_t, cam, things=craft)
+    r = K.classify(m2, q2, trusted=False)
+    expect(f"…a 12 cm craft standing on it: {r['kind']} {r['reason']} {r['conf']:.2f} (switch)",
+           r['kind'] == 'craft' and K.action(r, 'flat') == 'switch' and r['s'].get('tableTopHeight'))
+# the lens: the photo's own (EXIF) when known, else the 1x camera's — the same here
+m, q, _ = coffee_table(0.8, 0.6, 1.30)
+for f_, tag in ((F1X, "the 1x lens"), (None, "no lens info (assumed 1x)")):
+    r = K.classify(m, q, trusted=False, focal=f_)
+    expect(f"coffee table, {tag}: ~{cm(r['s'].get('outlineLong'))} cm → table top", 'tableTopHeight' in r['s'])
+# no metric plane at the corners (disparity in other units): no size → the 1.5 area rule
+big = DepthMap(m.w, m.h, m.d * 100)
+expect("non-metric depth: no real size (outline_size → None)",
+       K.outline_size(big.downsampled(K.MAP_EDGE), q, (np.ones(m.w * m.h, dtype=np.uint8)), F1X) is None)
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)
