@@ -17,6 +17,8 @@ struct RootView: View {
     @State private var showSyncIntro = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var app = app
@@ -39,15 +41,19 @@ struct RootView: View {
         }
         .overlay(alignment: .top) {
             if let toast = app.toast {
+                // 1.6: iPad (regular width) keeps the banner at 560 pt, centred; with Reduce Motion it fades in.
                 ToastBanner(toast: toast)
+                    .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
                     .padding(.horizontal, 14)
                     .padding(.top, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
+                                ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
                     .id(toast.id)
                     .onTapGesture { app.toast = nil }
             }
         }
-        .animation(.spring(duration: 0.35, bounce: 0.3), value: app.toast)
+        .animation(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
+                   ? .spring(duration: 0.35, bounce: 0.3) : .easeInOut(duration: 0.25), value: app.toast)
         .sensoryFeedback(trigger: app.toast) { _, new in
             guard let new else { return nil }
             switch new.style {
@@ -210,12 +216,22 @@ struct ToastBanner: View {
         HStack(spacing: 12) {
             switch toast.style {
             case .hung:
-                Image("bibi-cheer").resizable().scaledToFit().frame(width: 74, height: 74)
+                // 1.6 冰冰動畫: the kept artwork shrinks into Bibi, who wiggles (waves with confetti at a milestone).
+                CelebrationBibi(flyImage: toast.flyImage, milestone: toast.milestone)
+                    .frame(width: 74, height: 74)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     if let headline = toast.headline {
                         CrayonText(text: headline, size: 30)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
+                    }
+                    if let milestone = toast.milestone {
+                        // 1.6: which milestone it is — shown (and read by VoiceOver) with or without the animation.
+                        Text("美術館第 \(milestone) 件作品！")
+                            .font(.fm(14.5, bold: true, relativeTo: .subheadline))
+                            .foregroundStyle(Palette.tealInk)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(verbatim: toast.text)
                         .font(.fm(14.5))
@@ -235,9 +251,10 @@ struct ToastBanner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, toast.isCelebration ? 12 : 12)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Palette.surface))
+        // The shadow belongs to the card only (1.6: the confetti and the flying print carry none).
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Palette.surface)
+            .shadow(color: Palette.shadow, radius: 12, y: 6))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Palette.line, lineWidth: 1.5))
-        .shadow(color: Palette.shadow, radius: 12, y: 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isStaticText)
     }

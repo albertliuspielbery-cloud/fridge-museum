@@ -643,13 +643,26 @@ struct PanelCard<Content: View>: View {
     }
 }
 
-/// Bibi as a tiny hint-giver next to a line of text.
+/// Bibi as a tiny hint-giver next to a line of text. 1.6: Bibi bounces when the main message changes, hops when
+/// `hop` goes up (the editor's capture is ready) and breathes a little now and then (BibiHintFigure; still with
+/// Reduce Motion and in screenshot runs).
 struct BibiHint: View {
     var text: String
+    /// The main message without the line's extras (speck count, zoom tip): only this makes Bibi bounce. nil = `text`.
+    var motionKey: String? = nil
+    /// The line is 「冰冰正在整理這張作品…」 (no preview yet): Bibi stays still.
+    var waiting = false
+    /// Bumped by the editor when a fresh capture's first preview is ready (看起來可以了…).
+    var hop = 0
+    /// false while a tool, 比較 or part picking is open: no breathing.
+    var breathes = true
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image("bibi-mini").resizable().scaledToFit().frame(width: 30, height: 37).accessibilityHidden(true)
+            BibiHintFigure(state: BibiMotion.HintState(text: text, motionKey: motionKey ?? text, waiting: waiting, hop: hop),
+                           breathes: breathes)
+                .frame(width: 30, height: 37)
+                .accessibilityHidden(true)
             Text(verbatim: text)
                 .font(.fm(14.5, relativeTo: .footnote))
                 .foregroundStyle(Palette.muted)

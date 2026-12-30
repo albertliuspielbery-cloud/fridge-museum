@@ -118,7 +118,7 @@ enum DemoMode {
         if scenario == "home-empty" || scenario == OnboardingCoordinator.demoScene { return }
 
         let seeded = await seed(app: app, context: context)
-        if ["home-full", "success", "pending"].contains(scenario) {
+        if ["home-full", "success", "milestone", "pending"].contains(scenario) {
             for id in seeded.session { app.store.recordKeep(kind: .flat, artworkID: id) }
         }
         switch scenario {
@@ -131,10 +131,13 @@ enum DemoMode {
                     .filter(\.isInMuseum)
                 app.sessionArtworkIDs = kept.suffix(n).map(\.id)
             }
-        case "success":
+        case "success", "milestone":
             app.sessionArtworkIDs = seeded.session
+            // 1.6 `milestone` (UI review only, `only: milestone`): the banner at the museum's 10th artwork — still, as
+            // every demo screen (bibi-wave + 「美術館第 10 件作品！」, no confetti).
             app.show(String(localized: "這是第 \(seeded.session.count) 張，按快門拍下一張。"), style: .hung(count: seeded.session.count),
-                     headline: String(localized: "已掛上冰箱！"), seconds: 600)
+                     headline: String(localized: "已掛上冰箱！"), seconds: 600,
+                     milestone: scenario == "milestone" ? 10 : nil)
         case "pending":
             app.sessionArtworkIDs = seeded.session
         case "edit-flat", "crop", "crop-loupe", "adjust", "label", "kind-ask":

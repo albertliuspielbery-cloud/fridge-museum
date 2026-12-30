@@ -107,6 +107,10 @@ struct EditView: View {
     @State private var exportingDiagnostics = false
     @AppStorage(Diagnostics.enabledKey) private var diagnosticsOn = false
     @AppStorage(Diagnostics.kindScoresKey) private var showsKindScores = false
+    /// 1.6 冰冰動畫: bumped once when this capture's first preview is ready — Bibi hops in the hint line (`hintHop`).
+    @State private var readyHop = 0
+    /// The first preview has been seen (the hop was decided then, whether or not it played).
+    @State private var hoppedForReady = false
 
     init(artwork: Artwork) {
         _artwork = Bindable(artwork)
@@ -145,7 +149,8 @@ struct EditView: View {
                                  // 保持…: answered — the later, slower check must not ask again.
                                  kindTouched = true
                                  withAnimation(.easeInOut(duration: 0.2)) { self.kindAdvice = nil }
-                             })
+                             },
+                             playsIntro: !kindAdviceSeen)
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
                 .onAppear { kindAdviceAppeared(kindAdvice) }
@@ -154,7 +159,9 @@ struct EditView: View {
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
         } else {
-            BibiHint(text: hintText)
+            BibiHint(text: hintText, motionKey: hintMessage, waiting: hintIsWaiting, hop: hintHop,
+                     breathes: BibiMotion.mayBreathe(toolOpen: tool != nil, comparing: compare, pickingParts: pickingParts,
+                                                     waiting: hintIsWaiting))
                 .padding(.horizontal, Metrics.gutter + 4)
                 .animation(.easeInOut(duration: 0.2), value: hintText)
         }
@@ -231,7 +238,10 @@ struct EditView: View {
             }
         }
         .onChange(of: model.output != nil) { _, ready in
-            if ready { checkDuplicate() }
+            if ready {
+                checkDuplicate()
+                hopWhenReady()
+            }
         }
         .onDisappear { finishEditing() }
         .sheet(item: $diagnosticsExport) { files in
@@ -949,6 +959,31 @@ struct EditView: View {
         }
     }
 
+    /// 1.6 冰冰動畫: the first finished preview of a capture is on screen and calls for a hop. Counted into `hintHop`
+    /// in the very render where the ready message appears, so Bibi hops once instead of bouncing for the new text first.
+    private var hopIsDue: Bool {
+        model.output != nil
+            && BibiMotion.hopsWhenReady(isKept: artwork.isKept, notes: model.notes, alreadyHopped: hoppedForReady)
+    }
+
+    private var hintHop: Int { readyHop + (hopIsDue ? 1 : 0) }
+
+    /// The first finished preview: the hop is decided once, here (not over a problem note; the hint line may be hidden
+    /// by a card, then nothing shows). `hintHop` keeps the same value afterwards. Purely visual: nothing waits for it.
+    private func hopWhenReady() {
+        guard !hoppedForReady else { return }
+        let due = hopIsDue
+        hoppedForReady = true
+        if due { readyHop += 1 }
+    }
+
+    /// 1.6 冰冰動畫: a small copy of the preview (long edge 150 px) for the banner, where it shrinks into Bibi. nil when
+    /// Bibi can't move (Reduce Motion, screenshots): nothing would fly.
+    static func flyThumbnail(of preview: UIImage?, motionAllowed: Bool) -> UIImage? {
+        guard motionAllowed, let preview else { return nil }
+        return preview.preparingThumbnail(of: BibiMotion.flyThumbnailSize(for: preview.size))
+    }
+
     // MARK: 這張好像收過了
 
     /// The notice takes the hint line's place while no tool, compare or part picking needs that line.
@@ -981,7 +1016,30 @@ struct EditView: View {
 
     // MARK: Hint / tools / actions
 
+    /// The hint line as shown: the main message, then its extras (「兩指可以放大、移動」, 「已自動清掉 N 個小黑點」).
     private var hintText: String {
+        BibiMotion.joinHint(hintMessage, extras: hintExtras, cjk: AppLanguage.isCJK)
+    }
+
+    /// 1.6 冰冰動畫: the hint line is 「冰冰正在整理這張作品…」 (no preview yet) — Bibi stays still meanwhile.
+    private var hintIsWaiting: Bool {
+        tool != .crop && tool != .brush && model.output == nil
+    }
+
+    /// The extras at the end of the hint line. The speck count changes as 調整 re-renders, so Bibi doesn't react to
+    /// them (BibiHint's motionKey is `hintMessage`).
+    private var hintExtras: [String] {
+        var extras: [String] = []
+        if tool == .brush, showsZoomHint { extras.append(String(localized: "兩指可以放大、移動")) }
+        if model.recipe.kind == .flat, tool != .crop, !pickingParts, model.recipe.removeSpecks, model.specksRemoved > 0,
+           model.output != nil {
+            extras.append(String(localized: "已自動清掉 \(model.specksRemoved) 個小黑點"))
+        }
+        return extras
+    }
+
+    /// The hint line's main message, without the extras.
+    private var hintMessage: String {
         let flat = model.recipe.kind == .flat
         var t: String
         switch tool {
@@ -992,14 +1050,6 @@ struct EditView: View {
             if flat { t = String(localized: "在髒點上塗抹，會塗成白色。只建議用在空白紙面。") }
             else if brushMode == .restore { t = String(localized: "塗抹被誤刪的作品部分，把它補回來。") }
             else { t = String(localized: "塗抹要去掉的背景部分。") }
-            if showsZoomHint {
-                if AppLanguage.isCJK {
-                    if !t.hasSuffix("。") { t += " · " }
-                } else {
-                    t += " "
-                }
-                t += String(localized: "兩指可以放大、移動")
-            }
         default:
             if model.output == nil { t = String(localized: "冰冰正在整理這張作品，請稍等一下。") }
             else if pickingParts { t = String(localized: "點一下要留下或拿掉的部分，至少要留一個。") }
@@ -1013,14 +1063,6 @@ struct EditView: View {
             else if compare { t = String(localized: "左右拖曳白線，比較前後") }
             else if artwork.isKept && !artwork.isSample { t = String(localized: "改好了就存到手機或分享。修改會自動保存。") }
             else { t = String(localized: "看起來可以了，就存到手機或收進這次。") }
-        }
-        if flat, tool != .crop, !pickingParts, model.recipe.removeSpecks, model.specksRemoved > 0, model.output != nil {
-            if AppLanguage.isCJK {
-                if !t.hasSuffix("。") { t += " · " }
-            } else {
-                t += " "
-            }
-            t += String(localized: "已自動清掉 \(model.specksRemoved) 個小黑點")
         }
         return t
     }
@@ -1108,7 +1150,8 @@ struct EditView: View {
             Task { await Self.commit(model: model, artwork: artwork, app: app, context: context) }
         }
         // The kind on screen counts for the free quota (the commit above writes it back a moment later).
-        if app.keep(artwork, kind: model.recipe.kind, context: context) {
+        let preview = Self.flyThumbnail(of: model.output, motionAllowed: BibiMotion.isAllowed(reduceMotion: reduceMotion))
+        if app.keep(artwork, kind: model.recipe.kind, context: context, preview: preview) {
             advancesPendingWalk = true
             dismiss()
         }
@@ -1120,6 +1163,7 @@ struct EditView: View {
         isSaving = true
         let model = self.model, artwork = self.artwork, app = self.app, context = modelContext
         let wasPending = !artwork.isKept
+        let motionAllowed = BibiMotion.isAllowed(reduceMotion: reduceMotion)   // read now, not after the awaits
         Task {
             // The one-time upright check lands first, so the saved picture and the editor agree.
             if await model.autoOrient() { model.render() }
@@ -1129,7 +1173,8 @@ struct EditView: View {
                 await Self.commit(model: model, artwork: artwork, app: app, context: context,
                                   render: artwork.renderedImageData != nil)
             }
-            let ok = await app.saveToPhotos(artwork, context: context)
+            let preview = wasPending ? Self.flyThumbnail(of: model.output, motionAllowed: motionAllowed) : nil
+            let ok = await app.saveToPhotos(artwork, context: context, preview: preview)
             isSaving = false
             if ok && wasPending {
                 advancesPendingWalk = true

@@ -180,7 +180,7 @@ struct HomeView: View {
 
     private var demoReady: Bool {
         if DemoMode.scene("home-empty") { return true }
-        if DemoMode.scene("success") { return app.toast != nil && museum.allSatisfy { $0.thumbnailData != nil } && museum.count >= 6 }
+        if DemoMode.scene("success", "milestone") { return app.toast != nil && museum.allSatisfy { $0.thumbnailData != nil } && museum.count >= 6 }
         if DemoMode.scene("home-full", "pending") { return museum.count >= 6 && museum.allSatisfy { $0.thumbnailData != nil } }
         return false
     }

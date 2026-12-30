@@ -35,15 +35,12 @@ struct KindAdviceBanner: View {
     let onAccept: () -> Void
     /// suggested: keep the current kind.
     let onDismiss: () -> Void
+    /// 1.6: the first time the card shows for this answer, its icon turns into bibi-think for a moment (ThinkingKindIcon).
+    var playsIntro = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: advice.to == .craft ? "cube.fill" : "doc.richtext")
-                .font(.system(size: 19, weight: .bold))
-                .foregroundStyle(Palette.color(for: advice.to))
-                .frame(width: 42, height: 42)
-                .background(Circle().fill(Palette.color(for: advice.to).opacity(0.14)))
-                .accessibilityHidden(true)
+            ThinkingKindIcon(to: advice.to, playsIntro: playsIntro)
             VStack(alignment: .leading, spacing: 3) {
                 title
                     .font(.fm(15.5, bold: true))
