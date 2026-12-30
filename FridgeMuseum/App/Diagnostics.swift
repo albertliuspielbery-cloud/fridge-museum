@@ -8,17 +8,17 @@ enum Diagnostics {
     static let enabledKey = "diagnostics.enabled"
     /// Editor: the flat-vs-craft scores card; camera: the depth line.
     static let kindScoresKey = "diagnostics.kindScores"
-    /// Camera (fix/kind-realdata): a phone with the 0.5× / 1× choice opens at 1× (depth on) instead of 0.5×, for depth
-    /// test rounds. Applies when the camera opens.
-    static let mainLensTestKey = "diagnostics.cameraStartsMain"
-    /// Earlier builds' camera tests (`fix/camera-1x`'s 「相機改用 0.5 倍（測試用）」, 1.5.0's 「相機改用 1 倍主鏡頭」):
-    /// only cleared.
-    static let legacyKeys = ["diagnostics.cameraUltraWide", "diagnostics.cameraMainLens"]
+    /// Camera (fix/v16-camera): a phone with the 0.5× / 1× choice opens at 0.5× (no depth, as 1.5.0 did) instead of 1×,
+    /// to compare. Applies when the camera opens.
+    static let ultraWideTestKey = "diagnostics.cameraStartsUltraWide"
+    /// Earlier builds' camera tests (`fix/camera-1x`'s 「相機改用 0.5 倍（測試用）」, 1.5.0's 「相機改用 1 倍主鏡頭」,
+    /// fix/kind-realdata's 「相機改用 1 倍（測試用）」 — 1× is the default now): only cleared.
+    static let legacyKeys = ["diagnostics.cameraUltraWide", "diagnostics.cameraMainLens", "diagnostics.cameraStartsMain"]
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
     static var showsKindScores: Bool { isEnabled && UserDefaults.standard.bool(forKey: kindScoresKey) }
     /// Read by CameraController on its session queue (UserDefaults is thread-safe).
-    static var cameraStartsMain: Bool { isEnabled && UserDefaults.standard.bool(forKey: mainLensTestKey) }
+    static var cameraStartsUltraWide: Bool { isEnabled && UserDefaults.standard.bool(forKey: ultraWideTestKey) }
 
     static var isDebugBuild: Bool {
         #if DEBUG
@@ -59,7 +59,7 @@ enum Diagnostics {
     @MainActor
     static func disable() {
         let defaults = UserDefaults.standard
-        for key in [enabledKey, kindScoresKey, mainLensTestKey] + legacyKeys { defaults.removeObject(forKey: key) }
+        for key in [enabledKey, kindScoresKey, ultraWideTestKey] + legacyKeys { defaults.removeObject(forKey: key) }
         CaptureLog.clear()
     }
 
