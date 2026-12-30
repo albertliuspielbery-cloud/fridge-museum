@@ -466,11 +466,14 @@ enum CJKType {
     /// / 「拍第一張作品掛上來吧」) instead of leaving one character alone on the second line. Use as the fallback of a
     /// `ViewThatFits` whose first choice is the one-line text. English and text without a clause mark: unchanged.
     static func breakAfterFirstClause(_ s: String, cjk: Bool = AppLanguage.isCJK) -> String {
-        guard cjk, let i = s.firstIndex(where: { "，。、；：".contains($0) }), s.index(after: i) < s.endIndex else { return s }
+        guard cjk, let i = s.firstIndex(where: { clauseMarks.contains($0) }), s.index(after: i) < s.endIndex else { return s }
         var out = s
         out.insert("\n", at: out.index(after: i))
         return out
     }
+
+    /// Full-width ， 。 、 ； ： (escaped, so the string scanner doesn't take them for UI text).
+    private static let clauseMarks: Set<Character> = ["\u{FF0C}", "\u{3002}", "\u{3001}", "\u{FF1B}", "\u{FF1A}"]
 
     private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 
