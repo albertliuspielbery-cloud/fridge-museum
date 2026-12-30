@@ -143,6 +143,7 @@
 - **等畫面空下來**：相機、連拍、逐張看、編輯器開著、匯入中、全部存到照片進行中（`AppModel.holdsReviewPrompt`），或有任何彈出畫面（sheet、全螢幕、提示框、分享表單，用 UIKit 的 `presentedViewController` 判斷）、App 不在前景時先等。成功後至少 1.5 秒、而且畫面空了 1.2 秒才請求（收進後編輯器關掉、回到冰箱約 1 秒多）。收進的時刻最多等 15 秒（家長多半又去拍了），分享卡片最多等 5 分鐘（等分享表單和分享過去的 App 關掉）；等不到就放棄，下一次成功再試（沒請求就不記）。等的時候出錯或跳付費頁，就不請求。
 - 記錄都在 UserDefaults：`reviewPrompt.lastRequestedAt`、`reviewPrompt.lastRequestedVersion`、`reviewPrompt.firstSeenAt`、`reviewPrompt.keptCount`（每台裝置各自）。**沒有改資料模型，不用部署 CloudKit。**
 - 設定 › 關於：「支援與意見回饋」下面多一列「給冰箱美術館評分」（en「Rate My Fridge Museum」、ja「冷蔵庫美術館を評価する」），星星圖示、右邊小箭頭，和上面兩列同樣式；點了開 `https://apps.apple.com/app/id6827847598?action=write-review`。VoiceOver 唸「給冰箱美術館評分，連結」＋提示「會打開 App Store」；三列連結右邊的小箭頭改成 VoiceOver 不唸。iPad 的設定頁是同一個 List，不用另外排。
+- 截圖：「iOS Screenshots」的 `only` 填 `settings-about`（設定頁捲到「關於」），`device` 填 iphone 或 ipad；預設清單沒有。
 - **只能實機驗證**：TestFlight 裡評分視窗**不會**出現（Apple 的規定），要看實際畫面只能用 Debug 版（Xcode 裝的，會顯示、但送不出去）或上架後；收進第 5 件回到冰箱約 1.5 秒跳、分享卡片到 LINE 回來後才跳；設定那列在 iPhone、iPad 都能打開 App Store 的撰寫評論頁（App 已經上架，連結現在就能開）。測試版請求過一次後，同一台裝置換成 App Store 版的同一個版本不會再請求（資料沿用），這只影響測試的人。
 
 ### 1.5.0 學期制度（`fix/term-system`，已併入 `fix/v1.5`）

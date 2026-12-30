@@ -7,7 +7,8 @@ import XCTest
 /// PNGs go to $SHOTS_DIR (CI: TEST_RUNNER_SHOTS_DIR) and are also attached to the result bundle.
 final class ScreenshotTests: XCTestCase {
     /// The default set. More scenes are only taken when the workflow's `only` names them: pending, duplicates, trash,
-    /// and for the 1.5 UI review kind-switched, kind-ask (the editor's 畫作／勞作 card) and school-calendar (學期制度).
+    /// and for the 1.5 UI review kind-switched, kind-ask (the editor's 畫作／勞作 card) and school-calendar (學期制度);
+    /// 1.6: settings-about (Settings scrolled down to 關於, with 給冰箱美術館評分).
     static let allScenarios = [
         "home-empty", "home-full", "success", "edit-flat", "edit-craft", "crop-loupe", "adjust", "brush-craft",
         "label", "paywall", "museum", "museum-filter", "museum-small", "museum-large", "detail",
@@ -19,6 +20,8 @@ final class ScreenshotTests: XCTestCase {
         "home-color": ("home-full", ["-fridgeColor", "peach"]),
         "home-one": ("home-full", ["-FMDemoSessionCount", "1"]),
         "home-five": ("home-full", ["-FMDemoSessionCount", "5"]),
+        // 1.6: Settings scrolled to 關於 (給冰箱美術館評分). Only when `only` names it.
+        "settings-about": ("settings", []),
     ]
 
     private static var suffix: String {
@@ -77,8 +80,13 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         let ready = app.descendants(matching: .any)["fm.ready"].firstMatch
         let ok = ready.waitForExistence(timeout: 90)
+        // settings-about (1.6): 關於 is at the bottom of Settings.
+        if ok && scenario == "settings-about" {
+            let list = app.collectionViews.firstMatch
+            for _ in 0..<6 { list.swipeUp() }
+        }
         // Let animations, sheets and the last preview render settle.
-        Thread.sleep(forTimeInterval: scenario == "paywall" || scenario == "label" || scenario == "settings" ? 2.5 : 1.5)
+        Thread.sleep(forTimeInterval: ["paywall", "label", "settings", "settings-about"].contains(scenario) ? 2.5 : 1.5)
         let shot = XCUIScreen.main.screenshot()
         let name = "\(lang)-\(look)-\(scenario)\(landscape ? "-landscape" : "")\(ok ? "" : "-notready")"
         let attachment = XCTAttachment(screenshot: shot)
