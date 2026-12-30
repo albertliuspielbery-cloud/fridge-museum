@@ -445,8 +445,7 @@ struct EditView: View {
     // MARK: Stage
 
     private var stage: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)
-        return GeometryReader { geo in
+        GeometryReader { geo in
             let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - 72))
             ZStack {
                 if tool == .crop && model.recipe.kind == .flat && !cropShowsResult {
@@ -458,15 +457,7 @@ struct EditView: View {
             .frame(width: inner.width, height: inner.height)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
-        .background {
-            ZStack {
-                shape.fill(Palette.doorLo).offset(x: 9, y: 5)
-                shape.fill(tool == .crop ? Palette.doorCrop : Palette.door)
-                Capsule().fill(Palette.doorHi.opacity(0.7)).frame(width: 12, height: 110)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.leading, 18).padding(.top, 60)
-            }
-        }
+        .background { StageDoor(cropping: tool == .crop) }
         // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 10 pt from the stage edge;
         // 對比 / 完成選取 while on are teal with `onAccent` text.
         .overlay(alignment: .topLeading) {
