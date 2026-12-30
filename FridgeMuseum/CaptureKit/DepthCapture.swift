@@ -110,6 +110,11 @@ struct CameraDepthStatus: Sendable, Equatable {
     var lastSwitchMS: Int?
     /// The TestFlight 0.5× test made this session start at 0.5×.
     var ultraWideTest = false
+    /// fix/v16-camera: the constituents' minimum focus distances (mm; -1 unknown) and whether 1× too close may move
+    /// the camera to 0.5× (`CloseUpLensSwitch.ultraWideFocusesCloser`).
+    var ultraWideMinFocusMM: Int?
+    var mainMinFocusMM: Int?
+    var autoSwitchHelps = false
     /// The virtual device's constituent switching (auto / restricted / locked / unsupported), as reported with depth on
     /// or off: shows whether iOS may still move to the ultra-wide for close-ups.
     var switching = ""
@@ -132,6 +137,10 @@ struct CameraDepthStatus: Sendable, Equatable {
         var line = "depth \(state) · \(name) · \(framing) · ranges \(ranges)"
         if !switching.isEmpty { line += " · switch \(switching)" }
         if let lastSwitchMS { line += " · lens change \(lastSwitchMS)ms" }
+        if lens != nil {
+            if let uw = ultraWideMinFocusMM, let main = mainMinFocusMM { line += " · minFocus .5 \(uw)mm / 1× \(main)mm" }
+            if !autoSwitchHelps { line += " · auto .5 off" }
+        }
         if let activeLens { line += " · now \(Self.shortName(activeLens))" }
         if let lastPhotoDepth {
             line += " · last photo \(lastPhotoDepth ? "WITH" : "NO") depth"
@@ -150,10 +159,15 @@ extension CameraDepthStatus {
 
 /// fix/kind-realdata: at 1× with depth on, iOS keeps the main lens for close-ups, and a subject nearer than its
 /// minimum focus distance stays blurry. Seen from the lens: it sits at its nearest position (lensPosition ≈ 0; Apple:
-/// 0 = the shortest distance it can focus), or the autofocus keeps hunting. Since fix/v16-camera that moves the camera
-/// to 0.5× by itself (`CloseUpLensSwitch`); 「太近了，退後一點或點 .5」 is left for when it can't. Pure (unit-tested);
-/// CameraController feeds it from the analysed frames (~8 per second) while the camera shows 1×, and starts it afresh
-/// on every lens change.
+/// 0 = the shortest distance it can focus), or the autofocus keeps hunting. Since fix/v16-camera that can move the
+/// camera to 0.5× by itself (`switchesLens`, `CloseUpLensSwitch`); 「太近了，退後一點或點 .5」 is left for when it doesn't.
+/// Pure (unit-tested); CameraController feeds it from the analysed frames (~8 per second) while the camera shows 1×,
+/// and starts it afresh on every lens change.
+///
+/// fix/v16-camera review: nothing counts in the first `warmUp` seconds after a (re)start (the camera just opened, the
+/// parent just tapped 1: a focus that hasn't started yet), and frames more than `maxGap` apart mean the camera was
+/// paused (background, a call, the lock screen) — it starts afresh then, so timers from before the pause can't make
+/// the first frame back look like seconds of hunting.
 struct CloseFocusDetector: Sendable, Equatable {
     /// lensPosition at or under this: the lens is at its nearest focus.
     static let nearLimit: Float = 0.03
@@ -164,10 +178,28 @@ struct CloseFocusDetector: Sendable, Equatable {
     /// Clear again after this long clearly off the limit (by `clearMargin`) and settled.
     static let clearFor = 0.6
     static let clearMargin: Float = 0.1
+    /// fix/v16-camera: seconds after a (re)start before anything accumulates — the same second as
+    /// `CloseUpLensSwitch.settle`.
+    static let warmUp = CloseUpLensSwitch.settle
+    /// Frames further apart than this (seconds; they come every ~0.12 s): the camera was paused — start afresh.
+    static let maxGap = 0.5
+    /// fix/v16-camera: hunting moves the camera to 0.5× only when the lens sat this near or nearer on average while it
+    /// hunted. Further out it is more likely a plain or dim scene at a normal distance (white paper on a white table):
+    /// then only the hint, so depth isn't thrown away. 0.2 ≈ the near end of where a whole A4 sheet fits at 1×
+    /// (25–30 cm), if lensPosition runs roughly with dioptres from a ~20 cm minimum (Apple doesn't document the scale;
+    /// the one real 1× close-up in the capture logs had 0.12 and was sharp).
+    static let huntNearLimit: Float = 0.2
 
     private(set) var tooClose = false
+    /// The current 「太近了」 may move the camera to 0.5×: the lens sat at its nearest focus, or hunted near it. Once true
+    /// it stays true until `tooClose` clears (no flapping); hunting further out alone leaves it false (hint only).
+    private(set) var switchesLens = false
+    private var startedAt: Double?
+    private var lastUpdate: Double?
     private var nearSince: Double?
     private var adjustingSince: Double?
+    private var adjustingSum = 0.0
+    private var adjustingCount = 0
     private var clearSince: Double?
 
     mutating func reset() { self = CloseFocusDetector() }
@@ -175,19 +207,34 @@ struct CloseFocusDetector: Sendable, Equatable {
     /// `now` in seconds (any monotonic clock). Returns `tooClose`.
     @discardableResult
     mutating func update(lensPosition: Float, adjusting: Bool, now: Double) -> Bool {
+        if let last = lastUpdate, now - last > Self.maxGap || now < last { reset() }
+        lastUpdate = now
+        let start = startedAt ?? now
+        startedAt = start
+        guard now - start >= Self.warmUp else { return tooClose }    // false: nothing has accumulated since the start
         if lensPosition <= Self.nearLimit {
             if nearSince == nil { nearSince = now }
         } else {
             nearSince = nil
         }
         if adjusting {
-            if adjustingSince == nil { adjustingSince = now }
+            if adjustingSince == nil {
+                adjustingSince = now
+                adjustingSum = 0
+                adjustingCount = 0
+            }
+            adjustingSum += Double(lensPosition)
+            adjustingCount += 1
         } else {
             adjustingSince = nil
+            adjustingSum = 0
+            adjustingCount = 0
         }
+        let pinned = nearSince.map { now - $0 >= Self.pinnedFor } ?? false
+        let hunting = adjustingSince.map { now - $0 >= Self.huntingFor } ?? false
+        let huntingNear = hunting && adjustingCount > 0
+            && adjustingSum / Double(adjustingCount) <= Double(Self.huntNearLimit)
         if !tooClose {
-            let pinned = nearSince.map { now - $0 >= Self.pinnedFor } ?? false
-            let hunting = adjustingSince.map { now - $0 >= Self.huntingFor } ?? false
             if pinned || hunting {
                 tooClose = true
                 clearSince = nil
@@ -203,6 +250,11 @@ struct CloseFocusDetector: Sendable, Equatable {
                 clearSince = nil
             }
         }
+        if !tooClose {
+            switchesLens = false
+        } else if pinned || huntingNear {
+            switchesLens = true
+        }
         return tooClose
     }
 }
@@ -215,8 +267,12 @@ struct CloseFocusDetector: Sendable, Equatable {
 ///   refuses 0.5× isn't asked again and again; Bibi says 「太近了，退後一點或點 .5」 then.
 /// - Never while a photo is being taken, a lens switch is under way or the system has paused the camera: it waits and
 ///   happens right after, if it is still too close (a 「太近了」 that went away meanwhile disarms it).
-/// - Not in the first `settle` seconds at 1× (the camera just opened, or the parent just tapped 1), so a focus that
-///   hasn't started yet doesn't move the camera; an armed switch happens as soon as that time is up.
+/// - Not in the first `settle` seconds at 1× (the camera just opened, the parent just tapped 1, or the camera came back
+///   from a pause), so a focus that hasn't started yet doesn't move the camera. `CloseFocusDetector` doesn't even start
+///   counting before then (`warmUp`); this is the backstop.
+/// - Only a signal that says the lens is really near (its nearest focus, or hunting near it — `switchesLens`) arms it,
+///   and only where the ultra-wide focuses closer than the main lens (`ultraWideFocusesCloser`). Otherwise Bibi only
+///   says 「太近了，退後一點或點 .5」.
 /// - Once at 0.5× it stays there for this camera visit: no switching back by itself. The parent's tap on 1 goes back
 ///   to 1×; a new 「太近了」 there switches again.
 struct CloseUpLensSwitch: Sendable, Equatable {
@@ -278,6 +334,18 @@ struct CloseUpLensSwitch: Sendable, Equatable {
         armed = false
         mainSince = nil
         lensChanged(to: lens, now: now)
+    }
+
+    /// The camera came back from a pause (background, a call, the lock screen): at 1× the settle time starts afresh.
+    mutating func restartSettle(now: Double) {
+        if mainSince != nil { mainSince = now }
+    }
+
+    /// Whether moving to 0.5× helps a close-up at all: the ultra-wide must focus (the ultra-wide of iPhone 11–15, not
+    /// Pro, is fixed-focus) and closer than the main lens (`minimumFocusDistance`, mm; ≤ 0 = unknown → no).
+    static func ultraWideFocusesCloser(ultraWideMinMM: Int?, ultraWideAutoFocus: Bool, mainMinMM: Int?) -> Bool {
+        guard ultraWideAutoFocus, let uw = ultraWideMinMM, let main = mainMinMM, uw > 0, main > 0 else { return false }
+        return uw < main
     }
 }
 

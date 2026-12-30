@@ -111,9 +111,10 @@ struct CameraScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { camera.turnTorchOff() }
         }
-        // fix/v16-camera: VoiceOver hears the automatic move to 0.5× too (the hint changes without focus moving).
-        .onChange(of: camera.autoSwitchNotice) { _, on in
-            guard on else { return }
+        // fix/v16-camera: VoiceOver hears the automatic move to 0.5× too (the hint changes without focus moving) — once
+        // the switch has really landed at 0.5× (`CloseUpLensSwitch.count` counts only those).
+        .onChange(of: camera.closeUp.count) { old, new in
+            guard new > old else { return }
             UIAccessibility.post(notification: .announcement,
                                  argument: NSAttributedString(string: String(localized: "太近了，已切到 .5"),
                                                               attributes: [.accessibilitySpeechQueueAnnouncement: true]))
@@ -193,8 +194,8 @@ struct CameraScreen: View {
         switch (app.captureKind, camera.paperFound) {
         // fix/v16-camera: 1× was too close and the camera moved to 0.5× by itself — say so for a moment, first.
         case _ where camera.autoSwitchNotice && camera.lens == .ultraWide: text = "太近了，已切到 .5"
-        // fix/kind-realdata: at 1× (depth) the main lens can't focus as close as 0.5× (iOS's macro), and the automatic
-        // switch didn't happen (the camera stayed at 1×).
+        // fix/kind-realdata: at 1× (depth) the main lens can't focus as close as 0.5× (iOS's macro), and there is no
+        // automatic switch (the lens only hunts well out, the ultra-wide doesn't focus closer, or the camera refused).
         case _ where camera.showsTooCloseHint: text = "太近了，退後一點或點 .5"
         case (.flat, true): text = "找到紙張了，按下快門"
         case (.flat, false) where camera.suggestsTorch: text = "有點暗，開手電筒會更清楚"
@@ -503,7 +504,8 @@ struct CameraScreen: View {
                     if let record = camera.lastCapture { CaptureLog.save(record, for: a.id) }   // test tools only
                     onCaptured(a.id)
                 }
-            } else {
+            } else if camera.isActive {
+                // Closed while the photo waited (for a lens switch, say): nothing failed, say nothing.
                 app.show(String(localized: "拍照失敗，再試一次"), style: .problem)
             }
             if isBurst {

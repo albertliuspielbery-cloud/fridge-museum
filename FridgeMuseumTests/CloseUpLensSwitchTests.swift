@@ -124,37 +124,132 @@ struct CloseUpLensSwitchTests {
         #expect(!s.isAutomatic && s.mainSince == nil && !s.armed)
     }
 
-    /// The whole chain as the camera runs it, ~8 frames a second: the lens sits at its nearest focus → 「太近了」 at 0.8 s →
-    /// switch after the settle time. At 0.5× the camera doesn't watch the lens, so it never switches back by itself.
-    @Test func framesToSwitchAndNoBouncingBack() {
+    /// The camera and CameraModel as one loop, ~8 frames a second from t = 0 (the camera opens at 1×): the detector's
+    /// 「太近了」, the switching signal (`switchesLens` and whether 0.5× focuses closer), the rules. Returns when it switched
+    /// (nil: never), the lens at the end, and whether the hint 「太近了，退後一點或點 .5」 showed at some point.
+    private func run(until end: Double, ultraWideHelps: Bool = true,
+                     lensAt: (Double) -> (position: Float, adjusting: Bool))
+        -> (switchedAt: Double?, lens: CameraLens, rules: CloseUpLensSwitch, hinted: Bool) {
         var detector = CloseFocusDetector()
         var rules = CloseUpLensSwitch()
         var lens: CameraLens = .main
-        var tooClose = false
+        var tooClose = false, switches = false, hinted = false
         var switchedAt: Double?
         rules.lensChanged(to: .main, now: 0)
-        var t = 0.0
-        while t < 6 {
-            // nearest focus for the first 3 s (too close), then the parent backs away (lens at 0.4, settled)
-            let position: Float = t < 3 ? 0 : 0.4
-            let signal = lens == .main ? detector.update(lensPosition: position, adjusting: false, now: t) : false
-            if lens != .main { detector.reset() }       // not watched at 0.5× (CameraController)
-            if signal != tooClose {
-                tooClose = signal
-                rules.tooCloseChanged(signal, lens: lens)
+        var i = 0
+        while Double(i) * 0.125 < end {
+            let t = Double(i) * 0.125
+            i += 1
+            var signal = false, signalSwitches = false
+            if lens == .main {
+                let reading = lensAt(t)
+                signal = detector.update(lensPosition: reading.position, adjusting: reading.adjusting, now: t)
+                signalSwitches = signal && detector.switchesLens && ultraWideHelps
+            } else {
+                detector.reset()      // not watched at 0.5× (CameraController)
             }
+            if signal != tooClose || signalSwitches != switches {
+                tooClose = signal
+                switches = signalSwitches
+                rules.tooCloseChanged(signalSwitches, lens: lens)
+            }
+            if tooClose && lens == .main && !rules.armed { hinted = true }
             if rules.due(lens: lens, busy: false, now: t) == 0 {
                 rules.begin()
                 lens = .ultraWide
                 rules.finished(lens: lens, now: t)
                 switchedAt = t
                 tooClose = false
+                switches = false
             }
-            t += 0.125
         }
-        let limit = settle
-        #expect(switchedAt.map { $0 >= limit && $0 < limit + 0.3 } == true)
-        #expect(lens == .ultraWide && rules.count == 1 && rules.isAutomatic)
+        return (switchedAt, lens, rules, hinted)
+    }
+
+    /// The lens sits at its nearest focus from the start: 「太近了」 after the start-up second + 0.8 s → switch at once
+    /// (the settle time is over by then). At 0.5× the camera doesn't watch the lens, so backing away later never
+    /// switches back by itself.
+    @Test func framesToSwitchAndNoBouncingBack() {
+        let r = run(until: 6) { t in (position: t < 3 ? 0 : 0.4, adjusting: false) }
+        let earliest = CloseFocusDetector.warmUp + CloseFocusDetector.pinnedFor
+        #expect(r.switchedAt.map { $0 >= earliest && $0 < earliest + 0.3 } == true)
+        #expect(r.lens == .ultraWide && r.rules.count == 1 && r.rules.isAutomatic)
+        #expect(!r.hinted)
+    }
+
+    /// Too close a while after opening (no start-up second then): the switch comes 0.8 s after the lens hits its limit.
+    @Test func tooCloseLaterSwitchesAfterPointEightSeconds() {
+        let r = run(until: 8) { t in (position: t < 4 ? 0.4 : 0, adjusting: false) }
+        #expect(r.switchedAt.map { $0 >= 4 + CloseFocusDetector.pinnedFor && $0 < 4 + CloseFocusDetector.pinnedFor + 0.3 } == true)
+    }
+
+    /// fix/v16-camera review: hunting with the lens well out (white on white, a dim room) only hints — the camera
+    /// stays at 1× with its depth. Hunting near the limit switches.
+    @Test func huntingFarOutHintsAndStaysAtOneX() {
+        let far = run(until: 8) { _ in (position: 0.4, adjusting: true) }
+        #expect(far.switchedAt == nil && far.lens == .main && far.hinted)
+        let near = run(until: 8) { _ in (position: 0.1, adjusting: true) }
+        let earliest = CloseFocusDetector.warmUp + CloseFocusDetector.huntingFor
+        #expect(near.switchedAt.map { $0 >= earliest && $0 < earliest + 0.3 } == true)
+    }
+
+    /// fix/v16-camera review: where 0.5× doesn't focus closer (the fixed-focus ultra-wide of iPhone 11–15, not Pro),
+    /// 1× too close only hints.
+    @Test func noSwitchWhereTheUltraWideDoesNotFocusCloser() {
+        let r = run(until: 6, ultraWideHelps: false) { _ in (position: 0, adjusting: false) }
+        #expect(r.switchedAt == nil && r.lens == .main && r.hinted)
+    }
+
+    @Test func ultraWideMustFocusCloserThanTheMainLens() {
+        // 13 Pro and later (ultra-wide macro ~2 cm), 16 / 16 Plus and later non-Pro (autofocus ultra-wide)
+        #expect(CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: 20, ultraWideAutoFocus: true, mainMinMM: 200))
+        // fixed-focus ultra-wide (iPhone 11–15, not Pro): never, whatever it reports
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: 20, ultraWideAutoFocus: false, mainMinMM: 200))
+        // not closer, or unknown (-1, missing)
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: 200, ultraWideAutoFocus: true, mainMinMM: 200))
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: 250, ultraWideAutoFocus: true, mainMinMM: 150))
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: -1, ultraWideAutoFocus: true, mainMinMM: 200))
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: 20, ultraWideAutoFocus: true, mainMinMM: -1))
+        #expect(!CloseUpLensSwitch.ultraWideFocusesCloser(ultraWideMinMM: nil, ultraWideAutoFocus: true, mainMinMM: 200))
+    }
+
+    /// fix/v16-camera review: back from a pause at 1×, the settle time starts again (an armed switch waits for it).
+    @Test func pauseRestartsTheSettleTime() throws {
+        var s = CloseUpLensSwitch()
+        s.lensChanged(to: .main, now: 0)
+        s.tooCloseChanged(true, lens: .main)
+        #expect(s.due(lens: .main, busy: true, now: 5) == nil)     // paused
+        s.restartSettle(now: 30)
+        #expect(s.mainSince == 30)
+        let wait = try #require(s.due(lens: .main, busy: false, now: 30.2))
+        #expect(abs(wait - (settle - 0.2)) < 1e-9)
+        #expect(s.due(lens: .main, busy: false, now: 30 + settle) == 0)
+        // at 0.5× there is nothing to restart
+        var u = CloseUpLensSwitch()
+        u.lensChanged(to: .ultraWide, now: 0)
+        u.restartSettle(now: 30)
+        #expect(u.mainSince == nil)
+    }
+
+    /// fix/v16-camera review: a flashlight that a lens switch blinks off isn't taken for the system switching it off.
+    /// CameraModel skips the device's reports during the switch and then calls `applied` with what the switch left;
+    /// TorchState's settle time covers the hardware's lag after that.
+    @Test func flashlightSurvivesALensSwitch() {
+        var torch = TorchState()
+        _ = torch.toggle(available: true, now: 0)
+        torch.applied(true, now: 0.1)
+        // the switch at 10 s put it back on (CameraController.switchLens)
+        torch.applied(true, now: 10.3)
+        let lagging = torch.deviceReported(active: false, available: true, now: 10.6)
+        #expect(!lagging && torch.wanted)
+        // a real system switch-off later still counts
+        let off = torch.deviceReported(active: false, available: true, now: 12)
+        #expect(off && !torch.wanted)
+        // the system refused to light it again after the switch: shown off
+        var refused = TorchState()
+        _ = refused.toggle(available: true, now: 0)
+        refused.applied(false, now: 10.3)
+        #expect(!refused.wanted)
     }
 
     /// Ordinary focusing at 1× (a sheet at 30 cm, the lens moving now and then) never switches.
@@ -196,7 +291,7 @@ struct CloseUpLensSwitchTests {
     @MainActor @Test func aCameraThatIsNotRunningDoesNothing() async {
         let model = CameraModel()
         model.setLens(.ultraWide)
-        #expect(model.lens == nil && !model.isSwitchingLens)
+        #expect(model.lens == nil && !model.isSwitchingLens && !model.isActive)
         #expect(!model.autoSwitchNotice && !model.showsTooCloseHint)
         let photo = await model.capture()
         #expect(photo == nil)

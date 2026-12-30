@@ -659,6 +659,12 @@ struct DepthCapturePolicyTests {
         s.autoUltraWide = true
         s.lastSwitchMS = 180
         #expect(s.summary().contains("= 0.5× (auto)") && s.summary().contains("lens change 180ms"))
+        // fix/v16-camera review: where 0.5× doesn't focus closer the line says the automatic switch is off
+        #expect(s.summary().contains("auto .5 off") && !s.summary().contains("minFocus"))
+        s.ultraWideMinFocusMM = 20
+        s.mainMinFocusMM = 200
+        s.autoSwitchHelps = true
+        #expect(s.summary().contains("minFocus .5 20mm / 1× 200mm") && !s.summary().contains("auto .5 off"))
         s.reason = .enabled
         s.enabled = true
         s.zoom = 2

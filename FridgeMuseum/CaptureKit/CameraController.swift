@@ -17,6 +17,9 @@ struct CameraLightStatus: Sendable, Equatable {
     var torchAvailable = false
     /// fix/kind-realdata: at 1×, the lens is stuck at its nearest focus (or hunting): too close to focus.
     var tooClose = false
+    /// fix/v16-camera: …and that may move the camera to 0.5× by itself (the lens is really near, and the ultra-wide
+    /// focuses closer than the main lens). False with `tooClose`: only the hint.
+    var tooCloseSwitches = false
 }
 
 enum CameraError: Error {
@@ -52,6 +55,8 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var watchesFocus = false
     /// The 「太近了」 state of the latest analysed frame (recorded with each photo). Guarded by `lock`.
     private var lastTooClose = false
+    /// fix/v16-camera: 0.5× helps a close-up here (the ultra-wide focuses closer than the main lens). Guarded by `lock`.
+    private var autoSwitchHelps = false
 
     // sessionQueue only
     private var isConfigured = false
@@ -201,12 +206,14 @@ final class CameraController: NSObject, @unchecked Sendable {
 
     /// 1.5: 0.5× / 1× (only when `depthStatus().lens` is non-nil). Depth follows: on at 1× where the device delivers
     /// it, off at 0.5×. `automatic`: the camera's own move to 0.5× because 1× is too close (fix/v16-camera; the capture
-    /// log records it). Returns the depth status afterwards (its `lens` is what the camera really shows).
-    func setLens(_ want: CameraLens, automatic: Bool = false) async -> CameraDepthStatus {
-        await withCheckedContinuation { (cont: CheckedContinuation<CameraDepthStatus, Never>) in
+    /// log records it). Returns the depth status afterwards (its `lens` is what the camera really shows) and whether the
+    /// flashlight is on (a flashlight that was on is put back on if the switch turned it off).
+    func setLens(_ want: CameraLens, automatic: Bool = false) async -> (status: CameraDepthStatus, torchOn: Bool) {
+        await withCheckedContinuation { (cont: CheckedContinuation<(status: CameraDepthStatus, torchOn: Bool), Never>) in
             sessionQueue.async {
                 self.switchLens(to: want, automatic: automatic)
-                cont.resume(returning: self.depthStatus())
+                let torchOn = self.device.map { $0.hasTorch && $0.torchMode == .on } ?? false
+                cont.resume(returning: (self.depthStatus(), torchOn))
             }
         }
     }
@@ -350,6 +357,17 @@ final class CameraController: NSObject, @unchecked Sendable {
                                                  maxZoom: Double(device.maxAvailableVideoZoomFactor))
         lensZooms = DepthCapturePolicy.lensChoice(isPhone: isPhone, zooms: zooms, outputSupported: status.outputSupported,
                                                   hasDepthFormats: status.hasDepthFormats, zoomRanges: ranges)
+        // fix/v16-camera: 1× too close moves the camera to 0.5× only where the ultra-wide focuses closer than the main lens.
+        let ultraWide = device.constituentDevices.first { $0.deviceType == .builtInUltraWideCamera }
+        let wide = device.constituentDevices.first { $0.deviceType == .builtInWideAngleCamera }
+        status.ultraWideMinFocusMM = ultraWide?.minimumFocusDistance
+        status.mainMinFocusMM = wide?.minimumFocusDistance
+        status.autoSwitchHelps = lensZooms != nil && CloseUpLensSwitch.ultraWideFocusesCloser(
+            ultraWideMinMM: ultraWide?.minimumFocusDistance,
+            ultraWideAutoFocus: ultraWide?.isFocusModeSupported(.continuousAutoFocus) ?? false,
+            mainMinMM: wide?.minimumFocusDistance)
+        let helps = status.autoSwitchHelps
+        lock.withLock { autoSwitchHelps = helps }
         if let choice = lensZooms {
             let testsUltraWide = Diagnostics.cameraStartsUltraWide
             let start = DepthCapturePolicy.startLens(testsUltraWide: testsUltraWide)
@@ -375,8 +393,15 @@ final class CameraController: NSObject, @unchecked Sendable {
     /// The same path for the parent's tap and the automatic move to 0.5× (fix/v16-camera): one depth reconfiguration
     /// (the preview may hold still for a moment), then the zoom. Photos and taps wait their turn on this queue.
     private func switchLens(to want: CameraLens, automatic: Bool = false) {
+        // The parent's tap (even one the device refuses) ends an automatic 0.5× as far as the test line is concerned.
+        if !automatic {
+            lensIsAutomatic = false
+            lock.withLock { depthStatusValue.autoUltraWide = false }
+        }
         guard isConfigured, session.isRunning, let device, let zooms = lensZooms, want != lens else { return }
         let began = CFAbsoluteTimeGetCurrent()
+        // The depth reconfiguration may switch the flashlight off: put it back afterwards if it was on.
+        let torchWasOn = device.hasTorch && device.torchMode == .on
         if want == .ultraWide, photoOutput.isDepthDataDeliveryEnabled {
             session.beginConfiguration()
             photoOutput.isDepthDataDeliveryEnabled = false
@@ -397,6 +422,9 @@ final class CameraController: NSObject, @unchecked Sendable {
         }
         lock.withLock { depthStatusValue.ultraWideTest = false }
         updateDepth()       // back at 1×: depth on again (the second reconfiguration of a switch to 1×)
+        if torchWasOn && (device.torchMode != .on || !device.isTorchActive) {
+            applyTorch(true)    // refused when the system can't light it now (overheated, in use): then it stays off
+        }
         let ms = Int(((CFAbsoluteTimeGetCurrent() - began) * 1000).rounded())
         let automaticNow = lens == .ultraWide && lensIsAutomatic
         lock.withLock {
@@ -497,8 +525,8 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastDetection > 0.12 else { return }   // ~8 analyses per second is plenty
         lastDetection = now
-        let (enabled, handler, light, isoMax, watchFocus) = lock.withLock {
-            (detectionEnabled, quadHandler, lightHandler, maxISO, watchesFocus)
+        let (enabled, handler, light, isoMax, watchFocus, switchHelps) = lock.withLock {
+            (detectionEnabled, quadHandler, lightHandler, maxISO, watchesFocus, autoSwitchHelps)
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
@@ -515,6 +543,8 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
                 let optics = device.activePrimaryConstituent ?? device
                 status.tooClose = closeFocus.update(lensPosition: optics.lensPosition, adjusting: optics.isAdjustingFocus,
                                                     now: now)
+                // fix/v16-camera: the automatic move to 0.5× only when the lens is really near and 0.5× focuses closer.
+                status.tooCloseSwitches = status.tooClose && closeFocus.switchesLens && switchHelps
             } else {
                 closeFocus.reset()   // not at 1×: start fresh, so coming back to 1× doesn't inherit old timers
             }

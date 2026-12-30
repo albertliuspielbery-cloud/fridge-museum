@@ -1561,23 +1561,39 @@ struct KindRealCueTests {
     }
 }
 
+/// Frames every 0.125 s, like the camera's ~8 analyses a second: index `i` is at `from + i * 0.125`.
+private func feed(_ d: inout CloseFocusDetector, from: Double, frames: Int, position: Float, adjusting: Bool) -> [Bool] {
+    (0..<frames).map { d.update(lensPosition: position, adjusting: adjusting, now: from + Double($0) * 0.125) }
+}
+
+/// The start-up second (fix/v16-camera: nothing counts in `warmUp`): a lens far off and settled. Returns when it ends.
+private func warmedUp(_ d: inout CloseFocusDetector) -> Double {
+    let n = Int((CloseFocusDetector.warmUp / 0.125).rounded(.up))
+    let r = feed(&d, from: 0, frames: n, position: 0.5, adjusting: false)
+    #expect(!r.contains(true))
+    return Double(n) * 0.125
+}
+
 struct CloseFocusDetectorTests {
     @Test func lensStuckAtItsNearestFocusIsTooClose() {
         var d = CloseFocusDetector()
-        do { let r = d.update(lensPosition: 0, adjusting: true, now: 0); #expect(!r) }
-        do { let r = d.update(lensPosition: 0.01, adjusting: false, now: 0.5); #expect(!r) }
-        do { let r = d.update(lensPosition: 0, adjusting: false, now: 0.85); #expect(r) }
+        let t0 = warmedUp(&d)
+        do { let r = d.update(lensPosition: 0, adjusting: true, now: t0); #expect(!r) }
+        #expect(!feed(&d, from: t0 + 0.125, frames: 5, position: 0.01, adjusting: false).contains(true))   // …t0 + 0.625
+        do { let r = d.update(lensPosition: 0.01, adjusting: false, now: t0 + 0.75); #expect(!r) }
+        do { let r = d.update(lensPosition: 0, adjusting: false, now: t0 + 0.875); #expect(r && d.switchesLens) }
         // it stays until the lens has clearly moved off its limit, settled, for a moment
-        do { let r = d.update(lensPosition: 0.08, adjusting: false, now: 1.0); #expect(r) }
-        do { let r = d.update(lensPosition: 0.3, adjusting: false, now: 1.2); #expect(r) }
-        do { let r = d.update(lensPosition: 0.3, adjusting: true, now: 1.5); #expect(r) }
-        do { let r = d.update(lensPosition: 0.3, adjusting: false, now: 1.6); #expect(r) }
-        do { let r = d.update(lensPosition: 0.35, adjusting: false, now: 2.3); #expect(!r) }
+        do { let r = d.update(lensPosition: 0.08, adjusting: false, now: t0 + 1.0); #expect(r) }
+        #expect(!feed(&d, from: t0 + 1.125, frames: 3, position: 0.3, adjusting: false).contains(false))  // …t0 + 1.375
+        do { let r = d.update(lensPosition: 0.3, adjusting: true, now: t0 + 1.5); #expect(r) }           // focusing again
+        #expect(!feed(&d, from: t0 + 1.625, frames: 4, position: 0.3, adjusting: false).contains(false))  // …t0 + 2.0
+        do { let r = d.update(lensPosition: 0.35, adjusting: false, now: t0 + 2.125); #expect(r) }       // 0.5 s settled
+        do { let r = d.update(lensPosition: 0.35, adjusting: false, now: t0 + 2.25); #expect(!r && !d.switchesLens) }
     }
 
     @Test func ordinaryFocusingNeverWarns() {
         var d = CloseFocusDetector()
-        var t = 0.0
+        var t = warmedUp(&d)
         for i in 0..<40 {
             do { let r = d.update(lensPosition: 0.4, adjusting: i % 10 < 3, now: t); #expect(!r) }
             t += 0.125
@@ -1587,16 +1603,77 @@ struct CloseFocusDetectorTests {
         do { let r = d.update(lensPosition: 0.1, adjusting: false, now: t + 0.125); #expect(!r) }
     }
 
+    /// Hunting near the nearest focus may switch to 0.5×; reset starts afresh.
     @Test func endlessHuntingIsTooClose() {
         var d = CloseFocusDetector()
-        var t = 0.0
-        while t < 2.4 {
-            do { let r = d.update(lensPosition: 0.2, adjusting: true, now: t); #expect(!r) }
-            t += 0.125
-        }
-        do { let r = d.update(lensPosition: 0.15, adjusting: true, now: 2.6); #expect(r) }
+        let t0 = warmedUp(&d)
+        #expect(!feed(&d, from: t0, frames: 20, position: 0.15, adjusting: true).contains(true))   // …t0 + 2.375
+        do { let r = d.update(lensPosition: 0.1, adjusting: true, now: t0 + 2.5); #expect(r && d.switchesLens) }
         d.reset()
-        #expect(!d.tooClose)
+        #expect(!d.tooClose && !d.switchesLens)
+    }
+
+    /// fix/v16-camera review: hunting with the lens well out (a plain white sheet, a dim room at a normal distance) is
+    /// 「太近了」 for the hint only — it must not throw depth away. The lens settling at its nearest focus later still may.
+    @Test func huntingFarOutOnlyHints() {
+        var d = CloseFocusDetector()
+        let t0 = warmedUp(&d)
+        let hunt = feed(&d, from: t0, frames: 28, position: 0.4, adjusting: true)              // …t0 + 3.375
+        #expect(hunt.last == true && !d.switchesLens)
+        // a mostly-far hunt that dips near for a frame or two still averages far
+        _ = feed(&d, from: t0 + 3.5, frames: 2, position: 0.02, adjusting: true)
+        #expect(d.tooClose && !d.switchesLens)
+        // the lens then sits at its nearest focus for 0.8 s: now it may switch, and it doesn't flap back while too close
+        _ = feed(&d, from: t0 + 3.75, frames: 7, position: 0, adjusting: false)                 // …t0 + 4.5
+        #expect(d.tooClose && d.switchesLens)
+        _ = feed(&d, from: t0 + 4.625, frames: 2, position: 0.4, adjusting: true)
+        #expect(d.tooClose && d.switchesLens)
+    }
+
+    /// fix/v16-camera: nothing counts in the first second after a (re)start — the camera just opened, the parent just
+    /// tapped 1. A lens at its nearest focus from the very first frame is too close at warmUp + 0.8 s, not at 0.8 s.
+    @Test func startUpSecondDoesNotCount() {
+        var d = CloseFocusDetector()
+        let w = CloseFocusDetector.warmUp
+        let pinnedFrames = Int(((w + CloseFocusDetector.pinnedFor) / 0.125).rounded(.up))
+        let r = feed(&d, from: 0, frames: pinnedFrames + 1, position: 0, adjusting: true)
+        #expect(!r.dropLast().contains(true))
+        #expect(r.last == true)
+        // hunting from the first frame: too close at warmUp + 2.5 s
+        var h = CloseFocusDetector()
+        let huntFrames = Int(((w + CloseFocusDetector.huntingFor) / 0.125).rounded(.up))
+        let rh = feed(&h, from: 0, frames: huntFrames + 1, position: 0.1, adjusting: true)
+        #expect(!rh.dropLast().contains(true) && rh.last == true)
+    }
+
+    /// fix/v16-camera review (must fix): back from the background, a call or the lock screen, timers from before the
+    /// pause made the first frame look like seconds of hunting and switched the camera at a normal distance.
+    @Test func pauseStartsAfresh() {
+        // the reviewer's case: focusing for 0–0.5 s, nothing until 30 s, focusing at 30 s → not too close
+        var a = CloseFocusDetector()
+        _ = feed(&a, from: 0, frames: 5, position: 0.3, adjusting: true)
+        do { let r = a.update(lensPosition: 0.3, adjusting: true, now: 30); #expect(!r) }
+        // the same after the start-up second, where the timers really run: hunting 1.0–2.0 s, pause, hunting at 30 s
+        var b = CloseFocusDetector()
+        let t0 = warmedUp(&b)
+        #expect(!feed(&b, from: t0, frames: 9, position: 0.15, adjusting: true).contains(true))     // …t0 + 1.0
+        do { let r = b.update(lensPosition: 0.15, adjusting: true, now: 30); #expect(!r) }
+        // it starts afresh: another start-up second, then 2.5 s of hunting
+        #expect(!feed(&b, from: 30.125, frames: 26, position: 0.15, adjusting: true).contains(true)) // …33.25
+        do { let r = b.update(lensPosition: 0.15, adjusting: true, now: 33.5); #expect(r) }
+        // the lens at its nearest focus before and after the pause
+        var c = CloseFocusDetector()
+        let s0 = warmedUp(&c)
+        #expect(!feed(&c, from: s0, frames: 5, position: 0, adjusting: false).contains(true))       // …s0 + 0.5
+        do { let r = c.update(lensPosition: 0, adjusting: false, now: 30); #expect(!r) }
+        #expect(!feed(&c, from: 30.125, frames: 14, position: 0, adjusting: false).contains(true))   // …31.75
+        do { let r = c.update(lensPosition: 0, adjusting: false, now: 31.875); #expect(r) }
+        // a 「太近了」 from before the pause doesn't survive it either
+        var e = CloseFocusDetector()
+        let u0 = warmedUp(&e)
+        _ = feed(&e, from: u0, frames: 8, position: 0, adjusting: false)
+        #expect(e.tooClose)
+        do { let r = e.update(lensPosition: 0, adjusting: false, now: u0 + 20); #expect(!r && !e.switchesLens) }
     }
 }
 
