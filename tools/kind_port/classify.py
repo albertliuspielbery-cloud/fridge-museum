@@ -1,7 +1,9 @@
 """Line-by-line Python port of FridgeMuseum/ProcessingKit/KindClassifier (fix/kind-realdata), used to check the unit-test
 expectations without a Swift compiler. Not shipped; keep in step with the Swift code when changing it.
 Ported: classify (depth, incl. 12/9 round 3 liftedPaper) and the photo's cues (image_cues, needs_image_cues, combine). Not ported: the field-of-view
-gate (needs PhotoInfo). The Apple maker-note "focus" field is diagnostics only since 12/9 (no gate to port)."""
+gate (needs PhotoInfo; run_real.py does it from the file's EXIF / XMP). The Apple maker-note "focus" field is diagnostics only since 12/9 (no gate to port).
+1.6: classify(..., focal=) takes the lens (focal length / long side of the frame) for the outline's real size
+(outline_size, TABLE_TOP_SPAN); None = ASSUMED_FOCAL, as KindClassifier.assumedFocal."""
 import math
 import numpy as np
 from port import *  # noqa: F401,F403

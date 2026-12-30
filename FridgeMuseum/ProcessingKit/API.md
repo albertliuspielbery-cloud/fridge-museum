@@ -339,7 +339,7 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   40 % or whose raised part runs off the photo (`highAtEdge` ≥ `tableTopEdge` 50 %) is furniture, not an object's top:
   `evaluate` returns "tableTop" and `classify` judges the outline again with the plane fitted on its own readings
   (`onTop`, plane "top", `KindScores.tableTopHeight`, card "…furniture-sized → a table top: judged on its own plane").
-  A drawing on a coffee table shot from standing height (the detector's 57 % outline = the table top, the ring = the
+  (1.6: "furniture-sized" is the outline's real size when known — see "1.6" below.) A drawing on a coffee table shot from standing height (the detector's 57 % outline = the table top, the ring = the
   floor, ~27 cm) was tallAtEdge (asked); now flat. `ImageProcessor.renderDetection` then looks for the sheet on it
   (`sheetOnTable`): the detection's other candidates (`candidateCache`) and `PaperDetector.detectInside` (the detector
   on the table top alone, everything outside painted with the colour of a band just inside it), filtered by
@@ -380,6 +380,27 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   a 2.7 : 1 strip.
 - `ForegroundCues.quadFit` / `quadAspect` (`measure` runs `maskSheet` on its ≤ 200 px grid, default lens; card "fg … quad 0.95 1.50:1") and
   `looksLikeASheet` (fit ≥ `sheetFit` 0.88, aspect ≤ `sheetMaxAspect` 2): `objectNoSheet` doesn't ask about it.
+
+1.6 (fix/v16-kind; `KindV16Tests`, `tools/kind_port/check.py` "1.6"):
+- `KindClassifier.outlineSize(_:quad:points:focal:) -> (long, short)?` (metres): the outline's corners on the plane
+  fitted (`TablePlane.fit`) to the readings inside it, through a pinhole camera with `focal` = focal length / long side
+  of the frame (principal point in the middle, the map has the photo's aspect); opposite sides averaged. nil when no
+  plane fits or its distance at a corner isn't metric (`metricDistance`, 5 cm … 10 m). `classify` passes
+  `photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal` (`assumedFocal` = the 1× camera, 24 mm
+  equivalent: 24 × 1.25 / 43.27).
+- Table top: an untrusted outline floating ≥ `tableTopHeight` 15 cm is furniture when it runs off the photo (`highAtEdge`
+  ≥ `tableTopEdge` 50 %: only part of it shows, as in round 6), else when its real longer side ≥ `tableTopSpan` 50 cm
+  (a coffee table ~70 cm, a cardboard-box craft ~30 cm), else — no real size — when it covers ≥ `tableTopArea` 40 %
+  (round 6). `KindScores.outlineLong` / `outlineShort` (card: "outline floats ~27.7cm, ~95×74cm, furniture-sized → a table
+  top…" or "outline ~28×28cm under 50cm → no table"). A 16–20 cm box seen from straight above, its top ≥ 40 % of the
+  photo, was a table top (no switch, no question); it is an object's top now (craft 0.92, switch; the flat render
+  doesn't warp to it). A 70 × 45 cm coffee table all inside the photo: a table top (from standing height, 13 % of the
+  photo, round 6 had switched it to craft).
+- A flat verdict on a table top is no longer cross-checked against the middle of the photo (`outlineDisagrees`): with
+  the whole table in the photo, the tall thing in the middle is the table itself. Round 6's card (the table off the
+  photo's edge: the middle had no verdict) is unchanged.
+- Offline: `tools/kind_port/run_real.py` runs the port on the owner's exported originals (HEIC + `-capture.json`,
+  `heic_depth.py` reads the auxiliary depth image and its XMP float range), with the JSON's outline and foreground cues.
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is

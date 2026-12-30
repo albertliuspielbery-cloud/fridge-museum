@@ -3,7 +3,9 @@
 KindClassifier and checks the same expectations — a quick way to try a threshold change without the CI.
 Also runs the photo-cue numbers of the owner's diagnostics cards (12/9: cups; A–E) through the cue rules, the 12/9
 third-round cards (lifted paper on a Vision sheet, crafts that switch) and the depth cut-out scenes (cutout.py).
-usage: python3 tools/kind_port/check.py   (needs numpy, scipy)"""
+1.6: the real-size table-top rule (box_from_above / coffee_table in synth.py, printed against the 1.5 rule) and, when
+pillow-heif is installed, run_real.py's self-test on synthetic HEICs.
+usage: python3 tools/kind_port/check.py   (needs numpy, scipy; pillow, pillow-heif for the run_real.py self-test)"""
 import math
 import os
 import sys
@@ -1246,6 +1248,16 @@ for f_, tag in ((F1X, "the 1x lens"), (None, "no lens info (assumed 1x)")):
 big = DepthMap(m.w, m.h, m.d * 100)
 expect("non-metric depth: no real size (outline_size → None)",
        K.outline_size(big.downsampled(K.MAP_EDGE), q, (np.ones(m.w * m.h, dtype=np.uint8)), F1X) is None)
+
+# ---- run_real.py (real photos, offline): its self-test on synthetic HEICs made from these scenes (needs pillow-heif)
+try:
+    import pillow_heif  # noqa: F401,E402
+except ImportError:
+    print("skip run_real.py self-test (pip install pillow-heif)")
+else:
+    import run_real  # noqa: E402
+    expect("run_real.py: three synthetic HEICs (EXIF 6 / irot 3 / EXIF 8, 8-bit depth) read back upright and judged "
+           "like their float maps; labels graded", run_real.selftest(verbose=False, keep=False) == 0)
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)
