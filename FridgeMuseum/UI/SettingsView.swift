@@ -31,6 +31,9 @@ struct SettingsView: View {
 
     static let privacyURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/privacy.html")!
     static let supportURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/support.html")!
+    /// 1.6: the App Store's write-a-review page (App ID 6827847598). A link in Settings is fine under 5.6.1; the
+    /// automatic prompt is ReviewPrompt.
+    static let reviewURL = URL(string: "https://apps.apple.com/app/id6827847598?action=write-review")!
 
     var body: some View {
         NavigationStack {
@@ -98,7 +101,11 @@ struct SettingsView: View {
                     if !app.store.isUnlocked {
                         // Free Full Version codes (App Store Connect one-time offer codes). Apple's own sheet; the
                         // purchase then arrives through Transaction.updates like any other.
-                        Button { redeemingCode = true } label: {
+                        Button {
+                            // 1.6 評分提示: no rating prompt for the rest of this launch.
+                            ReviewPrompt.shared.noteRedeem()
+                            redeemingCode = true
+                        } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("兌換代碼")
@@ -217,6 +224,8 @@ struct SettingsView: View {
                     OnboardingSettingsRow()
                     Link(destination: Self.privacyURL) { linkRow("隱私權政策", systemImage: "hand.raised") }
                     Link(destination: Self.supportURL) { linkRow("支援與意見回饋", systemImage: "questionmark.bubble") }
+                    Link(destination: Self.reviewURL) { linkRow("給冰箱美術館評分", systemImage: "star") }
+                        .accessibilityHint(Text("會打開 App Store"))
                     NavigationLink {
                         LicensesView()
                     } label: {
@@ -442,6 +451,7 @@ struct SettingsView: View {
             Label(title, systemImage: systemImage)
             Spacer()
             Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.faint)
+                .accessibilityHidden(true)   // decoration: VoiceOver already says "link"
         }
     }
 }

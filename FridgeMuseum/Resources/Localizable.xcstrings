@@ -7105,6 +7105,40 @@
         }
       }
     },
+    "給冰箱美術館評分" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate My Fridge Museum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷蔵庫美術館を評価する"
+          }
+        }
+      }
+    },
+    "會打開 App Store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the App Store."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Storeを開きます"
+          }
+        }
+      }
+    },
     "收進這次" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -135,6 +135,21 @@ final class AppModel {
         currentChildID = defaults.string(forKey: Keys.currentChild).flatMap(UUID.init(uuidString:))
         defaults.register(defaults: [Keys.useAlbums: true])
         backupSnoozedUntil = defaults.object(forKey: Keys.backupSnoozedUntil) as? Date
+        // 1.6 評分提示: decided at launch, before the tutorial can mark itself done (ReviewPrompt.start).
+        ReviewPrompt.shared.start()
+        ReviewPrompt.shared.isAppBusy = { [weak self] in self?.holdsReviewPrompt ?? false }
+    }
+
+    /// 1.6 評分提示 waits while the camera's 連拍, stepping through captures, an editor, an import or a batch save has
+    /// the phone (sheets, the camera cover and the share sheet are seen by ReviewPrompt itself).
+    var holdsReviewPrompt: Bool { isEditorBusy || isWalkingPending || saveAllProgress != nil }
+
+    /// 1.6 評分提示: a keep or save just succeeded. The total is the museum (not samples) or, if larger, every artwork
+    /// this device has put in it; ReviewPrompt decides the rest.
+    private func reviewMoment(context: ModelContext) {
+        let museum = (try? context.fetchCount(FetchDescriptor<Artwork>(
+            predicate: #Predicate { $0.isKept && !$0.isSample && $0.deletedAt == nil }))) ?? 0
+        ReviewPrompt.shared.moment(.kept(total: max(museum, ReviewPrompt.shared.keptCount)))
     }
 
     /// Remembers the camera mode and selected child across launches.
@@ -147,6 +162,7 @@ final class AppModel {
     // MARK: Toast
 
     func show(_ text: String, style: ToastMessage.Style = .info, headline: String? = nil, seconds: Double = 2.6) {
+        if style == .problem { ReviewPrompt.shared.noteProblem() }
         toast = ToastMessage(text: text, style: style, headline: headline)
         toastTask?.cancel()
         toastTask = Task {
@@ -560,6 +576,7 @@ final class AppModel {
         let text = left > 0 ? String(localized: "還有 \(left) 張，接著看下一張。")
             : count > 1 ? String(localized: "這是第 \(count) 張，按快門拍下一張。") : String(localized: "按快門，再拍下一張。")
         show(text, style: .hung(count: count), headline: String(localized: "已掛上冰箱！"), seconds: 3.2)
+        reviewMoment(context: context)
         return true
     }
 
@@ -578,6 +595,7 @@ final class AppModel {
     private func markKept(_ artwork: Artwork, kind: ArtworkKind? = nil, context: ModelContext, addToSession: Bool = true) {
         if !artwork.isKept, !artwork.isSample {
             store.recordKeep(kind: kind ?? artwork.kind, artworkID: artwork.id)
+            ReviewPrompt.shared.noteNewKeep()
         }
         if !artwork.isKept {
             artwork.isKept = true
@@ -728,6 +746,7 @@ final class AppModel {
                     ? String(localized: "已存到相簿「\(albumName)」，也掛上冰箱了。")
                     : String(localized: "已存到照片，也掛上冰箱了。")
                 show(detail, style: .hung(count: sessionArtworkIDs.count), headline: String(localized: "已存到手機！"), seconds: 3.2)
+                reviewMoment(context: context)
             }
             return true
         } catch PhotoSaveError.denied {
@@ -737,6 +756,7 @@ final class AppModel {
             } else {
                 UserDefaults.standard.set(true, forKey: Keys.photosDeniedExplained)
                 photosDeniedAlert = true
+                ReviewPrompt.shared.noteProblem()
             }
             return false
         } catch {
@@ -772,6 +792,8 @@ final class AppModel {
         }
         saveAllProgress = nil
         if ok > 0 { show(String(localized: "已存 \(ok) 張到照片")) }
+        // Every one of them made it: a happy moment (a stop for the paywall, Photos access or an error is not).
+        if ok > 0 && ok == list.count { reviewMoment(context: context) }
     }
 
     // MARK: 備份提醒 (artworks only in the app)
@@ -976,6 +998,7 @@ final class AppModel {
         if kept > 0 {
             show(String(localized: "已把 \(kept) 張掛上冰箱。"), style: .hung(count: sessionArtworkIDs.count),
                  headline: String(localized: "已掛上冰箱！"), seconds: 3.2)
+            reviewMoment(context: context)
         }
         return kept
     }
