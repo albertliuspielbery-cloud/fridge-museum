@@ -27,6 +27,9 @@ final class OnboardingCoordinator {
     private let defaults: UserDefaults
     private let demoScenario: String?
     @ObservationIgnored private var evaluated = false
+    /// 1.6 評分提示: this launch found artworks or children already saved, so the device isn't a new install
+    /// (ReviewPrompt.noteExistingWork). Tests set their own.
+    @ObservationIgnored var onExistingWork: @MainActor () -> Void = { ReviewPrompt.shared.noteExistingWork() }
 
     init(defaults: UserDefaults = .standard, demoScenario: String? = DemoMode.scenario) {
         self.defaults = defaults
@@ -45,8 +48,11 @@ final class OnboardingCoordinator {
     func evaluateAtLaunch(hasExistingWork: Bool) {
         guard !evaluated else { return }
         evaluated = true
-        if demoScenario == nil, hasExistingWork, !hasCompleted {
-            defaults.set(true, forKey: Self.completedKey)   // upgrading user: never needs the tutorial
+        if demoScenario == nil, hasExistingWork {
+            if !hasCompleted {
+                defaults.set(true, forKey: Self.completedKey)   // upgrading user: never needs the tutorial
+            }
+            onExistingWork()
         }
         isPresented = Self.shouldShowAtLaunch(completed: hasCompleted, hasExistingWork: hasExistingWork,
                                               demoScenario: demoScenario)

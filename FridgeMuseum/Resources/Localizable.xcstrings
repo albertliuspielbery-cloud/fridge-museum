@@ -9159,7 +9159,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "美術館に%lld点目の作品が仲間入り！"
+            "value" : "美術館の作品が%lld点に！"
           }
         }
       }

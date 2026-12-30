@@ -236,6 +236,63 @@ struct ReviewPromptTests {
         #expect(probe.requests == 1)
     }
 
+    @MainActor
+    final class Counter {
+        var count = 0
+    }
+
+    /// 1.1 updated straight to 1.6 (no tutorial flag yet), or a launch whose tutorial flag couldn't be read: start()
+    /// wrote "first seen now", then 新手教學's launch check found saved work — installed long ago after all.
+    @Test func savedWorkAtLaunchMeansLongInstalled() {
+        let defaults = freshDefaults()
+        let probe = Probe()
+        let prompt = makePrompt(defaults, probe: probe, returning: false, clock: now)
+        #expect(prompt.session.firstSeenAt == now)
+        let onboarding = OnboardingCoordinator(defaults: defaults, demoScenario: nil)
+        onboarding.onExistingWork = { prompt.noteExistingWork() }
+        onboarding.evaluateAtLaunch(hasExistingWork: true)
+        #expect(prompt.session.firstSeenAt == .distantPast)
+        #expect(defaults.object(forKey: ReviewPrompt.Keys.firstSeenAt) as? Date == .distantPast)
+        #expect(prompt.attempt(.kept(total: 5)))
+        #expect(probe.requests == 1)
+        // The next launch reads it back.
+        let next = makePrompt(defaults, probe: probe, returning: false, clock: now.addingTimeInterval(3600))
+        #expect(next.session.firstSeenAt == .distantPast)
+    }
+
+    /// A date stored by an earlier launch stays: a new install that has since added a child or an artwork still waits
+    /// its two days.
+    @Test func savedWorkLeavesAnEarlierFirstSeenAlone() {
+        let defaults = freshDefaults()
+        let probe = Probe()
+        _ = makePrompt(defaults, probe: probe, returning: false, clock: now)   // first launch, nothing saved
+        let next = makePrompt(defaults, probe: probe, returning: false, clock: now.addingTimeInterval(3600))
+        let onboarding = OnboardingCoordinator(defaults: defaults, demoScenario: nil)
+        onboarding.onExistingWork = { next.noteExistingWork() }
+        onboarding.evaluateAtLaunch(hasExistingWork: true)
+        #expect(next.session.firstSeenAt == now)
+        #expect(defaults.object(forKey: ReviewPrompt.Keys.firstSeenAt) as? Date == now)
+        #expect(next.attempt(.sharedCard) == false)
+        #expect(next.diagnostics.skip == "tooNew")
+    }
+
+    /// A fresh install with nothing saved stays new, and screenshot launches never tell the prompt.
+    @Test func anEmptyFirstLaunchStaysNew() {
+        let defaults = freshDefaults()
+        let prompt = makePrompt(defaults, probe: Probe(), returning: false, clock: now)
+        let told = Counter()
+        let onboarding = OnboardingCoordinator(defaults: defaults, demoScenario: nil)
+        onboarding.onExistingWork = { told.count += 1; prompt.noteExistingWork() }
+        onboarding.evaluateAtLaunch(hasExistingWork: false)
+        #expect(told.count == 0)
+        #expect(prompt.session.firstSeenAt == now)
+
+        let demo = OnboardingCoordinator(defaults: freshDefaults(), demoScenario: "home-full")
+        demo.onExistingWork = { told.count += 1 }
+        demo.evaluateAtLaunch(hasExistingWork: true)
+        #expect(told.count == 0)
+    }
+
     @Test func screenshotModeWritesNothingAndNeverAsks() {
         let defaults = freshDefaults()
         let probe = Probe()
@@ -391,10 +448,12 @@ struct ReviewPromptTests {
 
     // MARK: ReviewPrompt — waiting for a calm screen
 
-    private func quickTiming(patience: TimeInterval = 10, calmSpan: TimeInterval = 0.1) -> ReviewPrompt.Timing {
+    private func quickTiming(patience: TimeInterval = 10, calmSpan: TimeInterval = 0.1,
+                             freeSpan: TimeInterval = 0.1) -> ReviewPrompt.Timing {
         var timing = ReviewPrompt.Timing()
         timing.settleDelay = 0.2
         timing.calmSpan = calmSpan
+        timing.freeSpan = freeSpan
         timing.pollInterval = .milliseconds(20)
         timing.keptPatience = patience
         timing.sharePatience = patience
@@ -483,6 +542,53 @@ struct ReviewPromptTests {
         try await Task.sleep(for: .milliseconds(400))
         #expect(probe.requests == 0)
         #expect(prompt.history == ReviewPromptPolicy.History())
+    }
+
+    /// The share sheet handing over to Messages' or Mail's compose screen leaves the screen free for a moment: that
+    /// gap (shorter than the free span) isn't "free, then taken again", so the moment keeps waiting and asks once the
+    /// compose screen has closed.
+    @Test func aShortGapIsNotAnInterruption() async throws {
+        let probe = Probe()
+        let prompt = makePrompt(freshDefaults(), probe: probe)
+        prompt.timing = quickTiming(calmSpan: 0.8, freeSpan: 0.5)
+        probe.screenBusy = true    // the share sheet
+        prompt.moment(.sharedCard)
+        try await Task.sleep(for: .milliseconds(300))
+        probe.screenBusy = false   // the share sheet goes away…
+        try await Task.sleep(for: .milliseconds(150))
+        probe.screenBusy = true    // …and Messages' compose screen comes up
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(prompt.isWaiting)
+        #expect(prompt.diagnostics.skip == nil)
+        #expect(probe.requests == 0)
+        probe.screenBusy = false   // sent: back in the app
+        try await waitUntil { probe.requests > 0 }
+        #expect(probe.requests == 1)
+        #expect(prompt.diagnostics.skip == nil)
+    }
+
+    /// The real free span is about half a second (and shorter than the calm span the request needs).
+    @Test func theScreenCountsAsFreeAfterAboutHalfASecond() {
+        let timing = ReviewPrompt.Timing()
+        #expect(timing.freeSpan == 0.5)
+        #expect(timing.freeSpan < timing.calmSpan)
+    }
+
+    /// Free for the whole free span, then taken again: over, as before.
+    @Test func freeForTheFreeSpanThenTakenEndsTheMoment() async throws {
+        let probe = Probe()
+        let prompt = makePrompt(freshDefaults(), probe: probe)
+        prompt.timing = quickTiming(calmSpan: 3, freeSpan: 0.3)
+        probe.screenBusy = true
+        prompt.moment(.sharedCard)
+        try await Task.sleep(for: .milliseconds(200))
+        probe.screenBusy = false
+        try await Task.sleep(for: .milliseconds(600))
+        probe.appBusy = true       // the camera opened
+        try await waitUntil { !prompt.isWaiting }
+        #expect(!prompt.isWaiting)
+        #expect(prompt.diagnostics.skip == ReviewPrompt.Drop.interrupted.rawValue)
+        #expect(probe.requests == 0)
     }
 
     /// An error toast while the moment waits: no request.

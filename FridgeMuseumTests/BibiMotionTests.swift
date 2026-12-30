@@ -205,6 +205,15 @@ struct BibiMotionTests {
         #expect(MuseumMilestones.toCelebrate(before: 8, after: 55, played: [10, 50]) == nil)
     }
 
+    /// The banner's English line is "Your museum’s %lldth artwork!": "th" is only right for numbers ending in 0 (10th,
+    /// 50th, 100th — not 1st, 2nd, 3rd, 11th…). A new milestone that doesn't end in 0 needs a plural-aware string.
+    @Test func everyMilestoneEndsInZero() {
+        #expect(!MuseumMilestones.counts.isEmpty)
+        for count in MuseumMilestones.counts {
+            #expect(count > 0 && count % 10 == 0, "milestone \(count) would read wrong as \(count)th")
+        }
+    }
+
     @Test func eachMilestonePlaysOncePerDevice() {
         let (defaults, suite) = freshDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

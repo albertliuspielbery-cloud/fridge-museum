@@ -108,8 +108,10 @@ enum ReviewPromptPolicy {
 /// Timing: at least 1.5 s after the moment, once nothing has been in the way for 1.2 s — the editor has closed and the
 /// 已掛上冰箱！ toast has gone (收進這次), or the share sheet has closed (分享卡片). A keep's moment waits at most 15 s;
 /// a share card waits up to 5 minutes for the share sheet, and the app it went to, to close. Once the screen has been
-/// free, anything that takes it again (the camera, an editor, a sheet, a toast) ends the moment — no prompt minutes
-/// later in the middle of something else. A moment that ends is dropped; the next one tries again.
+/// free (nothing in the way for about 0.5 s on end), anything that takes it again (the camera, an editor, a sheet, a
+/// toast) ends the moment — no prompt minutes later in the middle of something else. A shorter gap doesn't count: the
+/// share sheet handing over to Messages' or Mail's compose screen leaves the screen free for a moment. A moment that
+/// ends is dropped; the next one tries again.
 @MainActor
 final class ReviewPrompt {
     static let shared = ReviewPrompt()
@@ -147,6 +149,10 @@ final class ReviewPrompt {
         var settleDelay: TimeInterval = 1.5
         /// Nothing in the way for this long before asking.
         var calmSpan: TimeInterval = 1.2
+        /// Nothing in the way for this long on end before the screen counts as having been free (after which anything
+        /// that takes it again ends the moment). Shorter gaps — the share sheet switching to Messages' or Mail's compose
+        /// screen — don't count.
+        var freeSpan: TimeInterval = 0.5
         var pollInterval: Duration = .milliseconds(250)
         /// How long a keep's moment may wait for calm.
         var keptPatience: TimeInterval = 15
@@ -179,6 +185,8 @@ final class ReviewPrompt {
     var recordsSkips: @MainActor () -> Bool = { Diagnostics.isEnabled }
 
     private var started = false
+    /// This launch's start() wrote "first seen now" (nothing was stored yet).
+    private var firstSeenWrittenThisLaunch = false
     private var waiting: Task<Void, Never>?
     private var waitToken = 0
     /// A moment is waiting for a calm screen.
@@ -215,6 +223,19 @@ final class ReviewPrompt {
         let seen = returning ? Date.distantPast : now()
         defaults.set(seen, forKey: Keys.firstSeenAt)
         session.firstSeenAt = seen
+        firstSeenWrittenThisLaunch = !returning
+    }
+
+    /// 新手教學's launch check found artworks or children already saved (OnboardingCoordinator.evaluateAtLaunch). If
+    /// start() wrote "first seen now" in this launch, it was wrong: this device had the app before — 1.1 updated
+    /// straight to 1.6 (no tutorial flag yet), or the tutorial flag couldn't be read when start() ran (a launch iOS
+    /// started ahead of time). Installed long ago. A date stored by an earlier launch is never changed: a new install
+    /// that has since added a child or an artwork still waits its two days.
+    func noteExistingWork() {
+        guard firstSeenWrittenThisLaunch, !session.isScreenshotMode else { return }
+        firstSeenWrittenThisLaunch = false
+        defaults.set(Date.distantPast, forKey: Keys.firstSeenAt)
+        session.firstSeenAt = .distantPast
     }
 
     /// An artwork joined the museum on this device (not a sample).
@@ -270,7 +291,7 @@ final class ReviewPrompt {
 
     private func waitForCalm(_ trigger: ReviewPromptPolicy.Trigger, since start: Date, deadline: Date) async {
         var calmSince: Date?
-        var wasCalm = false
+        var wasFree = false
         while !Task.isCancelled {
             try? await Task.sleep(for: timing.pollInterval)
             if Task.isCancelled { return }
@@ -281,16 +302,16 @@ final class ReviewPrompt {
             }
             if isAppBusy() || isScreenBusy() {
                 // Free once, then taken again (the camera, an editor, a sheet): this moment is over.
-                if wasCalm {
+                if wasFree {
                     noteSkip(Drop.interrupted.rawValue, at: t)
                     return
                 }
                 calmSince = nil
                 continue
             }
-            wasCalm = true
             let calm = calmSince ?? t
             calmSince = calm
+            if t.timeIntervalSince(calm) >= timing.freeSpan { wasFree = true }
             if t.timeIntervalSince(start) >= timing.settleDelay && t.timeIntervalSince(calm) >= timing.calmSpan {
                 attempt(trigger, at: t)
                 return
