@@ -34,7 +34,7 @@ import Foundation
 // 1.6 (fix/v16-kind): "furniture-sized" (12/10 round 6: a coffee table's top under the detector's outline) also looks
 // at the outline's real size — its corners on the plane of its own readings, through the lens's field of view
 // (`outlineSize`): a 16–20 cm cardboard-box craft (~30 cm) seen from straight above, its top filling the photo, was
-// taken for a table and neither switched nor asked. Under `tableTopSpan` 50 cm it is no table; a whole coffee table
+// taken for a table and neither switched nor asked. Under `tableTopSpan` 40 cm it is no table; a whole coffee table
 // under 40 % of the photo is one from `tableTopBigSpan` 65 cm; otherwise round 6's rule. A flat verdict on a table top
 // never switches by itself, and the middle of the photo still cross-checks it (review: a craft beside or on the table
 // was switched to 畫作, or kept as 畫作 with confidence).
@@ -509,11 +509,14 @@ enum KindClassifier {
     static let tableTopArea = 0.4
     static let tableTopEdge = 0.5
     /// 1.6 (fix/v16-kind): "furniture-sized" by the outline's REAL size when it can be worked out (`outlineSize`): its
-    /// longer side ≥ `tableTopSpan` (a coffee table ~70 cm; a big cardboard-box craft ~30 cm, 16–20 cm tall, seen from
+    /// longer side ≥ `tableTopSpan` (a coffee table ~70 cm, a 55–63 cm children's table; a big cardboard-box craft ~30 cm, 16–20 cm tall, seen from
     /// straight above, its top filling ≥ 40 % of the photo, was taken for a table: no switch, no question). An outline
     /// running off the photo (`highAtEdge` ≥ `tableTopEdge`) shows only part of itself: still a table top, as in round 6.
     /// No real size (no metric plane at its corners): the round-6 area rule (≥ `tableTopArea` of the photo).
-    static let tableTopSpan = 0.5
+    /// 40 cm, not 50 (re-review of 1.6): depth can measure 6–20 % short, and a 55 × 40 cm children's table filling
+    /// ≥ 40 % of the photo then reads ~42 cm — at 50 cm its drawing was switched to 勞作 (1.5 kept it). A 30 × 40 cm box
+    /// read ≥ 10 % long misses (≥ 40 cm: round 6's table, no verdict, as in 1.5): the acceptable direction.
+    static let tableTopSpan = 0.40
     /// …and an outline under `tableTopArea` of the photo that doesn't run off it is a table top only from this real
     /// longer side (review of 1.6: round 6 judged such a top as an object's — right for 55–60 cm box crafts, ~53–58 cm
     /// measured, wrong for a whole 70 × 45 cm coffee table seen from standing height, ~68 cm). A table missed here is

@@ -390,11 +390,11 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   equivalent: 24 × 1.25 / 43.27).
 - Table top: an untrusted outline floating ≥ `tableTopHeight` 15 cm is furniture when it runs off the photo (`highAtEdge`
   ≥ `tableTopEdge` 50 %: only part of it shows — as in round 6, whatever its visible size); else, with a real size: no
-  table under `tableTopSpan` 50 cm (a cardboard-box craft ~30 cm), a table from 50 cm when it covers ≥ `tableTopArea`
+  table under `tableTopSpan` 40 cm (a cardboard-box craft ~30 cm; 50 before the re-review: a 55 × 40 cm children's table read 20 % short is ~42 cm), a table from 40 cm when it covers ≥ `tableTopArea`
   40 % (round 6), and under 40 % only from `tableTopBigSpan` 65 cm (`KindScores.tableTopBySize`; 55–60 cm box crafts
   measure 53–58 cm and stay crafts as in 1.5, a whole 70 × 45 cm coffee table ~68 cm); without a real size, round 6's
   area rule. `KindScores.outlineLong` / `outlineShort` (card: "outline floats ~27.7cm, ~95×74cm, furniture-sized → a
-  table top…", "(by size)" for `tableTopBySize`, or "outline ~28×28cm under 50cm → no table" / "under 65cm"). A 16–20 cm
+  table top…", "(by size)" for `tableTopBySize`, or "outline ~28×28cm under 40cm → no table" / "under 65cm"). A 16–20 cm
   box seen from straight above, its top ≥ 40 % of the photo, was a table top (no switch, no question); it is an object's
   top now (craft 0.92, switch; the flat render doesn't warp to it). A 70 × 45 cm coffee table all inside the photo from
   standing height (13 %): a table top, no depth verdict (the middle sees the table; round 6 had switched it to craft).

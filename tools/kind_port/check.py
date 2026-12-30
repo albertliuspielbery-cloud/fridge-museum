@@ -1301,6 +1301,27 @@ for name, st, ct, cam in views:
         r = K.classify(m, q, trusted=False)
         expect(f"whole coffee table + {top * 100:.0f} cm dome, {name}, as a 畫作 capture: {r['kind'] or 'unsure'} "
                f"{r['reason']} {r['conf']:.2f} — not a sure flat", not (r['kind'] == 'flat' and r['conf'] >= K.SWITCH))
+# re-review: depth that reads 20 % short (disparity / 0.8) must not turn a drawing on a 55–63 cm children's table
+# (>= 40 % of the photo, inside it) into a switch to 勞作 (tableTopSpan 0.40, was 0.50); 30 x 30 and 35 x 35 boxes still
+# switch for depth reading 20 % short to 20 % long
+
+
+def depth_scaled(m, k):
+    d = m.d.astype(np.float64)
+    return DepthMap(m.w, m.h, np.where(d > 0, d / k, 0.0).astype(np.float32))
+
+
+for long_, deep, legs, cam in ((0.55, 0.40, 0.45, 0.90), (0.60, 0.40, 0.46, 0.95), (0.63, 0.46, 0.50, 1.02)):
+    m, q, _ = coffee_table(0.96, 0.28, cam, legs=legs, long=long_, deep=deep)
+    r = K.classify(depth_scaled(m, 0.8), q, trusted=False)
+    expect(f"children's table {cm(long_)}x{cm(deep)} ({quad_area(q) * 100:.0f} %), depth 20 % short: ~{cm(r['s'].get('outlineLong'))} "
+           f"cm → {r['kind'] or 'unsure'} {r['reason']}, 畫作 {K.action(r, 'flat')}",
+           quad_area(q) >= K.TABLE_TOP_AREA and K.action(r, 'flat') != 'switch')
+for wd, ln in ((0.30, 0.30), (0.35, 0.35)):
+    m, q = box_from_above(wd, ln, 0.18, 0.35)
+    acts = [(k, K.classify(depth_scaled(m, k), q, trusted=False)) for k in (0.8, 0.9, 1.0, 1.1, 1.2)]
+    expect(f"box {cm(wd)}x{cm(ln)}, depth x0.8…x1.2: " + ", ".join(f"{cm(r['s'].get('outlineLong'))} cm {K.action(r, 'flat')}" for _, r in acts),
+           all(K.action(r, 'flat') == 'switch' and r['kind'] == 'craft' for _, r in acts))
 # no metric plane at the corners (disparity in other units): no size → the 1.5 area rule
 big = DepthMap(m.w, m.h, m.d * 100)
 expect("non-metric depth: no real size (outline_size → None)",

@@ -75,10 +75,12 @@ TABLE_TOP_EDGE = 0.5
 # 1.6 (fix/v16-kind): "furniture-sized" is the outline's REAL size when it can be worked out — its corners on the plane
 # of its own readings, through the lens's field of view (focal length / long side of the frame: the photo's EXIF, else
 # the depth camera's calibration, else ASSUMED_FOCAL = the 1x camera, 24 mm equivalent): a table top when its longer
-# side is >= TABLE_TOP_SPAN (a coffee table ~70 cm, a big cardboard-box craft ~30 cm). An outline that runs off the
+# side is >= TABLE_TOP_SPAN (a coffee table ~70 cm, a 55–63 cm children's table; a big cardboard-box craft ~30 cm). An outline that runs off the
 # photo (edge >= TABLE_TOP_EDGE) shows only part of itself: still a table top, as before. No real size (the plane isn't
 # metric at its corners): the old area rule (>= TABLE_TOP_AREA of the photo).
-TABLE_TOP_SPAN = 0.5
+# 40 cm, not 50 (re-review): depth measuring 20 % short reads a 55 x 40 cm children's table (>= 40 % of the photo) as
+# ~42 cm and at 50 its drawing switched to craft; a 30 x 40 cm box read >= 10 % long now misses (no verdict, as in 1.5)
+TABLE_TOP_SPAN = 0.40
 # review of 1.6: an outline under TABLE_TOP_AREA that doesn't run off the photo is a table top only from this real
 # longer side (55–60 cm box crafts measure ~53–58 cm and were crafts in 1.5; a whole 70 x 45 cm coffee table ~68 cm);
 # the middle-of-photo cross-check stays on every table top (coordinator's call)
