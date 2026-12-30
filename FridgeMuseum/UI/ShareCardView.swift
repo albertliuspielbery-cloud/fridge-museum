@@ -199,15 +199,17 @@ struct ShareCardItem: Transferable, Sendable {
     }
 
     /// The stored render when it's current; otherwise the original, to render with the current recipe.
-    private func storedImage() throws -> (rendered: Data?, original: Data?, owesUprightCheck: Bool) {
+    /// `isSample`: 看範例's photo (its card going out is no 評分提示 moment).
+    private func storedImage() throws -> (rendered: Data?, original: Data?, owesUprightCheck: Bool, isSample: Bool) {
         let context = ModelContext(container)
         guard let artwork = context.model(for: persistentID) as? Artwork else { throw ProcessingError.decodeFailed }
-        if artwork.processingState == .done, let rendered = artwork.renderedImageData { return (rendered, nil, false) }
+        let isSample = artwork.isSample
+        if artwork.processingState == .done, let rendered = artwork.renderedImageData { return (rendered, nil, false, isSample) }
         guard let original = artwork.originalImageData else {
-            if let rendered = artwork.renderedImageData { return (rendered, nil, false) }
+            if let rendered = artwork.renderedImageData { return (rendered, nil, false, isSample) }
             throw ProcessingError.decodeFailed
         }
-        return (nil, original, artwork.renderedImageData == nil && !artwork.isSample)
+        return (nil, original, artwork.renderedImageData == nil && !isSample, isSample)
     }
 
     func jpeg() async throws -> Data {
@@ -224,6 +226,11 @@ struct ShareCardItem: Transferable, Sendable {
         }
         guard let out = await ShareCardRenderer.jpeg(content, artData: artData, format: format) else {
             throw ProcessingError.encodeFailed
+        }
+        // 1.6 評分提示: the share sheet only asks for the card once the parent has picked where it goes. ReviewPrompt
+        // waits until the share sheet (and the app it went to) has closed.
+        if let trigger = ReviewPromptPolicy.shareTrigger(isSample: stored.isSample) {
+            await MainActor.run { ReviewPrompt.shared.moment(trigger) }
         }
         return out
     }
