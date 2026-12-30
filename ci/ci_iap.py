@@ -1,13 +1,15 @@
 # 雲端用：在 App Store Connect 建好／補齊 App 內購買項目「完整版」（非消耗型、一次買斷）
 # 參考星光小冒險 app/ci_iap.py 的做法。可以重複執行：已經建好、設定一樣的部分不會再動。
 #   商品代號 tw.starlight.fridgemuseum.full，參考名稱 Full Version
-#   名稱與說明：繁體中文（完整版）、英文（Full Version）
+#   名稱與說明：繁體中文（完整版）、英文（Full Version）、日文（フル版，1.6 加；用詞和 App 付費頁、日文上架文字一樣）
 #   價格：台灣為基準地區 NT$190，其他地區用 Apple 自動換算的等值價格
 #   家人共享：開啟（開了就不能再關，擁有者已同意）
 #   銷售地區：台灣、香港、美國、加拿大、英國、澳洲、新加坡；1.5.0 起加日本、紐西蘭、馬來西亞、菲律賓、印度、南非、澳門（不含歐盟、中國大陸）
 #   審查用截圖：有給檔案才上傳（跟星光一樣，不會自動產生假的截圖）；檔案換了（MD5 不同）就換掉舊的
 #              任何 iPhone 截圖尺寸都可以（例如 6.9 吋 1320×2868），PNG 不能有透明度（alpha）
 # 不會送審，也不會改 App 本身的銷售地區。第一次送審時，要在 App 版本頁面的「App 內購買項目」把它加進去。
+# 注意：商品已送審或已核准（LOCKED_STATES，例如 APPROVED）時，這支腳本什麼都不改就結束（2026-12-12 那次就是這樣：
+#       「完整版目前狀態 APPROVED」）。所以已核准後新加的日文名稱／說明、新的銷售地區，要到 App Store Connect 手動加。
 # 用法：python3 ci/ci_iap.py [審查截圖.png]
 # 環境變數：ASC_KEY_ID、ASC_ISSUER_ID、ASC_KEY_P8（必要）；APP_BUNDLE_ID（可選）；
 #           FORCE_PRICE=1（可選：已經有別的價格時，強制改回 NT$190，會取代整個價格排程，包含早鳥價）
@@ -27,6 +29,9 @@ TERRITORY_ZH = {'TWN': '台灣', 'HKG': '香港', 'USA': '美國', 'CAN': '加�
 LOCALIZATIONS = {
     'zh-Hant': ('完整版', '畫作不限張數、勞作不限件數，全家共享，一次買斷'),
     'en-US': ('Full Version', 'Unlimited drawings and crafts for the family, one-time.'),
+    # 1.6：日文。「フル版」和 App 付費頁（paywall.productName）、日文上架文字一樣；說明照上架文字的
+    # 「平面の絵も立体の工作も無制限」「買い切り」「ファミリー共有に対応」（32 字）
+    'ja': ('フル版', '平面の絵も立体の工作も無制限。買い切りで、ファミリー共有に対応。'),
 }
 # 用詞照 DECISIONS.md §三：「勞作不限件數」，不要寫「AI 去背無限次」
 for _loc, (_n, _d) in LOCALIZATIONS.items():
@@ -153,7 +158,7 @@ if patch:
         report.append('已開啟家人共享（之後不能關閉）')
 report.append('家人共享：開啟')
 
-# 3. 名稱、說明（繁體中文、英文）
+# 3. 名稱、說明（繁體中文、英文、日文）
 locs = {l['attributes']['locale']: l for l in call('GET', f'/v2/inAppPurchases/{iid}/inAppPurchaseLocalizations?limit=50')['data']}
 for locale, (name, desc) in LOCALIZATIONS.items():
     cur = locs.get(locale)
@@ -167,7 +172,7 @@ for locale, (name, desc) in LOCALIZATIONS.items():
              'attributes': {'locale': locale, 'name': name, 'description': desc},
              'relationships': {'inAppPurchaseV2': {'data': {'type': 'inAppPurchases', 'id': iid}}}}})
     print('localization', locale, 'set')
-report.append('名稱：完整版／Full Version')
+report.append('名稱：完整版／Full Version／フル版')
 
 # 4. 價格：台灣為基準 NT$190，其他地區 Apple 自動換算（只設定基準地區的價格點）
 pts = all_pages(f'/v2/inAppPurchases/{iid}/pricePoints?filter[territory]={BASE_TERRITORY}&limit=200')

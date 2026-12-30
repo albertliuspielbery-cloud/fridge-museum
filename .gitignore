@@ -26,3 +26,12 @@ xcuserdata/
 # Python
 __pycache__/
 *.pyc
+
+# 1.6 run_real.py: the owner's exported originals and what is made from them never go into this public repo
+*.heic
+*.HEIC
+*.heif
+*.HEIF
+*-capture.json
+kind_results*
+labels.csv
