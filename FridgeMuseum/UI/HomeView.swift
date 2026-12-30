@@ -592,12 +592,20 @@ struct HomeView: View {
 
     /// Headline, then the 看範例 tiles (so they sit above the counter on small phones), then the how-to with Bibi.
     private var emptyFridge: some View {
-        VStack(spacing: 12) {
-            Text("冰箱還空空的，拍第一張作品掛上來吧")
-                .font(.fmHeadlineD)
-                .foregroundStyle(Palette.doorInk)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        let headline = String(localized: "冰箱還空空的，拍第一張作品掛上來吧")
+        return VStack(spacing: 12) {
+            // One line when it fits (iPad); otherwise break after the first clause, so no character is left alone on
+            // the second line (UI polish 12/31: the 18 pt token moved 「來」 up and left 「吧」 alone).
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: headline).lineLimit(1)
+                Text(verbatim: CJKType.breakAfterFirstClause(headline))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.fmHeadlineD)
+            .foregroundStyle(Palette.doorInk)
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: headline))
             HStack(alignment: .top, spacing: 12) {
                 SampleTile(kind: .flat) { openSample(.flat) }
                 SampleTile(kind: .craft) { openSample(.craft) }

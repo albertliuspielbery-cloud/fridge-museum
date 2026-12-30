@@ -42,6 +42,17 @@ struct CJKTypeTests {
         }
     }
 
+    @Test func twoClauseLinesBreakAfterTheFirstClause() {
+        #expect(CJKType.breakAfterFirstClause("冰箱還空空的，拍第一張作品掛上來吧", cjk: true) == "冰箱還空空的，\n拍第一張作品掛上來吧")
+        #expect(CJKType.breakAfterFirstClause("冷蔵庫はまだ空っぽです。最初の作品を撮って飾りましょう", cjk: true)
+                == "冷蔵庫はまだ空っぽです。\n最初の作品を撮って飾りましょう")
+        // A mark only at the very end, no mark, or English: unchanged.
+        #expect(CJKType.breakAfterFirstClause("沒有數字。", cjk: true) == "沒有數字。")
+        #expect(CJKType.breakAfterFirstClause("美術館", cjk: true) == "美術館")
+        let english = "The fridge is empty. Snap your first artwork and hang it up!"
+        #expect(CJKType.breakAfterFirstClause(english, cjk: false) == english)
+    }
+
     @Test func onlyTheSpacesNextToANumberChange() {
         let out = CJKType.bindNumbers("這次 收了 2 張 作品", cjk: true)
         #expect(out == "這次 收了\(nbsp)2\(nbsp)張 作品")

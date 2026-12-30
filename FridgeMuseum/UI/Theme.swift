@@ -462,6 +462,16 @@ enum CJKType {
         return String(out)
     }
 
+    /// A two-clause Chinese / Japanese line that doesn't fit on one line breaks after its first clause (「冰箱還空空的，」
+    /// / 「拍第一張作品掛上來吧」) instead of leaving one character alone on the second line. Use as the fallback of a
+    /// `ViewThatFits` whose first choice is the one-line text. English and text without a clause mark: unchanged.
+    static func breakAfterFirstClause(_ s: String, cjk: Bool = AppLanguage.isCJK) -> String {
+        guard cjk, let i = s.firstIndex(where: { "，。、；：".contains($0) }), s.index(after: i) < s.endIndex else { return s }
+        var out = s
+        out.insert("\n", at: out.index(after: i))
+        return out
+    }
+
     private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 
     /// Whitespace (a line may break there anyway) or a binder already.
