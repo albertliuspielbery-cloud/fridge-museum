@@ -69,7 +69,9 @@ struct DuplicatesView: View {
         return ScrollView {
             // P1-10: 22 pt sides, 24 pt between blocks.
             VStack(spacing: 24) {
-                Text("這兩件很像，要留哪一件？（還有 \(remaining) 組）")
+                // The question on its own line before the count when both don't fit (it broke as 「（還有」／「7 組）」).
+                let question = CJKType.bindNumbers(String(localized: "這兩件很像，要留哪一件？（還有 \(remaining) 組）"))
+                Self.lines(question, breaking: CJKType.breakAfterFirstClause(question))
                     .font(.fmTitle3)
                     .foregroundStyle(Palette.title)
                     .multilineTextAlignment(.center)
@@ -78,7 +80,9 @@ struct DuplicatesView: View {
                     side(a, other: b)
                     side(b, other: a)
                 }
-                Text("沒留的那件會移到「最近刪除」，30 天內可以復原；它的標題、備註、標籤和錄音會併到留下的那件。")
+                // One sentence a line when they fit (it broke inside 「標題」).
+                let note = String(localized: "沒留的那件會移到「最近刪除」，30 天內可以復原；它的標題、備註、標籤和錄音會併到留下的那件。")
+                Self.lines(note, breaking: Self.breakAfterFirstSentence(note))
                     .font(.fmCaption()).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -96,6 +100,28 @@ struct DuplicatesView: View {
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// The text on one line if it fits; else `broken` (the same text with a line break) if each of its lines fits; else
+    /// the text wrapping as usual. VoiceOver reads the text as written.
+    private static func lines(_ text: String, breaking broken: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: text)
+            Text(verbatim: broken)
+            Text(verbatim: text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: text))
+    }
+
+    /// Chinese / Japanese: a line break after the first full-width ； or 。 that isn't the last character. Anything else
+    /// comes back unchanged.
+    private static func breakAfterFirstSentence(_ s: String) -> String {
+        guard AppLanguage.isCJK, let i = s.firstIndex(where: { $0 == "\u{FF1B}" || $0 == "\u{3002}" }),
+              s.index(after: i) < s.endIndex else { return s }
+        var out = s
+        out.insert("\n", at: out.index(after: i))
+        return out
     }
 
     private func side(_ keep: Artwork, other: Artwork) -> some View {

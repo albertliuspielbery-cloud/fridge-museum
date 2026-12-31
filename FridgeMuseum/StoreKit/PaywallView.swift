@@ -113,6 +113,19 @@ struct PaywallView: View {
         }
     }
 
+    /// T6: a perk that doesn't fit on one line puts its name on the first (「全家共享：」) and the rest on the second, when
+    /// the rest then fits; otherwise it wraps as before. (The badge column made the line 12 pt shorter, which left 「用」
+    /// alone on a second line.) English is unchanged.
+    private func perkLine(_ text: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+            Text(CJKType.breakAfterFirstClause(text))
+            Text(text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+    }
+
     private var bibi: some View {
         HStack(alignment: .center, spacing: 10) {
             Group {
@@ -157,7 +170,10 @@ struct PaywallView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, perk in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     PerkBadge(symbol: perk.symbol, tint: perk.tint)
-                    Text(perk.text).font(.fmCallout()).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    perkLine(perk.text)
+                        .font(.fmCallout())
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
