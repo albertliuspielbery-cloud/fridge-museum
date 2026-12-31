@@ -25,15 +25,19 @@ struct RootView: View {
         @Bindable var family = app.family
         NavigationStack(path: $path) {
             HomeView(open: open, showSettings: { showSettings = true })
+                .inkBackButton()   // iOS 26+: the back chevron in ink, not black (Theme.swift)
                 .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .museum:
-                        MuseumView(open: open, showSettings: { showSettings = true })
-                    case .detail(let id):
-                        ArtworkLoader(id: id) { ArtworkDetailView(artwork: $0, open: open) }
-                    case .edit(let id):
-                        ArtworkLoader(id: id) { EditView(artwork: $0) }
+                    Group {
+                        switch route {
+                        case .museum:
+                            MuseumView(open: open, showSettings: { showSettings = true })
+                        case .detail(let id):
+                            ArtworkLoader(id: id) { ArtworkDetailView(artwork: $0, open: open) }
+                        case .edit(let id):
+                            ArtworkLoader(id: id) { EditView(artwork: $0) }
+                        }
                     }
+                    .inkBackButton()
                 }
         }
         .safeAreaInset(edge: .top, spacing: 0) {

@@ -290,7 +290,7 @@ struct HomeView: View {
     // MARK: Main door
 
     private var mainDoor: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             // The oldest pending capture: 繼續 steps through them in the order they were taken (連拍).
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
@@ -334,16 +334,19 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(Text("版本資訊"))
         }
-        .padding(.leading, 26)
-        .padding(.trailing, 40)
-        .padding(.vertical, 22)
+        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid.
+        .padding(.leading, Space.xl)
+        .padding(.trailing, Space.xxxl)
+        .padding(.vertical, Space.xl)
     }
 
     private func workWall(title: String, items: [Artwork], count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.m) {
             CrayonHeader(title: title, count: count)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: horizontalSizeClass == .regular ? 4 : 2),
-                      alignment: .leading, spacing: 26) {
+            // Prints hang from one line (top-aligned); 16 / 24 grid.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top),
+                                     count: horizontalSizeClass == .regular ? 4 : 2),
+                      alignment: .leading, spacing: Space.xl) {
                 ForEach(items) { a in
                     Button { open(.detail(a.id)) } label: {
                         FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
@@ -434,7 +437,9 @@ struct HomeView: View {
             } else if !museum.isEmpty {
                 padWall(title: String(localized: "這次收的作品"), items: [], count: nil)
             } else {
+                // Centred in the tall iPad door: the extra height goes above and below, not all under the tips card.
                 emptyFridge
+                    .frame(maxHeight: .infinity, alignment: .center)
             }
             if !museumPane {
                 HStack(alignment: .top, spacing: 16) {
@@ -467,8 +472,8 @@ struct HomeView: View {
                     bigWork(items[1])
                 default:
                     bigWork(items[0])
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)],
-                              alignment: .leading, spacing: 26) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: 2),
+                              alignment: .leading, spacing: Space.xl) {
                         ForEach(Array(items.dropFirst().prefix(4).enumerated()), id: \.element.id) { i, a in
                             // Landscape is short: the small prints drop their placards so the door fits.
                             smallWork(a, magnet: Self.magnets[i % Self.magnets.count], placard: pad != .landscape)
@@ -539,7 +544,11 @@ struct HomeView: View {
         return VStack(spacing: 7) {
             padFreezer(compact: true)
                 .frame(maxWidth: .infinity)
-                .background(FridgeDoorShape(top: 40, bottom: 12, handleHeight: 50))
+                .background(DoorSurface(top: 40, bottom: 12, handleHeight: 50, castsGapShadow: true))
+                .background(alignment: .bottom) {
+                    // The seam under the freezer (as in Fridge), behind both doors.
+                    DoorGap().frame(height: 7).padding(.horizontal, 14).offset(y: 7)
+                }
             HStack(alignment: .top, spacing: 10) {
                 padMainDoor(museumPane: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -548,6 +557,11 @@ struct HomeView: View {
                     .frame(width: rightWidth)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .background(FridgeDoorShape(top: 12, bottom: 40, handleHeight: 120))
+                    .background(alignment: .leading) {
+                        // The seam between the French doors, 14 pt in from the corners. It lies over the left door's side
+                        // panel (which fills this 10 pt gap) and under the right door.
+                        DoorGap(axis: .vertical).frame(width: 10).padding(.vertical, 14).offset(x: -10)
+                    }
             }
         }
         .padding(.trailing, 10)
@@ -576,8 +590,8 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3),
-                          alignment: .leading, spacing: 22) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: 3),
+                          alignment: .leading, spacing: Space.xl) {
                     ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { i, a in
                         smallWork(a, magnet: Self.magnets[i % Self.magnets.count], placard: false)
                     }
@@ -606,10 +620,12 @@ struct HomeView: View {
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: headline))
+            // Equal heights set by the text (not stretched — on iPad they used to fill the door).
             HStack(alignment: .top, spacing: 12) {
                 SampleTile(kind: .flat) { openSample(.flat) }
                 SampleTile(kind: .craft) { openSample(.craft) }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
             .id(Self.samplesAnchor)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { samplesBottom = $0 }
@@ -899,7 +915,7 @@ struct SampleTile: View {
                 Text(kind == .flat ? "找出紙張四角，拉正、修平光線" as LocalizedStringKey : "AI 去掉桌面，換上乾淨背景和陰影")
                     .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 2)
+                Spacer(minLength: 10)
                 HStack(spacing: 4) {
                     Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
@@ -908,7 +924,7 @@ struct SampleTile: View {
                 .foregroundStyle(Palette.color(for: kind))
                 .environment(\.colorScheme, .light)
             }
-            .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(12)
             .padding(.top, 8)
             .paperCard()
@@ -968,6 +984,8 @@ struct TipsCard: View {
 
 /// The kitchen counter: a wooden edge (cat + crayon cup), the 平面畫作 / 立體勞作 switch, the big shutter,
 /// Photos on the left and the museum on the right.
+/// UI polish phase 2: a real worktop — a lit wooden edge with grain and a lip shadow, a soft worktop gradient, a shutter
+/// set in a groove, square keys on a base, and the cat and crayon cup standing on the counter. Same height as before.
 struct CounterDock: View {
     @Binding var kind: ArtworkKind
     var museumThumb: Artwork?
@@ -978,21 +996,21 @@ struct CounterDock: View {
     let onMuseum: () -> Void
 
     var body: some View {
+        let museumImage = museumThumb.flatMap { ThumbnailCache.shared.image(for: $0) }
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                Rectangle().fill(Palette.wood).frame(height: 9)
-                Rectangle().fill(Palette.woodDeep).frame(height: 3)
-            }
+            WoodEdge().frame(height: 12)
             VStack(spacing: 10) {
                 // The cat and the crayon cup live on the counter itself, beside the switch — never over the fridge
                 // door, so they can't cover artworks or placards.
                 HStack(alignment: .bottom, spacing: 0) {
                     Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
+                        .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
                         .allowsHitTesting(false).accessibilityHidden(true)
                     Spacer(minLength: 4)
                     KindSwitch(kind: $kind)
                     Spacer(minLength: 4)
                     Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
+                        .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
                         .allowsHitTesting(false).accessibilityHidden(true)
                         .padding(.trailing, 8)
                 }
@@ -1003,9 +1021,9 @@ struct CounterDock: View {
                     Spacer()
                     ShutterButton(highlight: sessionCount > 0, action: onShutter)
                     Spacer()
-                    SideButton(title: String(localized: "美術館"), action: onMuseum) {
-                        if let museumThumb, let img = ThumbnailCache.shared.image(for: museumThumb) {
-                            Image(uiImage: img).resizable().scaledToFill()
+                    SideButton(title: String(localized: "美術館"), framed: museumImage != nil, action: onMuseum) {
+                        if let museumImage {
+                            Image(uiImage: museumImage).resizable().scaledToFill()
                         } else {
                             Image(systemName: "building.columns").font(.system(size: 21, weight: .semibold))
                         }
@@ -1033,25 +1051,91 @@ struct CounterDock: View {
             .padding(.horizontal, 22)
             .padding(.top, 12)
             .padding(.bottom, 4)
-            .background(Palette.counter.ignoresSafeArea(edges: .bottom))
+            .background(
+                LinearGradient(colors: [CounterFinish.topTop, CounterFinish.topBottom], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            )
+            .overlay(alignment: .top) {
+                // The wooden edge's lip, over the worktop.
+                LinearGradient(colors: [CounterFinish.lipShadow, CounterFinish.lipShadow.opacity(0)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 6)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
+    }
+}
+
+/// The counter's wooden edge (12 pt): lit from above, with a 1 pt highlight on top and three fixed grain lines.
+private struct WoodEdge: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: CounterFinish.woodTop, location: 0),
+                               .init(color: CounterFinish.woodMid, location: 0.55),
+                               .init(color: CounterFinish.woodBottom, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .overlay {
+                Canvas { ctx, size in
+                    // Gentle waves (0.6 pt high, 90 pt long), each line its own fixed phase — never random.
+                    for (y, phase) in [(3.5, 0.0), (6.0, 2.2), (8.5, 4.1)] as [(CGFloat, CGFloat)] {
+                        var path = Path()
+                        var x: CGFloat = 0
+                        path.move(to: CGPoint(x: 0, y: y + 0.6 * sin(phase)))
+                        while x < size.width {
+                            x += 3
+                            path.addLine(to: CGPoint(x: x, y: y + 0.6 * sin(2 * .pi * x / 90 + phase)))
+                        }
+                        ctx.stroke(path, with: .color(CounterFinish.woodGrain), lineWidth: 0.75)
+                    }
+                }
+            }
+            .overlay(alignment: .top) {
+                Rectangle().fill(CounterFinish.woodHighlight).frame(height: 1)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A soft spot where something stands on the worktop.
+private struct ContactShadow: View {
+    var width: CGFloat
+    var height: CGFloat
+
+    var body: some View {
+        Ellipse().fill(CounterFinish.contact)
+            .frame(width: width, height: height)
+            .offset(y: height * 0.3)
     }
 }
 
 struct SideButton<Icon: View>: View {
     let title: String
+    /// A picture fills the key (the museum's newest print): a thin white mat inside the edge, like a frame.
+    var framed = false
     let action: () -> Void
     @ViewBuilder var icon: Icon
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
         Button(action: action) {
             VStack(spacing: 5) {
+                // UI polish phase 2: the round knobs' family — a lit face with a 1 pt edge on a base 2.5 pt below.
                 icon
                     .foregroundStyle(Palette.ink)
                     .frame(width: 58, height: 58)
-                    .background(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).fill(Palette.dockRaise))
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
-                    .elevation(.card)
+                    .background(shape.fill(LinearGradient(colors: [CounterFinish.keyTop, CounterFinish.keyBottom],
+                                                          startPoint: .top, endPoint: .bottom)))
+                    .clipShape(shape)
+                    .overlay {
+                        if framed {
+                            RoundedRectangle(cornerRadius: Radius.m - 1, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                                .padding(1)
+                        }
+                    }
+                    .overlay(shape.strokeBorder(Palette.line, lineWidth: Border.hairline))
+                    .background(shape.fill(Palette.surfaceBase).offset(y: 2.5))
+                    .elevation(.raised)
                 Text(verbatim: title).font(.fmCaption(true)).foregroundStyle(Palette.muted)
             }
             .frame(width: 72)
@@ -1067,14 +1151,36 @@ struct ShutterButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(Palette.dockRaise).frame(width: 92, height: 92)
+                // The rim, lit from above, with a crisp edge.
+                Circle()
+                    .fill(LinearGradient(colors: [CounterFinish.shutterRimTop, CounterFinish.shutterRimBottom],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay(Circle().strokeBorder(CounterFinish.shutterRimEdge, lineWidth: 1))
+                    .frame(width: 92, height: 92)
                     .elevation(.card)
                 if highlight {
                     Circle().strokeBorder(Palette.yellow, lineWidth: 4).frame(width: 92, height: 92)
                 }
+                // The groove the red button sits in.
+                Circle().fill(CounterFinish.shutterGroove).frame(width: 80, height: 80)
                 Circle().fill(Palette.primaryDeep).frame(width: 74, height: 74).offset(y: 3)
-                Circle().fill(Palette.primary).frame(width: 74, height: 74)
-                Image(systemName: "camera.fill").font(.system(size: 27, weight: .semibold)).foregroundStyle(Palette.primaryInk)
+                Circle()
+                    .fill(RadialGradient(colors: [Palette.primary.mix(with: .white, by: 0.18), Palette.primary,
+                                                  Palette.primary.mix(with: Palette.primaryDeep, by: 0.35)],
+                                         center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 46))
+                    .overlay {
+                        // A gloss on the upper half.
+                        Ellipse()
+                            .fill(LinearGradient(colors: [CounterFinish.shutterGloss, CounterFinish.shutterGloss.opacity(0)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .frame(width: 50, height: 22)
+                            .offset(y: -18)
+                    }
+                    .clipShape(Circle())
+                    .frame(width: 74, height: 74)
+                Image(systemName: "camera.fill").font(.system(size: 27, weight: .semibold))
+                    .foregroundStyle(Palette.primaryInk)
+                    .shadow(color: CounterFinish.shutterEmboss, radius: 0, y: 1)
             }
         }
         .buttonStyle(ShutterPressStyle())

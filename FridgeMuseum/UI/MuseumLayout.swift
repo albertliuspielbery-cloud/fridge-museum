@@ -50,28 +50,39 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var columnSpacing: CGFloat {
+    /// From this width (iPad, a wide Split View pane) the wall gets exhibition spacing: more air between prints and
+    /// around the wall (UI polish phase 2). iPhone and narrow windows keep the phone spacing.
+    static let wideWallWidth: CGFloat = 760
+
+    static func isWide(_ width: CGFloat) -> Bool { width >= wideWallWidth }
+
+    /// Space between columns (4-pt grid; 小圖 stays tight).
+    func columnSpacing(forWidth width: CGFloat) -> CGFloat {
+        let wide = Self.isWide(width)
         switch self {
-        case .standard: 18
-        case .small: 5
-        case .large: 24
+        case .standard: return wide ? 28 : 16
+        case .small: return 5
+        case .large: return wide ? 36 : 24
         }
     }
 
-    var rowSpacing: CGFloat {
+    /// Space between rows.
+    func rowSpacing(forWidth width: CGFloat) -> CGFloat {
+        let wide = Self.isWide(width)
         switch self {
-        case .standard: 28
-        case .small: 5
-        case .large: 40
+        case .standard: return wide ? 44 : 24
+        case .small: return 5
+        case .large: return wide ? 56 : 40
         }
     }
 
     /// Side padding of the grid.
-    var horizontalPadding: CGFloat {
+    func horizontalPadding(forWidth width: CGFloat) -> CGFloat {
+        let wide = Self.isWide(width)
         switch self {
-        case .standard: Metrics.gutter + 6
-        case .small: Metrics.gutter
-        case .large: Metrics.gutter + 10
+        case .standard: return wide ? 40 : Metrics.gutter + 6
+        case .small: return Metrics.gutter
+        case .large: return wide ? 48 : Metrics.gutter + 10
         }
     }
 
@@ -87,7 +98,8 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
     /// Width of one tile for a container width.
     func tileWidth(containerWidth: CGFloat) -> CGFloat {
         let n = CGFloat(columns(forWidth: containerWidth))
-        let w = containerWidth - horizontalPadding * 2 - columnSpacing * (n - 1)
+        let w = containerWidth - horizontalPadding(forWidth: containerWidth) * 2
+            - columnSpacing(forWidth: containerWidth) * (n - 1)
         return max(0, w / n)
     }
 

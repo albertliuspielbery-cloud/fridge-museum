@@ -1,5 +1,7 @@
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import FridgeMuseum
 
 /// UI polish (12/31): numbers never break off their words in Chinese / Japanese (CJKType.bindNumbers, Theme.swift).
@@ -72,5 +74,33 @@ struct DesignTokenTests {
     @Test func bordersGrowFromHairlineToSelection() {
         #expect(Border.hairline < Border.outline)
         #expect(Border.outline < Border.selection)
+    }
+
+    /// WCAG relative luminance of a palette colour in one look.
+    private func luminance(_ color: Color, _ style: UIUserInterfaceStyle) -> Double {
+        let c = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func lin(_ v: CGFloat) -> Double {
+            let v = Double(v)
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    @Test func surfaceBaseIsAVisibleStepUnderTheFace() {
+        // UI polish phase 2: the day base under cream knobs / keys / secondary capsules reads as a base (about the
+        // primary button's face / base step), and stays darker than the face at night.
+        let face = luminance(Palette.surface, .light), base = luminance(Palette.surfaceBase, .light)
+        let ratio = (face + 0.05) / (base + 0.05)
+        #expect(ratio >= 1.4 && ratio <= 1.7)
+        #expect(luminance(Palette.surfaceBase, .dark) < luminance(Palette.surface, .dark))
+        #expect(luminance(Palette.surfaceBase, .light) < luminance(Palette.wall, .light))
+    }
+
+    @Test func wallLightFadesTheMotifOnlyAtTheTop() {
+        #expect(WallLight.motifTopOpacity > 0 && WallLight.motifTopOpacity < 1)
+        #expect(WallLight.motifFullAt > 0 && WallLight.motifFullAt < 1)
+        #expect(WallLight.windowRadius > 0)
     }
 }
