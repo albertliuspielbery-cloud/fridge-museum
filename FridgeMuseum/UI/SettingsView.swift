@@ -78,7 +78,8 @@ struct SettingsView: View {
                             Label {
                                 Text("解鎖完整版")
                             } icon: {
-                                Image("ticket").resizable().scaledToFit().frame(width: 30)
+                                // Fits the 28 pt icon column (T7).
+                                Image("ticket").resizable().scaledToFit().frame(width: 28, height: 20)
                             }
                         }
                     }
@@ -94,9 +95,13 @@ struct SettingsView: View {
                             restoring = false
                         }
                     } label: {
-                        HStack {
-                            Text("恢復購買")
-                            if restoring { Spacer(); ProgressView() }
+                        Label {
+                            HStack {
+                                Text("恢復購買")
+                                if restoring { Spacer(); ProgressView() }
+                            }
+                        } icon: {
+                            Image(systemName: "arrow.clockwise")
                         }
                     }
                     .disabled(restoring)
@@ -120,10 +125,11 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("完整版")
+                    Text("完整版").kitchenListHeader()
                 } footer: {
-                    Text("一次買斷，不是訂閱。支援「家人共享」。")
+                    Text("一次買斷，不是訂閱。支援「家人共享」。").kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 // 家庭美術館 (1.3.0). A family launch doesn't open the personal store, so it doesn't sync it either.
                 FamilySection(museumCount: museum.count)
@@ -149,8 +155,9 @@ struct SettingsView: View {
                         Label("新增小朋友", systemImage: "person.badge.plus")
                     }
                 } header: {
-                    Text("小朋友")
+                    Text("小朋友").kitchenListHeader()
                 }
+                .kitchenListRows()
 
                 // 學期制度 (1.5.0): how the museum splits the year into terms (this device only, UserDefaults).
                 Section {
@@ -164,24 +171,28 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("美術館依這個制度分學期、算年級。改了只會重新分組，作品不會被改動。")
+                    Text("美術館依這個制度分學期、算年級。改了只會重新分組，作品不會被改動。").kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 Section {
                     FridgeColorPicker()
                 } header: {
-                    Text("冰箱顏色")
+                    Text("冰箱顏色").kitchenListHeader()
                 }
+                .kitchenListRows()
 
                 Section {
                     Toggle(isOn: $useAlbums) {
                         Text("存到照片時依小朋友分相簿")
                     }
                 } header: {
-                    Text("照片")
+                    Text("照片").kitchenListHeader()
                 } footer: {
                     Text("需要「完整照片取用權限」才能建立「冰箱美術館 – 小明」這樣的相簿；只允許加入照片時，會存到「最近項目」。")
+                        .kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 backupSection
 
@@ -191,7 +202,9 @@ struct SettingsView: View {
                     }
                 } footer: {
                     Text("依作品的主要顏色自動加上標籤（例如 #紅色），可以用來篩選作品。全部在這台裝置上判斷。")
+                        .kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 Section {
                     Button { showTrash = true } label: {
@@ -202,8 +215,9 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("刪掉的作品會在這裡放 30 天，可以復原。")
+                    Text("刪掉的作品會在這裡放 30 天，可以復原。").kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 Section {
                     LabeledContent {
@@ -217,10 +231,11 @@ struct SettingsView: View {
                         Text("在「設定」中更改語言")
                     }
                 } header: {
-                    Text("語言")
+                    Text("語言").kitchenListHeader()
                 } footer: {
-                    Text("App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。")
+                    Text("App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。").kitchenListFooter()
                 }
+                .kitchenListRows()
 
                 Section {
                     OnboardingSettingsRow()
@@ -240,36 +255,49 @@ struct SettingsView: View {
                     NavigationLink {
                         LicensesView()
                     } label: {
-                        Label("授權條款", systemImage: "doc.text")
+                        Label {
+                            Text("授權條款")
+                        } icon: {
+                            Image(systemName: "doc.text").foregroundStyle(Palette.teal)
+                        }
                     }
                     LabeledContent {
                         Text(verbatim: "\(Bundle.main.shortVersion) (\(Bundle.main.buildNumber))").monospacedDigit()
                     } label: {
-                        Text("版本")
+                        // The other rows of 關於 have icons: this one too, so the titles line up (T7).
+                        Label {
+                            Text("版本")
+                        } icon: {
+                            Image(systemName: "info.circle").foregroundStyle(Palette.teal)
+                        }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { versionTapped() }
                 } header: {
-                    Text("關於")
+                    Text("關於").kitchenListHeader()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("照片只在這支手機上處理；開啟 iCloud 同步時，作品存在你自己的 iCloud，開發者看不到。App 不蒐集任何個人資料。")
                         Text(verbatim: Bundle.main.copyright)
                     }
+                    .kitchenListFooter()
                     .padding(.top, 4)
                 }
+                .kitchenListRows()
 
                 if diagnosticsOn && !DemoMode.isActive { diagnosticsSection }
             }
             .font(.fmCallout())
             .tint(Palette.teal)
+            .labelStyle(KitchenListLabelStyle())
+            .listSectionSpacing(20)
             .scrollContentBackground(.hidden)
             .background(Wallpaper())
             .fmNavigationTitle(Text("設定"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("完成").font(.fmBody(true)) }
+                    SheetBarButton(title: Text("完成"), role: .confirm) { dismiss() }
                 }
             }
             .sheet(item: $editingChild) { ChildEditorView(child: $0) }
@@ -291,6 +319,7 @@ struct SettingsView: View {
                 demoSchoolCalendar = true
             }
         }
+        .kitchenSheet()
     }
 
     /// 1.5 測試工具: only after 7 taps on 版本 in a TestFlight or Debug build (Diagnostics).
@@ -310,13 +339,15 @@ struct SettingsView: View {
                 Text("關閉測試工具")
             }
         } header: {
-            Text("測試工具")
+            Text("測試工具").kitchenListHeader()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("只有測試版看得到。相機的設定要關掉相機再打開才會生效。")
                 Text("TestFlight 不會跳出評分視窗；會請求的時候，冰冰會說「（測試）這裡會請求評分」。")
             }
+            .kitchenListFooter()
         }
+        .kitchenListRows()
     }
 
     /// The last skip's reason and time, or nil.
@@ -408,14 +439,18 @@ struct SettingsView: View {
                 .disabled(app.saveAllProgress != nil)
             }
         } header: {
-            Text("備份到照片")
+            Text("備份到照片").kitchenListHeader()
         } footer: {
-            if app.sync.isActive {
-                Text("作品也同步在你自己的 iCloud。再存一份到照片，更安心。")
-            } else {
-                Text("作品只存在這支手機裡。存到照片，手機換了也不怕。")
+            Group {
+                if app.sync.isActive {
+                    Text("作品也同步在你自己的 iCloud。再存一份到照片，更安心。")
+                } else {
+                    Text("作品只存在這支手機裡。存到照片，手機換了也不怕。")
+                }
             }
+            .kitchenListFooter()
         }
+        .kitchenListRows()
     }
 
     /// iCloud 同步 (Full Version): the toggle, this launch's status and the last sync. Free version: one row that opens
@@ -472,14 +507,18 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Text("iCloud 同步")
+            Text("iCloud 同步").kitchenListHeader()
         } footer: {
-            if app.store.isUnlocked {
-                Text("用同一個 Apple 帳號的 iPhone、iPad 都看得到作品。照片只在這支手機上處理；作品存在你自己的 iCloud，開發者看不到。開關在下次打開 App 時生效，關掉同步不會刪掉手機上的作品。")
-            } else {
-                Text("完整版可以把作品同步到你自己的 iCloud，換手機、用 iPad 都看得到。")
+            Group {
+                if app.store.isUnlocked {
+                    Text("用同一個 Apple 帳號的 iPhone、iPad 都看得到作品。照片只在這支手機上處理；作品存在你自己的 iCloud，開發者看不到。開關在下次打開 App 時生效，關掉同步不會刪掉手機上的作品。")
+                } else {
+                    Text("完整版可以把作品同步到你自己的 iCloud，換手機、用 iPad 都看得到。")
+                }
             }
+            .kitchenListFooter()
         }
+        .kitchenListRows()
     }
 
     private var quotaSummary: String {
@@ -547,18 +586,21 @@ struct LicensesView: View {
                     }
                 }
             } header: {
-                Text("字型")
+                Text("字型").kitchenListHeader()
             } footer: {
-                Text("App 內附的字型為了縮小檔案只保留常用字，依 OFL 授權修改與散布。")
+                Text("App 內附的字型為了縮小檔案只保留常用字，依 OFL 授權修改與散布。").kitchenListFooter()
             }
+            .kitchenListRows()
             Section {
                 Text("App 內購（StoreKit）、相機、照片、Vision 與語音辨識都是 Apple 的系統功能，沒有使用第三方程式庫。")
                     .font(.fmFootnote())
             } header: {
-                Text("其他")
+                Text("其他").kitchenListHeader()
             }
+            .kitchenListRows()
         }
         .font(.fmCallout())
+        .listSectionSpacing(20)
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
         .fmNavigationTitle(Text("授權條款"))
@@ -611,5 +653,84 @@ struct FridgeColorPicker: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+// MARK: Settings-style lists and sheets (UI polish round 3: T7, P1-10)
+
+extension View {
+    /// T7: the rows of a settings-style list section (設定, 學期制度, 孩子編輯, 授權條款): cream `surface` rows with
+    /// `line` separators. The system's white rows (iOS 18) and glass rows (iOS 26) read cold on the cream wall, like
+    /// another app. Put it on each `Section` (the hero row keeps its clear background).
+    func kitchenListRows() -> some View {
+        listRowBackground(Palette.surface)
+            .listRowSeparatorTint(Palette.line)
+    }
+
+    /// T7: a section header: 14 pt bold in `muted`, never upper-cased, a little tracking in Chinese.
+    func kitchenListHeader() -> some View {
+        font(.fmFootnote(true))
+            .foregroundStyle(Palette.muted)
+            .textCase(nil)
+            .tracking(AppLanguage.isChinese ? 0.3 : 0)
+    }
+
+    /// T7: a section footer: 14 pt in `muted` with 2 pt between wrapped lines (it used to follow the list's 16 pt).
+    func kitchenListFooter() -> some View {
+        font(.fmFootnote())
+            .foregroundStyle(Palette.muted)
+            .lineSpacing(FMFont.relaxedLineSpacing)
+    }
+
+    /// P1-10: how every sheet presents itself (the rule lives in the sheet, not at the call site): the `xl` corners,
+    /// and the grabber shown unless the sheet can't be swiped away (`interactiveDismissDisabled` → `.hidden`).
+    /// A sheet whose content doesn't paint its own background also sets `.presentationBackground(Palette.surface)`.
+    func kitchenSheet(dragIndicator: Visibility = .visible) -> some View {
+        presentationCornerRadius(Radius.xl)
+            .presentationDragIndicator(dragIndicator)
+    }
+}
+
+/// T7: every Label in a settings-style list draws its icon 17 pt semibold (scaling with the text) in a 28 pt column,
+/// so the titles of a section line up whatever the symbol (the ticket picture included). The icon keeps its row's
+/// colour: the list's teal tint, a destructive red, or an explicit green check.
+struct KitchenListLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            KitchenListIcon { configuration.icon }
+        }
+        .labelStyle(.titleAndIcon)
+    }
+}
+
+private struct KitchenListIcon<Content: View>: View {
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 28
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .font(.system(.body, weight: .semibold))
+            .frame(width: width)
+    }
+}
+
+/// P1-10: 完成 / 儲存 / 套用 / 使用 (`confirm`: bold, `tealInk`) or 取消 (`cancel`: regular, `muted`) in a sheet's
+/// navigation bar. The colour is the button's tint, so a disabled 儲存 still greys out.
+enum SheetButtonRole {
+    case confirm, cancel
+}
+
+struct SheetBarButton: View {
+    let title: Text
+    var role: SheetButtonRole
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            title.font(role == .confirm ? .fmBody(true) : .fmBody())
+        }
+        .tint(role == .confirm ? Palette.tealInk : Palette.muted)
     }
 }

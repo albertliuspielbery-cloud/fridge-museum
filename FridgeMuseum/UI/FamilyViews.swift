@@ -22,10 +22,11 @@ struct FamilySection: View {
             Section {
                 content
             } header: {
-                Text("家庭美術館")
+                Text("家庭美術館").kitchenListHeader()
             } footer: {
-                footer
+                footer.kitchenListFooter()
             }
+            .kitchenListRows()
             .disabled(family.isWorking)
             .alert(Text("建立家庭美術館？"), isPresented: $confirmCreate) {
                 Button { perform(.create) } label: { Text("建立") }
@@ -195,14 +196,18 @@ struct FamilyJoinSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                Image("bibi-wave").resizable().scaledToFit().frame(width: 116, height: 116)
-                    .accessibilityHidden(true)
-                title
-                    .font(.fmHero)
-                    .foregroundStyle(Palette.title)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+            // P1-10: 22 pt sides, 24 pt between blocks; Bibi and the title are one block.
+            VStack(spacing: 24) {
+                VStack(spacing: 12) {
+                    Image("bibi-wave").resizable().scaledToFit().frame(width: 116, height: 116)
+                        .accessibilityHidden(true)
+                    title
+                        .font(.fmHero)
+                        .tracking(AppLanguage.isChinese ? 0.5 : 0)
+                        .foregroundStyle(Palette.title)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if joined {
                     Text("加入好了！從背景把 App 滑掉再打開，就會進入家庭美術館。")
                         .font(.fmCallout()).foregroundStyle(Palette.ink)
@@ -227,27 +232,32 @@ struct FamilyJoinSheet: View {
                         }
                         .tint(Palette.teal)
                     }
-                    Button { join() } label: {
-                        HStack(spacing: 8) {
-                            if app.family.isWorking { ProgressView().tint(Palette.onAccent) }
-                            Text("加入")
+                    VStack(spacing: 14) {
+                        Button { join() } label: {
+                            HStack(spacing: 8) {
+                                if app.family.isWorking { ProgressView().tint(Palette.onAccent) }
+                                Text("加入")
+                            }
                         }
+                        .buttonStyle(PrimaryCapsuleStyle.teal)
+                        .disabled(app.family.isWorking)
+                        // The second capsule, like 明天再收 on the paywall (one family of buttons in every sheet).
+                        Button { dismiss() } label: {
+                            Text("先不要")
+                        }
+                        .buttonStyle(SecondaryCapsuleStyle(ink: Palette.ink))
+                        .disabled(app.family.isWorking)
                     }
-                    .buttonStyle(PrimaryCapsuleStyle.teal)
-                    .disabled(app.family.isWorking)
-                    Button { dismiss() } label: {
-                        Text("先不要").font(.fmCallout())
-                    }
-                    .disabled(app.family.isWorking)
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 24)
         }
         .background(Palette.surface)
         .interactiveDismissDisabled(app.family.isWorking)
         .presentationDetents([.large])
         .presentationBackground(Palette.surface)
-        .presentationCornerRadius(Radius.xl)
+        .kitchenSheet(dragIndicator: app.family.isWorking ? .hidden : .visible)
         .alert(Text("家庭美術館"), isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button(role: .cancel) {} label: { Text("好") }
         } message: {

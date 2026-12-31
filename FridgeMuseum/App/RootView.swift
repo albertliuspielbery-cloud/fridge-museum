@@ -19,6 +19,8 @@ struct RootView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The toast banner's height (with its 4 pt top margin), for the fade behind it (P1-6).
+    @State private var toastHeight: CGFloat = 0
 
     var body: some View {
         @Bindable var app = app
@@ -44,16 +46,23 @@ struct RootView: View {
             if ArchiveStore.isTemporary { TemporaryStoreBanner() }
         }
         .overlay(alignment: .top) {
-            if let toast = app.toast {
-                // 1.6: iPad (regular width) keeps the banner at 560 pt, centred; with Reduce Motion it fades in.
-                ToastBanner(toast: toast)
-                    .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
-                    .padding(.horizontal, 14)
-                    .padding(.top, 4)
-                    .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
-                                ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
-                    .id(toast.id)
-                    .onTapGesture { app.toast = nil }
+            ZStack(alignment: .top) {
+                if let toast = app.toast {
+                    // P1-6 (UI polish round 3): the wall fades in behind the banner, so no half-cut line of text
+                    // peeks out under it. Full width, under the banner; it only fades (also with Reduce Motion).
+                    ToastScrim(bannerHeight: toastHeight)
+                        .transition(.opacity)
+                    // 1.6: iPad (regular width) keeps the banner at 560 pt, centred; with Reduce Motion it fades in.
+                    ToastBanner(toast: toast)
+                        .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
+                        .padding(.horizontal, 14)
+                        .padding(.top, 4)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toastHeight = $0 }
+                        .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
+                                    ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
+                        .id(toast.id)
+                        .onTapGesture { app.toast = nil }
+                }
             }
         }
         .animation(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
@@ -209,6 +218,30 @@ struct TemporaryStoreBanner: View {
         .padding(.vertical, 10)
         .background(Color(0xA8341F, 0x8A2A18))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// P1-6: behind the toast banner, from the top of the screen to 36 pt under the banner: the wall at 92 % down to the
+/// banner's bottom edge, then fading out. Only darker / lighter towards the wall's own colour, never over the banner
+/// (it sits under it), so no text loses contrast; it takes no taps and VoiceOver skips it.
+private struct ToastScrim: View {
+    let bannerHeight: CGFloat
+    private static let fade: CGFloat = 36
+
+    var body: some View {
+        GeometryReader { geo in
+            // Solid down to the banner's bottom edge (the status bar and safe area included), then 36 pt of fade.
+            let solid = max(0, 1 - Self.fade / max(geo.size.height, 1))
+            LinearGradient(stops: [.init(color: Palette.wall.opacity(0.92), location: 0),
+                                   .init(color: Palette.wall.opacity(0.92), location: solid),
+                                   .init(color: Palette.wall.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: bannerHeight + Self.fade)
+        .ignoresSafeArea(edges: [.top, .horizontal])
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

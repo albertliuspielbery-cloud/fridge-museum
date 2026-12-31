@@ -17,7 +17,7 @@ on:
         description: '外觀（light,dark）'
         default: 'light,dark'
       device:
-        description: '裝置（iphone 或 ipad；ipad 拍 13 吋）'
+        description: '裝置（iphone、iphone-small 或 ipad；iphone-small 拍 375 pt 寬的小 iPhone（iPhone SE 那一級），ipad 拍 13 吋）'
         default: 'iphone'
       orientation:
         description: '方向（portrait 或 landscape）'
@@ -48,6 +48,9 @@ jobs:
         run: |
           if [[ "${{ inputs.device }}" == ipad ]]; then
             UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py --ipad "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M4)" "iPad Air 13-inch (M3)")
+          elif [[ "${{ inputs.device }}" == iphone-small ]]; then
+            # 375 pt 寬（iPhone SE 第 3 代；沒有就挑最窄的，必要時用最新的 iOS 建一台）：看小螢幕的版面
+            UDID=$(python3 ci/pick_small_iphone.py)
           elif [[ "$GITHUB_REF_NAME" == store/* ]]; then
             # App Store 截圖要 6.9 吋（1320×2868）
             UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 18 Pro Max" "iPhone 17 Pro Max" "iPhone 16 Pro Max")

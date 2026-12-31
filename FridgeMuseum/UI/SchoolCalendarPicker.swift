@@ -36,10 +36,12 @@ struct SchoolCalendarPicker: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             } footer: {
-                Text("作品依日期分到學期，換制度不會改到作品的日期。")
+                Text("作品依日期分到學期，換制度不會改到作品的日期。").kitchenListFooter()
             }
+            .kitchenListRows()
         }
         .font(.fmCallout())
+        .listSectionSpacing(20)
         .tint(Palette.teal)
         .scrollContentBackground(.hidden)
         .background(Wallpaper())

@@ -33,10 +33,11 @@ struct DuplicatesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("完成") }
+                    SheetBarButton(title: Text("完成"), role: .confirm) { dismiss() }
                 }
             }
         }
+        .kitchenSheet()
         .task { await find() }
     }
 
@@ -66,7 +67,8 @@ struct DuplicatesView: View {
     private func compare(_ pair: DuplicateFinder.Pair) -> some View {
         let a = artwork(pair.first)!, b = artwork(pair.second)!
         return ScrollView {
-            VStack(spacing: 18) {
+            // P1-10: 22 pt sides, 24 pt between blocks.
+            VStack(spacing: 24) {
                 Text("這兩件很像，要留哪一件？（還有 \(remaining) 組）")
                     .font(.fmTitle3)
                     .foregroundStyle(Palette.title)
@@ -89,7 +91,8 @@ struct DuplicatesView: View {
                 .buttonStyle(SecondaryCapsuleStyle())
                 .frame(maxWidth: 420)
             }
-            .padding(Metrics.gutter)
+            .padding(.horizontal, 22)
+            .padding(.vertical, Metrics.gutter)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
