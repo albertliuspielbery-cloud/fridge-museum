@@ -162,6 +162,10 @@ struct EditView: View {
             BibiHint(text: hintText, motionKey: hintMessage, waiting: hintIsWaiting, hop: hintHop,
                      breathes: BibiMotion.mayBreathe(toolOpen: tool != nil, comparing: compare, pickingParts: pickingParts,
                                                      waiting: hintIsWaiting))
+                // VoiceOver reads the line without HintLine's word joiners (the figure is hidden anyway).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: hintSpoken))
+                .accessibilityAddTraits(.isStaticText)
                 .padding(.horizontal, Metrics.gutter + 4)
                 .animation(.easeInOut(duration: 0.2), value: hintText)
         }
@@ -444,9 +448,20 @@ struct EditView: View {
 
     // MARK: Stage
 
+    /// The artwork area's distance from the stage's top edge: room for the pills up there (不要這張 / 範例 and 對比 are
+    /// there almost always; 10 pt in + 36 pt = 46 < 48), so they don't cover the artwork's corners (UI polish phase 2).
+    static let stageTopInset: CGFloat = 48
+
+    /// …and from its bottom edge: 36, or 48 when this craft can pick parts (點選要留的部分 / 全部保留 sit down there).
+    /// Decided by `canPickParts` alone, not by whether a pill shows right now, so the artwork doesn't jump when
+    /// 對比 turns on or off.
+    static func stageBottomInset(canPickParts: Bool) -> CGFloat { canPickParts ? 48 : 36 }
+
     private var stage: some View {
         GeometryReader { geo in
-            let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - 72))
+            let top = Self.stageTopInset
+            let bottom = Self.stageBottomInset(canPickParts: model.canPickParts)
+            let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - top - bottom))
             ZStack {
                 if tool == .crop && model.recipe.kind == .flat && !cropShowsResult {
                     cropStage(size: inner)
@@ -455,7 +470,7 @@ struct EditView: View {
                 }
             }
             .frame(width: inner.width, height: inner.height)
-            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            .position(x: geo.size.width / 2, y: top + inner.height / 2)
         }
         .background { StageDoor(cropping: tool == .crop) }
         // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 10 pt from the stage edge;
@@ -996,8 +1011,14 @@ struct EditView: View {
 
     // MARK: Hint / tools / actions
 
-    /// The hint line as shown: the main message, then its extras (「兩指可以放大、移動」, 「已自動清掉 N 個小黑點」).
+    /// The hint line as shown: the main message, then its extras (「兩指可以放大、移動」, 「已自動清掉 N 個小黑點」), with
+    /// Chinese / Japanese line breaks kept between phrases (HintLine).
     private var hintText: String {
+        HintLine.compose(hintMessage, extras: hintExtras, language: HintLine.Language.current)
+    }
+
+    /// The same line without the invisible line-break marks, for VoiceOver.
+    private var hintSpoken: String {
         BibiMotion.joinHint(hintMessage, extras: hintExtras, cjk: AppLanguage.isCJK)
     }
 
@@ -1187,9 +1208,22 @@ struct EditView: View {
         case .adjust:
             if model.recipe.kind == .flat {
                 // Four controls: scroll inside the card so the artwork keeps most of the screen on small phones.
-                ScrollView { AdjustPanel(model: model).padding(.trailing, 2) }
-                    .scrollIndicators(.visible)
-                    .frame(maxHeight: 236)
+                // UI polish phase 2: the last 20 pt fade out, so the row cut off at the bottom reads as "more below"
+                // instead of half a line; 20 pt of room after the last control lets it scroll clear of the fade.
+                ScrollView {
+                    AdjustPanel(model: model)
+                        .padding(.trailing, 2)
+                        .padding(.bottom, 20)
+                }
+                .scrollIndicators(.visible)
+                .frame(maxHeight: 236)
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 20)
+                    }
+                }
             } else {
                 AdjustPanel(model: model)
             }
@@ -1491,6 +1525,62 @@ struct Loupe: View {
         .overlay(Circle().strokeBorder(.white, lineWidth: 4))
         .elevation(.floating)
         .accessibilityHidden(true)
+    }
+}
+
+/// Where the editor's hint line may wrap (UI polish phase 2). Chinese has no spaces, so a line could break inside a
+/// word (「…已自動清／掉 3 個小黑點」). Here the line may only break after a clause mark (，、。；：！？) or at a space:
+/// a word joiner (U+2060, no width) goes between the other neighbouring characters.
+/// - Chinese: the whole line (its phrases are at most about 14 characters, so each still fits on an iPhone SE).
+/// - Japanese: only the extras (「小さな黒い点を3個、」「自動で消しました」); the main messages have phrases longer than a
+///   line and keep Japanese's usual break-anywhere wrapping.
+/// - English: unchanged (it breaks at spaces).
+/// The 「 · 」 before an extra keeps its dot on the first line. Numbers are bound by BibiHint (CJKType.bindNumbers);
+/// VoiceOver gets the plain line.
+enum HintLine {
+    enum Language {
+        case chinese, japanese, other
+
+        static var current: Language {
+            AppLanguage.isChinese ? .chinese : AppLanguage.isJapanese ? .japanese : .other
+        }
+    }
+
+    static func compose(_ message: String, extras: [String], language: Language) -> String {
+        let line: String
+        switch language {
+        case .chinese:
+            line = BibiMotion.joinHint(keepPhrases(message), extras: extras.map(keepPhrases), cjk: true)
+        case .japanese:
+            line = BibiMotion.joinHint(message, extras: extras.map(keepPhrases), cjk: true)
+        case .other:
+            return BibiMotion.joinHint(message, extras: extras, cjk: false)
+        }
+        return line.replacingOccurrences(of: " \u{00B7} ", with: "\u{00A0}\u{00B7} ")
+    }
+
+    /// Word joiners between neighbouring characters, except after a clause mark and next to a space.
+    static func keepPhrases(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count * 2)
+        var previous: Character?
+        for c in s {
+            if let p = previous, !breaksAround(p), !breaksAround(c), !breaksAfter.contains(p) {
+                out.append(wordJoiner)
+            }
+            out.append(c)
+            previous = c
+        }
+        return out
+    }
+
+    private static let wordJoiner: Character = "\u{2060}"
+    /// Full-width ， 、 。 ； ： ！ ？ (escaped, so the string scanner doesn't take them for UI text).
+    private static let breaksAfter: Set<Character> = ["\u{FF0C}", "\u{3001}", "\u{3002}", "\u{FF1B}", "\u{FF1A}", "\u{FF01}", "\u{FF1F}"]
+
+    /// Spaces (a break, or a no-break space already) and joiners already there.
+    private static func breaksAround(_ c: Character) -> Bool {
+        c.isWhitespace || c == wordJoiner
     }
 }
 

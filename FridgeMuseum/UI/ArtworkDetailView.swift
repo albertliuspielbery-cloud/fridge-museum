@@ -147,8 +147,9 @@ struct ArtworkDetailView: View {
             .padding(14)
             .surfaceCard()
         }
+        // UI polish phase 2: the placard's left edge lines up with the tags and 孩子說 below (16 pt; it used to sit
+        // 6 pt further in). The pencil sits 12 pt in, inside the placard's inner frame (4 pt).
         Placard(title: artwork.placardTitle, lines: [artwork.placardArtist, artwork.placardMedium, artwork.placardTerm])
-            .padding(.horizontal, 6)
             .overlay(alignment: .topTrailing) {
                 Button { showLabel = true } label: {
                     Image(systemName: "pencil")
@@ -158,7 +159,7 @@ struct ArtworkDetailView: View {
                         .background(Circle().fill(Palette.tealSoft))
                 }
                 .buttonStyle(.plain)
-                .padding(14)
+                .padding(12)
                 .environment(\.colorScheme, .light)
                 .hoverEffect(.lift)
                 .accessibilityLabel(Text("編輯說明牌"))
@@ -240,7 +241,21 @@ struct ArtworkDetailView: View {
         .padding(.horizontal, isWide ? 0 : Metrics.gutter)
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .background(Palette.wall.opacity(0.94).ignoresSafeArea(edges: .bottom))
+        .background {
+            // UI polish phase 2: the scrolling content fades out over 20 pt above the bar instead of being cut along
+            // a line. The fade draws over the content and lets taps through; the bar itself still takes them (as
+            // before), so a tap between the buttons never reaches the content underneath. iPad: only in the label column.
+            Palette.wall.opacity(0.94)
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [Palette.wall.opacity(0), Palette.wall.opacity(0.94)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 20)
+                        .offset(y: -20)
+                        .allowsHitTesting(false)
+                }
+                .ignoresSafeArea(edges: .bottom)
+                .accessibilityHidden(true)
+        }
     }
 
     /// Width ÷ height of the print (the decoded image, else the stored pixel size, else a sheet of paper).
