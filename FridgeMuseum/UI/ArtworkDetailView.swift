@@ -1,6 +1,10 @@
 import SwiftData
 import SwiftUI
 
+/// The narrow layout's scroll content (round 3, P1-2: where the placard's bottom is measured). File-level, so the
+/// geometry closures (Sendable) can read it.
+private let detailScrollSpace = "detailScroll"
+
 /// One artwork in the museum: the print on the fridge door, its museum label (title, artist + age, medium, date),
 /// tags, the child's voice note, and edit / share / save / delete.
 struct ArtworkDetailView: View {
@@ -48,7 +52,6 @@ struct ArtworkDetailView: View {
     /// The action buttons' height with the capsule's 3 pt base.
     private static let actionButtonsHeight: CGFloat = 57
 
-    private static let scrollSpace = "detailScroll"
 
     var body: some View {
         let _ = schoolCalendar
@@ -143,7 +146,7 @@ struct ArtworkDetailView: View {
             .padding(.bottom, 20)
             .frame(maxWidth: Metrics.readableWidth)
             .frame(maxWidth: .infinity)
-            .coordinateSpace(.named(Self.scrollSpace))
+            .coordinateSpace(.named(detailScrollSpace))
         }
         .scrollIndicators(.hidden)
         // How far the content has scrolled up under the bar (0 at rest), against the placard's bottom in the
@@ -210,7 +213,7 @@ struct ArtworkDetailView: View {
         // UI polish phase 2: the placard's left edge lines up with the tags and 孩子說 below (16 pt; it used to sit
         // 6 pt further in). The pencil sits 12 pt in, inside the placard's inner frame (4 pt).
         Placard(title: artwork.placardTitle, lines: [artwork.placardArtist, artwork.placardMedium, artwork.placardTerm])
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.scrollSpace)).maxY } action: { placardBottom = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: { placardBottom = $0 }
             .overlay(alignment: .topTrailing) {
                 Button { showLabel = true } label: {
                     Image(systemName: "pencil")
