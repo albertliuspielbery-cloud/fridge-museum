@@ -1559,13 +1559,14 @@ enum HintLine {
         return line.replacingOccurrences(of: " \u{00B7} ", with: "\u{00A0}\u{00B7} ")
     }
 
-    /// Word joiners between neighbouring characters, except after a clause mark and next to a space.
+    /// Word joiners between neighbouring characters, except after a clause mark, next to a space, and inside a run of
+    /// ASCII (numbers, Latin words: they never break inside anyway).
     static func keepPhrases(_ s: String) -> String {
         var out = ""
         out.reserveCapacity(s.count * 2)
         var previous: Character?
         for c in s {
-            if let p = previous, !breaksAround(p), !breaksAround(c), !breaksAfter.contains(p) {
+            if let p = previous, !breaksAround(p), !breaksAround(c), !breaksAfter.contains(p), !(p.isASCII && c.isASCII) {
                 out.append(wordJoiner)
             }
             out.append(c)

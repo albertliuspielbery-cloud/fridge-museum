@@ -51,6 +51,11 @@ struct HintLineTests {
         #expect(extra.contains("掉\(nbsp)12\(nbsp)個"))
     }
 
+    @Test func asciiRunsGetNoJoiners() {
+        #expect(HintLine.keepPhrases("清掉12個") == "清\(joiner)掉\(joiner)12\(joiner)個")
+        #expect(HintLine.keepPhrases("iCloud") == "iCloud")
+    }
+
     @Test func keepPhrasesIsIdempotent() {
         let once = HintLine.keepPhrases("兩指可以放大、移動")
         #expect(once == "兩\(joiner)指\(joiner)可\(joiner)以\(joiner)放\(joiner)大\(joiner)、移\(joiner)動")
