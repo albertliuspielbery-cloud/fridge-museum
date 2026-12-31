@@ -7,6 +7,7 @@ import SwiftUI
 /// Phase 2 (V7): it reads as a gallery label — a second fine frame 4 pt inside the card (compact: 3 pt, 0.5 pt), a
 /// short red rule under the title, the first line (artist · age) in `cardInk` bold, and the full card's paper a little
 /// warmer toward the bottom. The frame grows with the card (no fixed height).
+/// Round 3 (T6): a line that doesn't fit breaks at its “ · ” instead of anywhere (`lineView`).
 struct Placard: View {
     var title: String
     var lines: [String]
@@ -30,12 +31,11 @@ struct Placard: View {
                 .frame(width: compact ? 16 : 24, height: compact ? 1.5 : 2)
                 .padding(.top, compact ? 3 : 4)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: compact ? 1 : 2) {
+            VStack(alignment: .leading, spacing: lineGap) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                    Text(verbatim: line)
+                    lineView(line)
                         .font(compact ? .fmCaption(index == 0) : .fmSubhead(index == 0))
                         .foregroundStyle(index == 0 ? Palette.cardInk : Palette.cardMuted)
-                        .lineLimit(2)
                 }
                 if let action {
                     Text(verbatim: action)
@@ -62,6 +62,35 @@ struct Placard: View {
                 .accessibilityHidden(true)
         }
         .paperCard()
+    }
+
+    /// The gap between the label's lines (and between the parts of a line split at its dots).
+    private var lineGap: CGFloat { compact ? 1 : 2 }
+
+    /// Round 3 (T6): a line with “ · ” in it stays whole when it fits on one line; otherwise each part gets a line of
+    /// its own, without the dot — no lone “·” at a line's end, no date dropping under half a medium (「蠟筆、紙 ·」
+    /// ／「2026/02/20」 → 「蠟筆、紙」／「2026/02/20」). VoiceOver reads the whole line either way.
+    @ViewBuilder private func lineView(_ line: String) -> some View {
+        let parts = Self.parts(of: line)
+        if parts.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: line).lineLimit(1)
+                VStack(alignment: .leading, spacing: lineGap) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        Text(verbatim: part).lineLimit(2)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: line))
+            }
+        } else {
+            Text(verbatim: line).lineLimit(2)
+        }
+    }
+
+    /// The parts of a placard line between its “ · ” separators (empty parts dropped).
+    static func parts(of line: String) -> [String] {
+        line.components(separatedBy: " · ").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 }
 

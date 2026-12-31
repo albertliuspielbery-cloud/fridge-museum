@@ -111,6 +111,10 @@ struct EditView: View {
     @State private var readyHop = 0
     /// The first preview has been seen (the hop was decided then, whether or not it played).
     @State private var hoppedForReady = false
+    /// Round 3 (P1-5): the parent's taps on a tool knob and on 對比. The haptic ticks follow these counts, so a tool
+    /// opened or 對比 turned on by the app itself (DemoMode, closing a tool on a kind change) never buzzes.
+    @State private var toolTaps = 0
+    @State private var compareTaps = 0
 
     init(artwork: Artwork) {
         _artwork = Bindable(artwork)
@@ -172,7 +176,8 @@ struct EditView: View {
         if let tool, tool != .label {
             panel(for: tool)
                 .padding(.horizontal, Metrics.gutter)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                // Reduce Motion: the panel only fades (round 3, P1-12).
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         toolBar
         actionBar
@@ -217,6 +222,8 @@ struct EditView: View {
             Text("這張會從 App 裡刪掉，不會存到手機。")
         }
         .onChange(of: tool) { _, newTool in toolChanged(newTool) }
+        .sensoryFeedback(.selection, trigger: toolTaps)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: compareTaps)
         .onChange(of: compare) { _, _ in resetZoom() }
         .onChange(of: artwork.id) { _, _ in resetZoom() }
         .onChange(of: brushSize) { _, _ in flashSizePreview() }
@@ -425,7 +432,7 @@ struct EditView: View {
             } label: {
                 // Icon + text as a plain HStack: toolbars collapse a `Label` to its icon, which hid what 重拍 does.
                 HStack(spacing: 5) {
-                    Image(systemName: "camera")
+                    Image(systemName: "camera").fontWeight(.semibold)
                     Text("重拍")
                 }
                 .font(.fmCallout(true))
@@ -440,6 +447,7 @@ struct EditView: View {
                 try? modelContext.save()
             } label: {
                 Image(systemName: artwork.isFavorite ? "star.fill" : "star")
+                    .fontWeight(.semibold)
                     .foregroundStyle(artwork.isFavorite ? Palette.yellow : Palette.ink)
             }
             .accessibilityLabel(artwork.isFavorite ? Text("取消最愛") : Text("加到最愛"))
@@ -448,36 +456,58 @@ struct EditView: View {
 
     // MARK: Stage
 
-    /// The artwork area's distance from the stage's top edge: room for the pills up there (不要這張 / 範例 and 對比 are
-    /// there almost always; 10 pt in + 36 pt = 46 < 48), so they don't cover the artwork's corners (UI polish phase 2).
-    static let stageTopInset: CGFloat = 48
+    /// Stage pills (不要這張, 範例, 對比, 點選要留的部分, 全部保留) sit this far in from the stage's edge (round 3: 10 → 8)…
+    static let stagePillMargin: CGFloat = 8
+    /// …and are at least this tall (`StagePill`'s minimum height).
+    static let stagePillHeight: CGFloat = 36
 
-    /// …and from its bottom edge: 36, or 48 when this craft can pick parts (點選要留的部分 / 全部保留 sit down there).
+    /// The artwork area's distance from the stage's top edge: room for the pills up there (不要這張 / 範例 and 對比 are
+    /// there almost always), so they don't cover the artwork's corners (UI polish phase 2). Round 3 (P1-3): 48 → 54,
+    /// so the pills keep 10 pt off the artwork (8 + 36 + 10) instead of 2.
+    static let stageTopInset: CGFloat = 54
+
+    /// …and from its bottom edge: 36, or 54 when this craft can pick parts (點選要留的部分 / 全部保留 sit down there).
     /// Decided by `canPickParts` alone, not by whether a pill shows right now, so the artwork doesn't jump when
     /// 對比 turns on or off.
-    static func stageBottomInset(canPickParts: Bool) -> CGFloat { canPickParts ? 48 : 36 }
+    static func stageBottomInset(canPickParts: Bool) -> CGFloat { canPickParts ? 54 : 36 }
+
+    /// 裁切 with the corners showing (flat): no pill above the photo, so it sits evenly, 44 pt above and below
+    /// (round 3, P1-3; it used to keep 48 / 36). With 範例's pill up there the usual insets stay.
+    static let cropStageInset: CGFloat = 44
+
+    /// The artwork area's top and bottom insets on the stage right now.
+    static func stageInsets(cropping: Bool, samplePill: Bool, canPickParts: Bool) -> (top: CGFloat, bottom: CGFloat) {
+        if cropping && !samplePill { return (cropStageInset, cropStageInset) }
+        return (stageTopInset, stageBottomInset(canPickParts: canPickParts))
+    }
 
     /// The fade at the bottom of the scrolling 調整 panel (and the room after its last control).
     static let adjustFade: CGFloat = 32
 
+    /// The crop stage (the original photo and its corners) is showing.
+    private var showsCropStage: Bool { tool == .crop && model.recipe.kind == .flat && !cropShowsResult }
+
     private var stage: some View {
         GeometryReader { geo in
-            let top = Self.stageTopInset
-            let bottom = Self.stageBottomInset(canPickParts: model.canPickParts)
-            let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - top - bottom))
+            let insets = Self.stageInsets(cropping: showsCropStage, samplePill: artwork.isSample,
+                                          canPickParts: model.canPickParts)
+            let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - insets.top - insets.bottom))
+            let still = reduceMotion
             ZStack {
-                if tool == .crop && model.recipe.kind == .flat && !cropShowsResult {
+                if showsCropStage {
                     cropStage(size: inner)
                 } else {
                     resultStage(size: inner)
                 }
             }
             .frame(width: inner.width, height: inner.height)
-            .position(x: geo.size.width / 2, y: top + inner.height / 2)
+            .position(x: geo.size.width / 2, y: insets.top + inner.height / 2)
+            // Reduce Motion: the artwork doesn't slide when 裁切 changes the insets (round 3, P1-3); it just swaps.
+            .transaction(value: insets.top) { if still { $0.animation = nil } }
         }
         .background { StageDoor(cropping: tool == .crop) }
-        // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 10 pt from the stage edge;
-        // 對比 / 完成選取 while on are teal with `onAccent` text.
+        // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 8 pt from the stage edge (round
+        // 3); 對比 / 完成選取 while on are teal with `onAccent` text.
         .overlay(alignment: .topLeading) {
             if artwork.isSample {
                 Text("範例")
@@ -487,7 +517,7 @@ struct EditView: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
                     .background(Capsule().fill(Palette.chip))
-                    .padding(10)
+                    .padding(Self.stagePillMargin)
             } else if !artwork.isKept, tool == nil, !pickingParts, !compare {
                 // 不要這張: throw a capture away without reopening the camera (asks first).
                 Button { confirmDiscard = true } label: {
@@ -497,7 +527,7 @@ struct EditView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("不要這張"))
-                .padding(10)
+                .padding(Self.stagePillMargin)
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -511,7 +541,7 @@ struct EditView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(pickingParts ? Text("完成選取") : Text("點選要留的部分"))
-                .padding(10)
+                .padding(Self.stagePillMargin)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -520,12 +550,13 @@ struct EditView: View {
                     StagePill(title: Text("全部保留"), ink: Palette.ink, accent: nil)
                 }
                 .buttonStyle(.plain)
-                .padding(10)
+                .padding(Self.stagePillMargin)
             }
         }
         .overlay(alignment: .topTrailing) {
             if tool != .brush, !(tool == .crop && !cropShowsResult), !pickingParts, model.before != nil {
                 Button {
+                    compareTaps += 1
                     withAnimation(.easeInOut(duration: 0.2)) { compare.toggle() }
                 } label: {
                     StagePill(title: Text("對比"), on: compare) {
@@ -535,7 +566,7 @@ struct EditView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("對比"))
                 .accessibilityAddTraits(compare ? .isSelected : [])
-                .padding(10)
+                .padding(Self.stagePillMargin)
             }
         }
     }
@@ -1079,6 +1110,7 @@ struct EditView: View {
                         showLabel = true
                         return
                     }
+                    toolTaps += 1
                     if t == .crop, tool == .crop, cropShowsResult {
                         cropShowsResult = false          // 再按一次「裁切」回到四角
                         return
@@ -1097,7 +1129,7 @@ struct EditView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KnobPressStyle())
                 .accessibilityAddTraits(tool == t ? .isSelected : [])
             }
         }
@@ -1338,14 +1370,15 @@ struct DuplicatePeekSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                // Round 3 (P1-10): the sheets' rhythm — 22 pt sides, 24 pt between blocks.
+                VStack(spacing: 24) {
                     ArtworkImage(artwork: existing)
                         .padding(6)
                         .background(Palette.print)
                         .elevation(.print)
                         .frame(maxHeight: 340)
                     Placard(artwork: existing)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, 22)
                     Text("已經在美術館裡了。兩張都想留，就按「收進這次」。")
                         .font(.fmFootnote())
                         .foregroundStyle(Palette.muted)
@@ -1357,7 +1390,8 @@ struct DuplicatePeekSheet: View {
                     .buttonStyle(SecondaryCapsuleStyle(ink: Palette.red))
                     .frame(maxWidth: 220)
                 }
-                .padding(20)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
             }
             .background(Palette.surface)
             .fmNavigationTitle(Text("已經收過的作品"))
@@ -1372,6 +1406,7 @@ struct DuplicatePeekSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(Radius.xl)
+        .presentationBackground(Palette.surface)
     }
 }
 

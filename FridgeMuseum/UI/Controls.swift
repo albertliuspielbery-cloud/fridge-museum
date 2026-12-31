@@ -10,7 +10,15 @@ private extension Palette {
     /// The 1 pt light along a face's upper edge, fading out by its middle. Night: much fainter (no plastic shine).
     static let glossCream = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.10)
     static let glossAccent = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.12)
-    static let glossPrimary = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.45, darkAlpha: 0.15)
+    /// Round 3 (T3): .45 → .55 by day, so the main capsule's upper edge reads next to the cream second capsule.
+    static let glossPrimary = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.55, darkAlpha: 0.15)
+    /// Round 3 (T3): the soft band of light over the main capsule's top third (white .20 by day, .10 at night),
+    /// fading out by 36 % of its height — above the text, whose top is at about 31 % (white text stays ≥ 4.5 : 1).
+    static let sheenPrimary = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.20, darkAlpha: 0.10)
+    /// Round 3 (P1-4): the 1 pt edge of cream faces (unselected round knobs, the second capsule). By day the old
+    /// `line`; at night darker than the face's bottom (#272C4E) — `line`'s #3B426E was lighter and read as a faint
+    /// lilac ring, most at the bottom. (Theme.swift gets the same value as `Palette.controlEdge` in A.)
+    static let faceEdge = Color(0xEBD7BB, 0x14182E)
     static let glossPill = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.10)
     static let glossSwitch = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.9, darkAlpha: 0.14)
     /// The shade over the lower part of every base, and its rim: the control's thickness reads on the cream wall by
@@ -88,13 +96,27 @@ struct PrimaryCapsuleStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
 
+    /// Round 3 (T3): a fuller face — by day `tint` down to 45 %, then toward `deep` (32 % at the bottom; white text on
+    /// `primary` 4.9 : 1, 5.6 at the bottom); at night lifted at the top and a little deeper at the bottom (dark text
+    /// ≥ 6.2 : 1 throughout).
     private var face: LinearGradient {
         let stops: [Gradient.Stop] = scheme == .dark
             ? [.init(color: tint.mix(with: .white, by: 0.14), location: 0), .init(color: tint, location: 0.5),
-               .init(color: tint.mix(with: deep, by: 0.12), location: 1)]
-            : [.init(color: tint, location: 0), .init(color: tint.mix(with: deep, by: 0.18), location: 1)]
+               .init(color: tint.mix(with: deep, by: 0.18), location: 1)]
+            : [.init(color: tint, location: 0), .init(color: tint, location: 0.45),
+               .init(color: tint.mix(with: deep, by: 0.32), location: 1)]
         return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
+
+    /// The soft light over the face's top third (round 3).
+    private var sheen: LinearGradient {
+        LinearGradient(stops: [.init(color: Palette.sheenPrimary, location: 0),
+                               .init(color: Palette.sheenPrimary.opacity(0), location: 0.36)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    /// A crisp 1 pt outline (round 3): `deep` by day, black at night — the face no longer melts into the base or wall.
+    private var edge: Color { scheme == .dark ? Color.black.opacity(0.25) : deep.opacity(0.35) }
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -112,7 +134,9 @@ struct PrimaryCapsuleStyle: ButtonStyle {
                 ZStack {
                     ControlBase(shape: Capsule(), fill: deep).offset(y: pressed ? 1 : 3)
                     Capsule().fill(face)
-                        .overlay(TopGloss(shape: Capsule(), color: Palette.glossPrimary))
+                        .overlay(Capsule().fill(sheen))
+                        .overlay(Capsule().strokeBorder(edge, lineWidth: Border.hairline))
+                        .overlay(TopGloss(shape: Capsule(), color: Palette.glossPrimary, inset: Border.hairline))
                 }
                 .modifier(ControlLift())
             }
@@ -145,13 +169,31 @@ struct SecondaryCapsuleStyle: ButtonStyle {
                 ZStack {
                     ControlBase(shape: Capsule(), fill: Palette.surfaceBase, cream: true).offset(y: pressed ? 1 : 3)
                     Capsule().fill(LinearGradient(colors: [top, Palette.surface], startPoint: .top, endPoint: .bottom))
-                        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
+                        .overlay(Capsule().strokeBorder(Palette.faceEdge, lineWidth: Border.hairline))
                         .overlay(TopGloss(shape: Capsule(), color: Palette.glossCream, inset: Border.hairline))
                 }
                 .modifier(ControlLift())
             }
             .offset(y: pressed ? 2 : 0)
             .opacity(isEnabled ? 1 : 0.5)
+            .animation(.easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+/// Press feedback for raised knobs (round 3, P1-5): the editor's tool knobs, the crop panel's rotate knobs, the
+/// detail page's 編輯 and 分享 knobs. Pressed, the knob sinks 1.5 pt, shrinks to 97 % and darkens 2 % (ease-out
+/// 0.12 s); with Reduce Motion it only darkens (4 %), no movement. Nothing moves until a finger is down, so
+/// screenshots (DemoMode) stay still.
+struct KnobPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let moves = pressed && !reduceMotion
+        return configuration.label
+            .brightness(pressed ? (reduceMotion ? -0.04 : -0.02) : 0)
+            .scaleEffect(moves ? 0.97 : 1)
+            .offset(y: moves ? 1.5 : 0)
             .animation(.easeOut(duration: 0.12), value: pressed)
     }
 }
@@ -313,7 +355,7 @@ struct RoundKnob: View {
                         .offset(y: depth)
                     Circle().fill(face)
                         .overlay {
-                            if !selected { Circle().strokeBorder(Palette.line, lineWidth: Border.hairline) }
+                            if !selected { Circle().strokeBorder(Palette.faceEdge, lineWidth: Border.hairline) }
                         }
                         .overlay(TopGloss(shape: Circle(), color: selected ? Palette.glossAccent : Palette.glossCream,
                                           inset: selected ? 0 : Border.hairline))
@@ -330,12 +372,16 @@ struct KindSwitch: View {
     @Binding var kind: ArtworkKind
     var long = true
     var compact = false
+    /// Round 3 (P1-5): the parent's own taps that changed the kind. The selection tick follows this count, not
+    /// `kind`, so an automatic switch (1.5 自動判斷, DemoMode) never buzzes.
+    @State private var taps = 0
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(ArtworkKind.allCases) { k in
                 let selected = kind == k
                 Button {
+                    if kind != k { taps += 1 }
                     withAnimation(.spring(duration: 0.25)) { kind = k }
                 } label: {
                     HStack(spacing: 7) {
@@ -373,6 +419,7 @@ struct KindSwitch: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("作品類型"))
+        .sensoryFeedback(.selection, trigger: taps)
     }
 }
 

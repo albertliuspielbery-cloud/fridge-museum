@@ -266,7 +266,7 @@ struct ShareMenuKnob: View {
             RoundKnob(systemImage: "square.and.arrow.up", size: 54)
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(KnobPressStyle())
         .menuOrder(.fixed)
         .accessibilityLabel(Text("分享"))
     }
