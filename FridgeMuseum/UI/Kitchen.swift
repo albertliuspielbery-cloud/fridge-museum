@@ -108,6 +108,38 @@ struct WallBand: View {
     }
 }
 
+/// The lit wall itself across the top of the screen down to `height` (the navigation bar's bottom edge), fading out
+/// over `fade` pt below it (round 3, merger's note): a screen whose content scrolls under its navigation bar (美術館)
+/// shows the wall there, not a flat `wall`-coloured bar — the lit wall is brighter at the top and has the window glow
+/// on the left, so a flat bar made a visible step once content scrolled under it. It is the same Wallpaper drawing
+/// (same full-screen canvas, same light), masked to the band, so it lines up pixel for pixel with the wall behind it.
+/// Put it over the scroll view with the system bar background hidden.
+struct WallTopBand: View {
+    var height: CGFloat
+    var fade: CGFloat = 8
+
+    var body: some View {
+        Wallpaper()
+            .mask(alignment: .top) {
+                // `height` is a screen position: measured from wherever this frame starts (the screen top, as the
+                // wallpaper ignores the safe area), so the band always ends at the bar's bottom edge.
+                GeometryReader { geo in
+                    let band = height - geo.frame(in: .global).minY
+                    if band > 0 {
+                        VStack(spacing: 0) {
+                            Rectangle().frame(height: band)
+                            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: fade)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: Fridge
 
 /// The enamel door drawn in code (UI polish phase 2): a shaded side panel, a face lit from above, a curved sheen, a top

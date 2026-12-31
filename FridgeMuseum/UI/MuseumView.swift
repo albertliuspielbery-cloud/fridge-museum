@@ -54,6 +54,8 @@ struct MuseumView: View {
     /// 大圖 / 標準 / 小圖 (MuseumLayout.swift).
     @AppStorage(MuseumViewMode.storageKey) private var viewModeRaw = MuseumViewMode.standard.rawValue
     @State private var contentWidth: CGFloat = 0
+    /// The scroll view's top on screen = the navigation bar's bottom edge (round 3: WallTopBand).
+    @State private var barBottom: CGFloat = 0
     @State private var showTrash = false
     @State private var showDuplicates = false
     @AppStorage(AutoTags.settingKey) private var showAutoTags = true
@@ -181,6 +183,7 @@ struct MuseumView: View {
         }
         .scrollIndicators(.hidden)
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, Self.maxWallWidth) } action: { contentWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { barBottom = $0 }
         // Pinch the wall: in → smaller prints, out → bigger (one step per pinch). A UIKit pinch recognizer that
         // recognizes alongside the scroll view's pan, instead of a SwiftUI MagnifyGesture on the ScrollView
         // (reported to break scrolling on iOS 18).
@@ -193,10 +196,17 @@ struct MuseumView: View {
         // A term picked under the old 學期制度 matches nothing under the new one.
         .onChange(of: schoolCalendarRaw) { termFilter = nil }
         .background(Wallpaper())
+        // Round 3 (merger's note): under the navigation bar the lit wall itself (WallTopBand), not a flat wall colour —
+        // the wall is brighter at the top and glows on the left, so the flat bar showed as a step once prints scrolled
+        // under it. The system bar background is hidden while the band is up (before the first measurement: as before).
+        .overlay(alignment: .top) {
+            if barBottom > 0 { WallTopBand(height: barBottom) }
+        }
         .fmNavigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selecting)
         .toolbarBackground(Palette.wall, for: .navigationBar)
+        .toolbarBackground(barBottom > 0 ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if selecting {

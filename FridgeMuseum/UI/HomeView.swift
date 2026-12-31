@@ -51,6 +51,30 @@ struct HomeView: View {
     @State private var samplesBottom: CGFloat = 0
     @State private var counterTop: CGFloat = 0
     @State private var revealedSamples = false
+    /// Phone home: where the prints' grid starts (scroll content space) and the first row's placard heights, for
+    /// `phonePrintHeight`. Neither depends on the print height, so measuring them never feeds back into the layout.
+    @State private var wallGridTop: CGFloat = 0
+    @State private var firstRowPlacards: [UUID: CGFloat] = [:]
+
+    private static let phonePrintMax: CGFloat = 156
+    private static let phonePrintMin: CGFloat = 128
+    /// Between the first row's placards and the counter's edge.
+    private static let counterClearance: CGFloat = 6
+
+    /// Round 3 (merger's note): on the first screen the counter cut the 這次收的作品 placards through their third line
+    /// (the gallery-label frame made them ~5.5 pt taller). The phone's prints now shrink a little — never below 128 pt
+    /// (from 156) — when that lets the first row (print, 12 pt, placard) end above the counter; when even 128 wouldn't
+    /// do it (small phones, a sticky note above), they keep their full size, as before. Wide or landscape artworks are
+    /// shorter than the cap already and don't change. Positions are in the scroll content's space (fixed while
+    /// scrolling); the counter's top on screen minus the scroll view's top is where the first screen ends.
+    private func phonePrintHeight(firstRow ids: [UUID]) -> CGFloat {
+        let placard = ids.compactMap { firstRowPlacards[$0] }.max() ?? 0
+        guard pad == nil, wallGridTop > 0, placard > 0, counterTop > scrollTop else { return Self.phonePrintMax }
+        let room = counterTop - scrollTop - wallGridTop - FridgeWork.compactPlacardGap - placard - Self.counterClearance
+        let image = (room - 2 * HungPrintMetrics.homeMat).rounded(.down)
+        if image >= Self.phonePrintMax { return Self.phonePrintMax }
+        return image >= Self.phonePrintMin ? image : Self.phonePrintMax
+    }
 
     private var museum: [Artwork] {
         artworks.filter(\.isInMuseum).sorted { ($0.keptAt ?? $0.createdAt) > ($1.keptAt ?? $1.createdAt) }
@@ -98,7 +122,8 @@ struct HomeView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: pad == nil ? 20 : 26) {
+            // Round 3: 16 on phones (was 20) — part of fitting the first row of prints above the counter.
+            VStack(alignment: .leading, spacing: pad == nil ? 16 : 26) {
                 if pad == nil { header } else { padHeader }
                 Group {
                     if pad == .landscape {
@@ -286,7 +311,8 @@ struct HomeView: View {
                 .padding(.trailing, 36)
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
         }
-        .padding(.vertical, 20)
+        // Round 3: 16 (was 20), with the other phone tightenings, so a row of prints and placards fits above the counter.
+        .padding(.vertical, 16)
     }
 
     // MARK: Main door
@@ -336,27 +362,34 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(Text("版本資訊"))
         }
-        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid.
+        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid. Round 3: 20 at the top.
         .padding(.leading, Space.xl)
         .padding(.trailing, Space.xxxl)
-        .padding(.vertical, Space.xl)
+        .padding(.top, Space.l)
+        .padding(.bottom, Space.xl)
     }
 
     private func workWall(title: String, items: [Artwork], count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: Space.m) {
+        let columns = horizontalSizeClass == .regular ? 4 : 2
+        let firstRow = items.prefix(columns).map(\.id)
+        let printHeight = phonePrintHeight(firstRow: firstRow)
+        return VStack(alignment: .leading, spacing: Space.m) {
             CrayonHeader(title: title, count: count)
             // Prints hang from one line (top-aligned); 16 / 24 grid.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top),
-                                     count: horizontalSizeClass == .regular ? 4 : 2),
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: columns),
                       alignment: .leading, spacing: Space.xl) {
                 ForEach(items) { a in
                     Button { open(.detail(a.id)) } label: {
-                        FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
+                        FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), maxPrintHeight: printHeight,
+                                   onPlacardHeight: firstRow.contains(a.id) ? { (h: CGFloat) -> Void in
+                                       if firstRowPlacards[a.id] != h { firstRowPlacards[a.id] = h }
+                                   } : nil)
                     }
                     .buttonStyle(.plain)
                     .hoverEffect(.lift)  // iPad pointer
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { wallGridTop = $0 }
         }
     }
 
@@ -719,9 +752,14 @@ struct FridgeWork: View {
     var compactPlacard = true
     var showsPlacard = true
     var magnet: String? = nil
+    /// The placard's height, for the phone home's fit above the counter (round 3).
+    var onPlacardHeight: ((CGFloat) -> Void)? = nil
+
+    /// Between the print and its compact placard (round 3: 12, was 14).
+    static let compactPlacardGap: CGFloat = 12
 
     var body: some View {
-        let card = VStack(alignment: .leading, spacing: compactPlacard ? 14 : 18) {
+        let card = VStack(alignment: .leading, spacing: compactPlacard ? Self.compactPlacardGap : 18) {
             HungPrint(id: artwork.id, tilt: 2.5, magnet: magnet) {
                 ArtworkImage(artwork: artwork)
                     .aspectRatio(artwork.aspectRatio, contentMode: .fit)
@@ -732,6 +770,7 @@ struct FridgeWork: View {
             }
             if showsPlacard {
                 Placard(artwork: artwork, compact: compactPlacard)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onPlacardHeight?($0) }
             }
         }
         // Without a placard (small prints on the iPad home) VoiceOver still needs the artwork's name.
@@ -1135,7 +1174,7 @@ struct CounterDock: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 22)
-            .padding(.top, 12)
+            .padding(.top, 8)   // round 3: 8 (was 12), with the phone home's other tightenings
             .padding(.bottom, 4)
             .background(
                 LinearGradient(colors: [CounterFinish.topTop, CounterFinish.topBottom], startPoint: .top, endPoint: .bottom)

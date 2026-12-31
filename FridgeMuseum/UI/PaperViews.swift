@@ -45,7 +45,7 @@ struct HungPrint<Content: View>: View {
     var tilt: Double = 2.2
     var magnet: String? = nil
     var tape: TapeStyle? = nil
-    var padding: CGFloat = 7
+    var padding: CGFloat = HungPrintMetrics.homeMat
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -73,6 +73,12 @@ struct HungPrint<Content: View>: View {
             }
             .rotationEffect(.degrees(wobble(id) * tilt))
     }
+}
+
+/// HungPrint's mats as callers use them (layout maths that must match the drawing).
+enum HungPrintMetrics {
+    /// FridgeWork on the home fridge (HungPrint's default `padding`).
+    static let homeMat: CGFloat = 7
 }
 
 /// Paper whose lower corners lift off the door (replaces `.elevation(.print)` on HungPrint): a close contact shadow, a
