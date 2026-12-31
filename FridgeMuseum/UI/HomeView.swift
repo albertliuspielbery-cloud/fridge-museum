@@ -51,6 +51,30 @@ struct HomeView: View {
     @State private var samplesBottom: CGFloat = 0
     @State private var counterTop: CGFloat = 0
     @State private var revealedSamples = false
+    /// Phone home: where the prints' grid starts (scroll content space) and the first row's placard heights, for
+    /// `phonePrintHeight`. Neither depends on the print height, so measuring them never feeds back into the layout.
+    @State private var wallGridTop: CGFloat = 0
+    @State private var firstRowPlacards: [UUID: CGFloat] = [:]
+
+    private static let phonePrintMax: CGFloat = 156
+    private static let phonePrintMin: CGFloat = 128
+    /// Between the first row's placards and the counter's edge.
+    private static let counterClearance: CGFloat = 6
+
+    /// Round 3 (merger's note): on the first screen the counter cut the 這次收的作品 placards through their third line
+    /// (the gallery-label frame made them ~5.5 pt taller). The phone's prints now shrink a little — never below 128 pt
+    /// (from 156) — when that lets the first row (print, 12 pt, placard) end above the counter; when even 128 wouldn't
+    /// do it (small phones, a sticky note above), they keep their full size, as before. Wide or landscape artworks are
+    /// shorter than the cap already and don't change. Positions are in the scroll content's space (fixed while
+    /// scrolling); the counter's top on screen minus the scroll view's top is where the first screen ends.
+    private func phonePrintHeight(firstRow ids: [UUID]) -> CGFloat {
+        let placard = ids.compactMap { firstRowPlacards[$0] }.max() ?? 0
+        guard pad == nil, wallGridTop > 0, placard > 0, counterTop > scrollTop else { return Self.phonePrintMax }
+        let room = counterTop - scrollTop - wallGridTop - FridgeWork.compactPlacardGap - placard - Self.counterClearance
+        let image = (room - 2 * HungPrintMetrics.homeMat).rounded(.down)
+        if image >= Self.phonePrintMax { return Self.phonePrintMax }
+        return image >= Self.phonePrintMin ? image : Self.phonePrintMax
+    }
 
     private var museum: [Artwork] {
         artworks.filter(\.isInMuseum).sorted { ($0.keptAt ?? $0.createdAt) > ($1.keptAt ?? $1.createdAt) }
@@ -98,7 +122,8 @@ struct HomeView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: pad == nil ? 20 : 26) {
+            // Round 3: 16 on phones (was 20) — part of fitting the first row of prints above the counter.
+            VStack(alignment: .leading, spacing: pad == nil ? 16 : 26) {
                 if pad == nil { header } else { padHeader }
                 Group {
                     if pad == .landscape {
@@ -271,7 +296,9 @@ struct HomeView: View {
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
             Spacer(minLength: 0)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind)))
+            // Round 3: the number lets go of the word before it and keeps the words after it —
+            // 「今天還能再收／1 張畫作喔！」.
+            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
                 .font(.fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -284,7 +311,8 @@ struct HomeView: View {
                 .padding(.trailing, 36)
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
         }
-        .padding(.vertical, 20)
+        // Round 3: 16 (was 20), with the other phone tightenings, so a row of prints and placards fits above the counter.
+        .padding(.vertical, 16)
     }
 
     // MARK: Main door
@@ -334,27 +362,34 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(Text("版本資訊"))
         }
-        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid.
+        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid. Round 3: 20 at the top.
         .padding(.leading, Space.xl)
         .padding(.trailing, Space.xxxl)
-        .padding(.vertical, Space.xl)
+        .padding(.top, Space.l)
+        .padding(.bottom, Space.xl)
     }
 
     private func workWall(title: String, items: [Artwork], count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: Space.m) {
+        let columns = horizontalSizeClass == .regular ? 4 : 2
+        let firstRow = items.prefix(columns).map(\.id)
+        let printHeight = phonePrintHeight(firstRow: firstRow)
+        return VStack(alignment: .leading, spacing: Space.m) {
             CrayonHeader(title: title, count: count)
             // Prints hang from one line (top-aligned); 16 / 24 grid.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top),
-                                     count: horizontalSizeClass == .regular ? 4 : 2),
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: columns),
                       alignment: .leading, spacing: Space.xl) {
                 ForEach(items) { a in
                     Button { open(.detail(a.id)) } label: {
-                        FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
+                        FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), maxPrintHeight: printHeight,
+                                   onPlacardHeight: firstRow.contains(a.id) ? { (h: CGFloat) -> Void in
+                                       if firstRowPlacards[a.id] != h { firstRowPlacards[a.id] = h }
+                                   } : nil)
                     }
                     .buttonStyle(.plain)
                     .hoverEffect(.lift)  // iPad pointer
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { wallGridTop = $0 }
         }
     }
 
@@ -364,9 +399,12 @@ struct HomeView: View {
 
     private var currentChild: Child? { children.first { $0.id == app.currentChildID } }
 
-    /// The freezer, scaled up: a big Bibi, the current child's name in magnets, and a bigger bubble.
+    /// The freezer, scaled up: a big Bibi, a bigger bubble right beside him, and the current child's name in magnets by
+    /// the handle. Round 3 (P2-1): the bubble used to sit at the far end with a gap after the magnets — a speech bubble
+    /// far from whoever speaks. Bubble 12 pt from Bibi (≤ 420 portrait / 520 landscape), ≥ 24 pt to the magnets, the
+    /// magnets ≥ 24 pt from the handle. Without a child the right side stays empty.
     private func padFreezer(compact: Bool) -> some View {
-        HStack(alignment: .center, spacing: 18) {
+        HStack(alignment: .center, spacing: 0) {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
@@ -374,9 +412,7 @@ struct HomeView: View {
                 .padding(.leading, compact ? 40 : 34)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
-            nameMagnets
-            Spacer(minLength: 0)
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind)))
+            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
                 .font(.fm(22, bold: true, relativeTo: .title3))   // iPad bubble: bigger than fmCallout on purpose
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -384,10 +420,18 @@ struct HomeView: View {
                 .padding(.leading, 34)
                 .padding(.trailing, 22)
                 .padding(.vertical, 16)
-                .frame(maxWidth: compact ? 520 : 356, alignment: .leading)
                 .background(SpeechBubble(tail: 16).fill(Palette.bubble).elevation(.card))
-                .padding(.trailing, 50)
+                .frame(maxWidth: compact ? 520 : 420, alignment: .leading)
+                .padding(.leading, 12)
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
+            Spacer(minLength: 24)
+            if currentChild != nil {
+                nameMagnets
+                    .padding(.trailing, compact ? 56 : 64)
+            } else {
+                // Keeps the bubble clear of the handle (18–28 pt in from the edge) on smaller iPads.
+                Color.clear.frame(width: 26, height: 1)
+            }
         }
         .padding(.vertical, compact ? 8 : 26)
     }
@@ -545,25 +589,21 @@ struct HomeView: View {
             padFreezer(compact: true)
                 .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 40, bottom: 12, handleHeight: 50, castsGapShadow: true))
-                .background(alignment: .bottom) {
-                    // The seam under the freezer (as in Fridge), behind both doors.
-                    DoorGap().frame(height: 7).padding(.horizontal, 14).offset(y: 7)
-                }
             HStack(alignment: .top, spacing: 10) {
+                // Round 3 (P1-1): the left door draws no side panel towards the seam (it showed at the seam's ends as a
+                // step) and both inner lower corners are 12, so the 10 pt seam is one clean channel onto the cabinet.
                 padMainDoor(museumPane: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .background(FridgeDoorShape(top: 12, bottom: 40, handleHeight: 120))
+                    .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120, sideOffset: CGSize(width: 0, height: 4),
+                                            bottomTrailing: 12))
                 museumDoor
                     .frame(width: rightWidth)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .background(FridgeDoorShape(top: 12, bottom: 40, handleHeight: 120))
-                    .background(alignment: .leading) {
-                        // The seam between the French doors, 14 pt in from the corners. It lies over the left door's side
-                        // panel (which fills this 10 pt gap) and under the right door.
-                        DoorGap(axis: .vertical).frame(width: 10).padding(.vertical, 14).offset(x: -10)
-                    }
+                    .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120, bottomLeading: 12))
             }
         }
+        // The cabinet behind all three doors (the seams show it, not the wall).
+        .background { FridgeCabinet().padding(1.5) }
         .padding(.trailing, 10)
         .overlay(alignment: .topLeading) {
             Image("fridge-bow").resizable().scaledToFit().frame(width: 44).offset(x: 10, y: -12)
@@ -633,7 +673,10 @@ struct HomeView: View {
                 Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
                     .resizable().scaledToFit().frame(height: 64)
                     .accessibilityHidden(true)
-                Text("按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
+                // Round 3 (T6): 「收進這次」 never splits across the two lines.
+                let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
+                Text(verbatim: CJKType.bindQuoted(howTo))
+                    .accessibilityLabel(Text(verbatim: howTo))
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.doorMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -709,9 +752,14 @@ struct FridgeWork: View {
     var compactPlacard = true
     var showsPlacard = true
     var magnet: String? = nil
+    /// The placard's height, for the phone home's fit above the counter (round 3).
+    var onPlacardHeight: ((CGFloat) -> Void)? = nil
+
+    /// Between the print and its compact placard (round 3: 12, was 14).
+    static let compactPlacardGap: CGFloat = 12
 
     var body: some View {
-        let card = VStack(alignment: .leading, spacing: compactPlacard ? 14 : 18) {
+        let card = VStack(alignment: .leading, spacing: compactPlacard ? Self.compactPlacardGap : 18) {
             HungPrint(id: artwork.id, tilt: 2.5, magnet: magnet) {
                 ArtworkImage(artwork: artwork)
                     .aspectRatio(artwork.aspectRatio, contentMode: .fit)
@@ -722,6 +770,7 @@ struct FridgeWork: View {
             }
             if showsPlacard {
                 Placard(artwork: artwork, compact: compactPlacard)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onPlacardHeight?($0) }
             }
         }
         // Without a placard (small prints on the iPad home) VoiceOver still needs the artwork's name.
@@ -743,7 +792,14 @@ struct ArtworkImage: View {
         } else if artwork.processingState == .failed {
             Image("bibi-oops").resizable().scaledToFit().padding(20).background(Palette.surface2)
         } else {
-            Rectangle().fill(Palette.surface2).overlay(ProgressView())
+            // Round 3 (P2-7): while it loads, a blank sheet of paper (white, a dashed margin) instead of a beige block.
+            Rectangle().fill(Palette.print)
+                .overlay {
+                    Rectangle()
+                        .strokeBorder(Palette.cardLine, style: StrokeStyle(lineWidth: Border.hairline, dash: Border.dash))
+                        .padding(10)
+                }
+                .overlay(ProgressView().tint(Palette.faint))
         }
     }
 }
@@ -779,10 +835,10 @@ struct PendingCard: View {
                 Text(extra > 0 ? "還有 \(extra + 1) 張還沒收進" as LocalizedStringKey : "上一張還沒收進")
                     .font(.fmBody(true))
                     .foregroundStyle(Palette.noteInk)
-                Text("存到手機或收進這次，才不會不見")
+                // Round 3 (T6): one line when it fits, otherwise after the first clause (not 「…才／不會不見」).
+                ClauseText(String(localized: "存到手機或收進這次，才不會不見"))
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.noteInk.opacity(0.8))
-                    .fixedSize(horizontal: false, vertical: true)
                 // Side by side when they fit; stacked on narrow phones / long English labels. (The pills carry 4 pt of
                 // tap area above and below — CardPillStyle — which is the gap above and between them.)
                 ViewThatFits(in: .horizontal) {
@@ -801,7 +857,12 @@ struct PendingCard: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Rectangle().fill(Palette.note).elevation(.print))
+        // Round 3 (P2-5): paper — a little lighter at the top by day, and its lower corners lift like the prints'.
+        .background(
+            Rectangle()
+                .fill(LinearGradient(colors: [PaperFinish.noteTop, Palette.note], startPoint: .top, endPoint: .bottom))
+                .modifier(PaperLift())
+        )
         .rotationEffect(.degrees(-0.8))
         .overlay(alignment: .topTrailing) { Tape(style: .check, width: 96, angle: 4).offset(x: -24, y: -10) }
         // .contain (not .combine) so VoiceOver can reach 繼續 and 不要了 separately.
@@ -904,29 +965,49 @@ struct BackupCard: View {
 }
 
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
+/// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
+/// craft, approved for public use 10/28 — not new art), 120 pt on iPad, 72 on iPhone; decoded once at 480 px.
 struct SampleTile: View {
     let kind: ArtworkKind
     let action: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        let photo = SamplePhoto.image(kind)
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: kind.longTitle).font(.fmHeadlineD).foregroundStyle(Palette.cardInk)
-                Text(kind == .flat ? "找出紙張四角，拉正、修平光線" as LocalizedStringKey : "AI 去掉桌面，換上乾淨背景和陰影")
-                    .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 10)
-                HStack(spacing: 4) {
-                    Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            VStack(alignment: .leading, spacing: 0) {
+                if let photo {
+                    // Inside the card's 1 pt edge, concentric with its 16 pt corners.
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: sizeClass == .regular ? 120 : 72)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.m - 1, topTrailingRadius: Radius.m - 1,
+                                                          style: .continuous))
+                        .overlay(alignment: .bottom) { Rectangle().fill(Palette.cardLine).frame(height: 1) }
+                        .padding([.top, .horizontal], 1)
+                        .accessibilityHidden(true)
                 }
-                .font(.fmCaption(true))
-                .foregroundStyle(Palette.color(for: kind))
-                .environment(\.colorScheme, .light)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: kind.longTitle).font(.fmHeadlineD).foregroundStyle(Palette.cardInk)
+                    // Round 3 (T6): one line when it fits, otherwise after the first clause (not 「拉／正」).
+                    ClauseText(kind == .flat ? String(localized: "找出紙張四角，拉正、修平光線")
+                                             : String(localized: "AI 去掉桌面，換上乾淨背景和陰影"))
+                        .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
+                    Spacer(minLength: 10)
+                    HStack(spacing: 4) {
+                        Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .font(.fmCaption(true))
+                    .foregroundStyle(Palette.color(for: kind))
+                    .environment(\.colorScheme, .light)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(12)
+                .padding(.top, photo == nil ? 8 : 0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(12)
-            .padding(.top, 8)
             .paperCard()
             .overlay(alignment: .topTrailing) {
                 Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: 36)
@@ -937,9 +1018,46 @@ struct SampleTile: View {
     }
 }
 
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px), never in a view's body twice.
+@MainActor
+enum SamplePhoto {
+    private static let flat: UIImage? = load("sample-flat")
+    private static let craft: UIImage? = load("sample-craft")
+
+    static func image(_ kind: ArtworkKind) -> UIImage? { kind == .flat ? flat : craft }
+
+    private static func load(_ name: String) -> UIImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+              let data = try? Data(contentsOf: url),
+              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+/// A two-clause Chinese / Japanese line on a card (round 3, T6): one line when it fits; otherwise broken after its first
+/// clause when both halves fit the width; otherwise wrapped as usual. English: as usual. VoiceOver reads the text once.
+struct ClauseText: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: text).lineLimit(1)
+            Text(verbatim: CJKType.breakAfterFirstClause(text))
+                .fixedSize()
+            Text(verbatim: text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: text))
+    }
+}
+
 /// 拍照小技巧 — a taped cream card that unfolds.
 struct TipsCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var expanded = false
 
     var body: some View {
@@ -953,6 +1071,8 @@ struct TipsCard: View {
                     Spacer()
                     Image(systemName: expanded ? "minus" : "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.green)
                 }
+                // Round 3 (P2-8): on iPad the closed card is 57 pt, as tall as 到美術館看全部 beside it (54 + its 3 pt base).
+                .frame(minHeight: sizeClass == .regular ? 29 : nil)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -994,9 +1114,14 @@ struct CounterDock: View {
     let onPhotos: () -> Void
     let onShutter: () -> Void
     let onMuseum: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let museumImage = museumThumb.flatMap { ThumbnailCache.shared.image(for: $0) }
+        // Round 3 (P2-2): on iPad bigger keys (66, icons 24), and the cat and the crayon cup close to the switch instead
+        // of at the far ends of the 640 pt counter. The shutter stays 92 (it is already the centre of attention).
+        let regular = sizeClass == .regular
+        let iconSize: CGFloat = regular ? 24 : 21
         VStack(spacing: 0) {
             WoodEdge().frame(height: 12)
             VStack(spacing: 10) {
@@ -1006,9 +1131,9 @@ struct CounterDock: View {
                     Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
                         .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
                         .allowsHitTesting(false).accessibilityHidden(true)
-                    Spacer(minLength: 4)
+                    propSpacer(regular)
                     KindSwitch(kind: $kind)
-                    Spacer(minLength: 4)
+                    propSpacer(regular)
                     Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
                         .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
                         .allowsHitTesting(false).accessibilityHidden(true)
@@ -1016,7 +1141,7 @@ struct CounterDock: View {
                 }
                 HStack(alignment: .center) {
                     SideButton(title: String(localized: "相簿"), action: onPhotos) {
-                        Image(systemName: "photo.on.rectangle").font(.system(size: 21, weight: .semibold))
+                        Image(systemName: "photo.on.rectangle").font(.system(size: iconSize, weight: .semibold))
                     }
                     Spacer()
                     ShutterButton(highlight: sessionCount > 0, action: onShutter)
@@ -1025,7 +1150,7 @@ struct CounterDock: View {
                         if let museumImage {
                             Image(uiImage: museumImage).resizable().scaledToFill()
                         } else {
-                            Image(systemName: "building.columns").font(.system(size: 21, weight: .semibold))
+                            Image(systemName: "building.columns").font(.system(size: iconSize, weight: .semibold))
                         }
                     }
                     .overlay(alignment: .topTrailing) {
@@ -1049,7 +1174,7 @@ struct CounterDock: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 22)
-            .padding(.top, 12)
+            .padding(.top, 8)   // round 3: 8 (was 12), with the phone home's other tightenings
             .padding(.bottom, 4)
             .background(
                 LinearGradient(colors: [CounterFinish.topTop, CounterFinish.topBottom], startPoint: .top, endPoint: .bottom)
@@ -1063,6 +1188,25 @@ struct CounterDock: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+        }
+        .overlay(alignment: .top) {
+            // Round 3 (P1-9): the counter stands in front of the fridge — a faint shade on whatever passes just above
+            // its edge, instead of a hard cut.
+            LinearGradient(colors: [CounterFinish.castShadow.opacity(0), CounterFinish.castShadow],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 10)
+                .offset(y: -10)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Between the switch and the cat / crayon cup: on iPad at most 40 pt, so they stay beside it.
+    @ViewBuilder private func propSpacer(_ regular: Bool) -> some View {
+        if regular {
+            Spacer(minLength: 16).frame(maxWidth: 40)
+        } else {
+            Spacer(minLength: 4)
         }
     }
 }
@@ -1114,33 +1258,65 @@ struct SideButton<Icon: View>: View {
     var framed = false
     let action: () -> Void
     @ViewBuilder var icon: Icon
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        let regular = sizeClass == .regular
+        let side: CGFloat = regular ? 66 : 58
         let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
         Button(action: action) {
-            VStack(spacing: 5) {
-                // UI polish phase 2: the round knobs' family — a lit face with a 1 pt edge on a base 2.5 pt below.
-                icon
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 58, height: 58)
-                    .background(shape.fill(LinearGradient(colors: [CounterFinish.keyTop, CounterFinish.keyBottom],
-                                                          startPoint: .top, endPoint: .bottom)))
-                    .clipShape(shape)
-                    .overlay {
-                        if framed {
-                            RoundedRectangle(cornerRadius: Radius.m - 1, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
-                                .padding(1)
-                        }
+            // UI polish phase 2: the round knobs' family — a lit face with a 1 pt edge on a base 2.5 pt below (the base
+            // and the press are in KeyPressStyle). Round 3 (P1-4): the edge is `controlEdge` (darker than the face at
+            // night, no pale rim).
+            icon
+                .foregroundStyle(Palette.ink)
+                .frame(width: side, height: side)
+                .background(shape.fill(LinearGradient(colors: [CounterFinish.keyTop, CounterFinish.keyBottom],
+                                                      startPoint: .top, endPoint: .bottom)))
+                .clipShape(shape)
+                .overlay {
+                    if framed {
+                        RoundedRectangle(cornerRadius: Radius.m - 1, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                            .padding(1)
                     }
-                    .overlay(shape.strokeBorder(Palette.line, lineWidth: Border.hairline))
-                    .background(shape.fill(Palette.surfaceBase).offset(y: 2.5))
-                    .elevation(.raised)
-                Text(verbatim: title).font(.fmCaption(true)).foregroundStyle(Palette.muted)
-            }
-            .frame(width: 72)
+                }
+                .overlay(shape.strokeBorder(Palette.controlEdge, lineWidth: Border.hairline))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyPressStyle(title: title, regular: regular))
+        .hoverEffect(.lift)  // iPad pointer
+        .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
+/// The counter's square keys (round 3, P1-5): pressed, the face sinks 1.5 pt into its base (which stays), the key
+/// shrinks to 97 % and darkens a touch (easeOut 0.12). Reduce Motion: it only darkens. The name sits under the key
+/// (iPad: `fmFootnote`, wrapping rather than truncating).
+private struct KeyPressStyle: ButtonStyle {
+    let title: String
+    let regular: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let moves = pressed && !reduceMotion
+        let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
+        VStack(spacing: 5) {
+            configuration.label
+                .offset(y: moves ? 1.5 : 0)
+                .background(shape.fill(Palette.surfaceBase).offset(y: 2.5))
+                .scaleEffect(moves ? 0.97 : 1)
+                .brightness(pressed ? (reduceMotion ? -0.04 : -0.02) : 0)
+                .elevation(.raised)
+                .animation(.easeOut(duration: 0.12), value: pressed)
+            Text(verbatim: title)
+                .font(regular ? .fmFootnote(true) : .fmCaption(true))
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: regular ? 84 : 72)
+        .contentShape(Rectangle())
     }
 }
 
@@ -1151,30 +1327,47 @@ struct ShutterButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                // The rim, lit from above, with a crisp edge.
+                // The rim, lit from above, with a crisp edge and (round 3) a light along the inside of its upper half.
                 Circle()
                     .fill(LinearGradient(colors: [CounterFinish.shutterRimTop, CounterFinish.shutterRimBottom],
                                          startPoint: .top, endPoint: .bottom))
                     .overlay(Circle().strokeBorder(CounterFinish.shutterRimEdge, lineWidth: 1))
+                    .overlay(
+                        Circle().inset(by: 1)
+                            .strokeBorder(LinearGradient(stops: [.init(color: CounterFinish.shutterRimLight, location: 0),
+                                                                 .init(color: CounterFinish.shutterRimLight.opacity(0), location: 0.5)],
+                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    )
                     .frame(width: 92, height: 92)
                     .elevation(.card)
                 if highlight {
                     Circle().strokeBorder(Palette.yellow, lineWidth: 4).frame(width: 92, height: 92)
                 }
-                // The groove the red button sits in.
-                Circle().fill(CounterFinish.shutterGroove).frame(width: 80, height: 80)
+                // The groove the red button sits in (round 3: with a soft inner shadow under its top edge).
+                Circle().fill(Elevation.groove(CounterFinish.shutterGroove, radius: 2, y: 1.5)).frame(width: 80, height: 80)
                 Circle().fill(Palette.primaryDeep).frame(width: 74, height: 74).offset(y: 3)
                 Circle()
                     .fill(RadialGradient(colors: [Palette.primary.mix(with: .white, by: 0.18), Palette.primary,
                                                   Palette.primary.mix(with: Palette.primaryDeep, by: 0.35)],
                                          center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 46))
                     .overlay {
-                        // A gloss on the upper half.
-                        Ellipse()
-                            .fill(LinearGradient(colors: [CounterFinish.shutterGloss, CounterFinish.shutterGloss.opacity(0)],
-                                                 startPoint: .top, endPoint: .bottom))
-                            .frame(width: 50, height: 22)
-                            .offset(y: -18)
+                        // Round 3 (T2): a soft specular highlight with no edge (was a hard-edged ellipse, like a sticker).
+                        // Where it meets the camera glyph it is ≤ 20 %: white on the lightened red stays ~3.9 : 1.
+                        let specular = CounterFinish.shutterSpecular
+                        Rectangle()
+                            .fill(EllipticalGradient(stops: [.init(color: specular, location: 0),
+                                                             .init(color: specular.opacity(0.20 / 0.55), location: 0.5),
+                                                             .init(color: specular.opacity(0), location: 1)],
+                                                     center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
+                            .frame(width: 58, height: 30)
+                            .offset(y: -19)
+                    }
+                    .overlay {
+                        // Light bouncing back along the lower rim: a glazed-porcelain edge.
+                        Circle().inset(by: 1)
+                            .strokeBorder(LinearGradient(stops: [.init(color: CounterFinish.shutterBounce.opacity(0), location: 0.55),
+                                                                 .init(color: CounterFinish.shutterBounce, location: 1)],
+                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
                     }
                     .clipShape(Circle())
                     .frame(width: 74, height: 74)
@@ -1188,10 +1381,14 @@ struct ShutterButton: View {
     }
 }
 
+/// Pressed: 94 % and a touch darker (round 3). Reduce Motion: only darker.
 struct ShutterPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .brightness(configuration.isPressed ? -0.03 : 0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

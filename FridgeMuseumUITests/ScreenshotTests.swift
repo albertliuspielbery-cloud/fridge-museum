@@ -19,6 +19,8 @@ final class ScreenshotTests: XCTestCase {
     /// Extra shots that are another scenario with a setting changed (UserDefaults from launch arguments).
     static let variants: [String: (scenario: String, arguments: [String])] = [
         "home-color": ("home-full", ["-fridgeColor", "peach"]),
+        // UI polish round 3: the butter-yellow fridge (door marker, cabinet, corner shadows follow the fridge colour).
+        "home-butter": ("home-full", ["-fridgeColor", "butter"]),
         "home-one": ("home-full", ["-FMDemoSessionCount", "1"]),
         "home-five": ("home-full", ["-FMDemoSessionCount", "5"]),
         // 1.6: Settings scrolled to 關於 (給冰箱美術館評分). Only when `only` names it.

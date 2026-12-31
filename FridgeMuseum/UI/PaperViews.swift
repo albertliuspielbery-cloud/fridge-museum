@@ -37,20 +37,28 @@ struct Tape: View {
 }
 
 /// A white photo print hung on the fridge with washi tape (or a magnet), slightly crooked.
-/// UI polish phase 2: paper that curves a little (a faint top-to-bottom gradient and a 0.5 pt edge by day), lifted at
-/// its lower corners (PaperLift), tape with a sheen, a magnet that casts a shadow. The artwork itself is untouched.
+/// UI polish phase 2: paper lifted at its lower corners (PaperLift), a 0.5 pt edge by day, tape with a sheen, a magnet
+/// that casts a shadow. Round 3 (T1): pure white paper (the cream lower half read as a mat); the curl is a faint
+/// neutral shade along the bottom edge, in the paper's margin behind the artwork. The artwork itself is untouched.
 struct HungPrint<Content: View>: View {
     var id: UUID
     var tilt: Double = 2.2
     var magnet: String? = nil
     var tape: TapeStyle? = nil
-    var padding: CGFloat = 7
+    var padding: CGFloat = HungPrintMetrics.homeMat
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding)
-            .background(LinearGradient(colors: [PaperFinish.top, PaperFinish.bottom], startPoint: .top, endPoint: .bottom))
+            .background(alignment: .bottom) {
+                // Behind the content, so it only shows in the mat under the artwork.
+                ZStack(alignment: .bottom) {
+                    Rectangle().fill(PaperFinish.top)
+                    LinearGradient(colors: [PaperFinish.curl.opacity(0), PaperFinish.curl], startPoint: .top, endPoint: .bottom)
+                        .frame(height: min(5, padding))
+                }
+            }
             .overlay(Rectangle().strokeBorder(PaperFinish.edge, lineWidth: 0.5))
             .compositingGroup()
             .modifier(PaperLift())
@@ -67,6 +75,12 @@ struct HungPrint<Content: View>: View {
     }
 }
 
+/// HungPrint's mats as callers use them (layout maths that must match the drawing).
+enum HungPrintMetrics {
+    /// FridgeWork on the home fridge (HungPrint's default `padding`).
+    static let homeMat: CGFloat = 7
+}
+
 /// Paper whose lower corners lift off the door (replaces `.elevation(.print)` on HungPrint): a close contact shadow, a
 /// soft ambient one, and two hidden blocks behind the lower corners whose shadows show only past the paper's bottom
 /// corners — faint in the middle, deeper at the corners. Goes outside the print's `compositingGroup()`.
@@ -75,11 +89,12 @@ struct PaperLift: ViewModifier {
         content
             .elevation(.paperLift)
             .background {
-                // Each block takes half the paper: at most 72 pt wide, 6 pt in from the sides, 8 pt up from the bottom,
-                // turned 4° (its outer end drops about 2.5 pt — still behind the paper).
+                // Each block takes half the paper: at most 60 pt wide, 4 pt in from the sides, 7 pt up from the bottom,
+                // turned 5° (round 3; its outer end drops about 2.6 pt — its lowest point stays ~4.4 pt behind the
+                // paper's bottom edge). The shadow (r 6, y 10) shows past the two corners, faint in the middle.
                 HStack(spacing: 0) {
-                    corner(angle: -4, alignment: .bottomLeading)
-                    corner(angle: 4, alignment: .bottomTrailing)
+                    corner(angle: -5, alignment: .bottomLeading)
+                    corner(angle: 5, alignment: .bottomTrailing)
                 }
                 .accessibilityHidden(true)
             }
@@ -88,10 +103,10 @@ struct PaperLift: ViewModifier {
     private func corner(angle: Double, alignment: Alignment) -> some View {
         Color.clear.overlay(alignment: alignment) {
             Rectangle().fill(PaperFinish.cornerFill)
-                .frame(maxWidth: 72)
-                .frame(height: 16)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 8)
+                .frame(maxWidth: 60)
+                .frame(height: 18)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 7)
                 .rotationEffect(.degrees(angle))
                 .elevation(.paperCorner)
         }
@@ -99,9 +114,12 @@ struct PaperLift: ViewModifier {
 }
 
 /// Section header in crayon: Huninn headline over a marker stroke, an optional subtitle and count.
-/// UI polish phase 2 (an exhibition-wall title row): a hairline runs from the title's last line to the count, so the
-/// count stays with its title instead of drifting to the far edge (on iPad the line stops at 440 pt and the rest of the
-/// row stays empty). The subtitle is a small tracked label. From accessibility size 3 up the line is dropped.
+/// UI polish phase 2 (an exhibition-wall title row): a hairline runs from the title's last line to the count. The
+/// subtitle is a small tracked label. From accessibility size 3 up the line is dropped.
+/// Round 3: the line runs to the row's edge (P1-7; it stopped at 440 pt, leaving the count floating mid-wall on iPad),
+/// so the count lines up with the grid's right edge; the marker is one clean stroke (T4: no grain mask, which showed
+/// as specks on 3× screens) — on the door a pale chalk (`DoorFinish.marker`), on the wall a lighter yellow; Chinese /
+/// Japanese titles get a little tracking.
 struct CrayonHeader: View {
     var title: String
     var subtitle: String?
@@ -114,8 +132,19 @@ struct CrayonHeader: View {
     @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Scales the marker with Dynamic Type (× 100 for precision).
+    @ScaledMetric(relativeTo: .title2) private var markerScale: CGFloat = 100
 
     private var onDoor: Bool { ink == nil }
+
+    /// The marker: `DoorFinish.marker` on the door, `highlighter` on the wall.
+    private var markerColor: Color {
+        guard onDoor else { return Palette.highlighter }
+        return DoorFinish((FridgeColor(rawValue: fridgeColor) ?? .mint).tones, dark: colorScheme == .dark).marker
+    }
+
+    /// Chinese 0.6, Japanese 0.3, English 0.
+    private static var titleTracking: CGFloat { AppLanguage.isJapanese ? 0.3 : AppLanguage.isCJK ? 0.6 : 0 }
 
     /// The hairline: the title colour, faint.
     private var rule: Color {
@@ -126,17 +155,26 @@ struct CrayonHeader: View {
     var body: some View {
         _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         let ink = self.ink ?? Palette.doorInk
-        let marker: CGFloat = size.map { ($0 * 0.3).rounded() } ?? 7
+        // 22 → 8, 24 → 8, 28 → 10, 32 → 11 (about a third of the type size), growing with Dynamic Type.
+        let fontSize = size ?? 22
+        let marker = max(8, (fontSize * 0.34 * markerScale / 100).rounded())
+        let color = markerColor
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Text(verbatim: title)
                     .font(size.map { Font.fmDisplay($0, relativeTo: .title2) } ?? .fmTitle)
+                    .tracking(Self.titleTracking)
                     .foregroundStyle(ink)
                     .background(alignment: .bottomLeading) {
-                        Capsule().fill(Palette.highlighter).frame(height: marker)
-                            .padding(.horizontal, 2)
-                            .offset(y: 2)
-                            .mask { Rectangle().fill(ImagePaint(image: Image("crayon-grain"), scale: 0.5)) }
+                        // One stroke of a marker, a little past the text on both sides, slightly tilted, lighter at
+                        // the end of the stroke.
+                        RoundedRectangle(cornerRadius: marker * 0.45, style: .continuous)
+                            .fill(LinearGradient(colors: [color, color.opacity(0.85)], startPoint: .leading, endPoint: .trailing))
+                            .frame(height: marker)
+                            .padding(.horizontal, -3)
+                            .offset(y: 1)
+                            .rotationEffect(.degrees(-0.6))
+                            .accessibilityHidden(true)
                     }
                     .layoutPriority(2)
                 if let count {
@@ -146,7 +184,7 @@ struct CrayonHeader: View {
                         // Mid-height of the title's last line: the line's guide sits 6 pt below it.
                         Rectangle().fill(rule)
                             .frame(height: 1)
-                            .frame(minWidth: 16, maxWidth: 440)
+                            .frame(minWidth: 16, maxWidth: .infinity)
                             .alignmentGuide(.lastTextBaseline) { d in d[.bottom] + 6 }
                             .layoutPriority(1)
                             .accessibilityHidden(true)

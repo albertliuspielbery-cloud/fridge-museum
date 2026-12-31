@@ -136,6 +136,21 @@ struct MuseumLayoutTests {
         #expect(MuseumViewMode.largePixelSize(widthPoints: 300, aspect: 0, scale: 2) == 800)
     }
 
+    @Test func wallInsetLinesUpWithThePrints() {
+        // Round 3 (P1-7): the shelf, chips, 共 N 件 and titles start where the grid starts on a wide wall…
+        for width: CGFloat in [820, 1024, 1180] {
+            #expect(MuseumViewMode.standard.wallInset(forWidth: width) == MuseumViewMode.standard.horizontalPadding(forWidth: width))
+            #expect(MuseumViewMode.large.wallInset(forWidth: width) == MuseumViewMode.large.horizontalPadding(forWidth: width))
+        }
+        #expect(MuseumViewMode.standard.wallInset(forWidth: 1024) == 40)
+        #expect(MuseumViewMode.large.wallInset(forWidth: 1024) == 48)
+        // …and everything goes back to the phone's 20 together below 760 pt (iPhone, narrow Split View) and in 小圖.
+        for width: CGFloat in [0, 375, 402, 700, 759] {
+            for mode in MuseumViewMode.allCases { #expect(mode.wallInset(forWidth: width) == 20) }
+        }
+        #expect(MuseumViewMode.small.wallInset(forWidth: 1024) == 20)
+    }
+
     @Test func viewerDecodeSizeIsTheScreenLongEdge() {
         #expect(MuseumViewMode.viewerPixelSize(for: CGSize(width: 393, height: 852), scale: 3) == 2400)
         #expect(MuseumViewMode.viewerPixelSize(for: CGSize(width: 375, height: 667), scale: 2) == 1334)
