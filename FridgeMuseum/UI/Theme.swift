@@ -425,8 +425,8 @@ enum Space {
 }
 
 /// Shadows: a close, faint contact shadow (holds the edge) + a soft ambient one. Every `.shadow(…)` in the UI goes
-/// through `.elevation(_:)` (exceptions: Bibi's animations, the share card). At night shadows hardly show, so the
-/// layers are told apart by their 1 pt borders.
+/// through `.elevation(_:)` — this section is the only place that draws one (exceptions: the share card's own drawing;
+/// `ShadowRuleTests` checks it). At night shadows hardly show, so the layers are told apart by their 1 pt borders.
 enum Elevation {
     /// Selected chips, number / star / count badges.
     case raised
@@ -434,13 +434,34 @@ enum Elevation {
     case card
     /// The toast banner, the crop loupe.
     case floating
-    /// Prints: on the fridge (HungPrint), on the editor stage (PrintShadow), the sticky note.
+    /// Prints: on the editor stage (PrintShadow), the sticky note, 找重複作品, onboarding (the fridge's hung prints
+    /// use `paperLift`).
     case print
     /// Small thumbnails (小圖, the sticky note's photo): one layer, since a page can hold hundreds.
     case printSmall
     /// Controls drawn over the artwork itself (the compare line and knob, crop corners): a dark edge in both looks,
     /// so they read on white paper and on dark photos alike.
     case overImage
+
+    // Phase 2 (12/31): the depth of a material drawn in code. Colours come from the finish tokens (PaperFinish,
+    // DoorFinish, CounterFinish) or the caller.
+    /// Raised buttons (main / second capsules, round knobs): a contact shadow under the base + a soft ambient one.
+    /// Base and face go in one `compositingGroup()` first, so the label casts none.
+    case control
+    /// Paper hung on the fridge (HungPrint → PaperLift): close contact + soft ambient. The corners use `paperCorner`.
+    case paperLift
+    /// The hidden blocks behind a hung print's lower corners: only their shadows show, past the paper's corners.
+    case paperCorner
+    /// Washi tape lying flat on the paper: close and tight.
+    case tape
+    /// A magnet standing off the paper.
+    case magnet
+    /// A fridge handle's short shadow on its door (`DoorFinish.handleShadow`, follows 冰箱顏色).
+    case handle(Color)
+    /// The freezer door's edge over the seam below it (`DoorFinish.gapShadow`).
+    case seam(Color)
+    /// A 1 pt letterpress under a glyph (the main capsule's text, the shutter's camera), in the caller's colour.
+    case emboss(Color)
 }
 
 struct ElevationModifier: ViewModifier {
@@ -474,7 +495,37 @@ struct ElevationModifier: ViewModifier {
             content.shadow(color: Self.tone(Self.paper, 0.18, 0.40), radius: 1.5, y: 1)
         case .overImage:
             content.shadow(color: Color.black.opacity(0.32), radius: 3, y: 1)
+        case .control:
+            content
+                .shadow(color: Self.tone(Self.warm, 0.20, 0.45), radius: 1, y: 1.5)
+                .shadow(color: Self.tone(Self.warm, 0.10, 0.30), radius: 6, y: 4)
+        case .paperLift:
+            content
+                .shadow(color: PaperFinish.contact, radius: 1, y: 0.5)
+                .shadow(color: PaperFinish.ambient, radius: 12, y: 8)
+        case .paperCorner:
+            content.shadow(color: PaperFinish.cornerShadow, radius: 7, y: 7)
+        case .tape:
+            content.shadow(color: PaperFinish.tapeShadow, radius: 0.8, y: 0.8)
+        case .magnet:
+            content.shadow(color: PaperFinish.magnetShadow, radius: 2.5, x: 1, y: 3)
+        case .handle(let color):
+            content.shadow(color: color, radius: 2, x: 2, y: 2)
+        case .seam(let color):
+            content.shadow(color: color, radius: 1.5, y: 1.5)
+        case .emboss(let color):
+            content.shadow(color: color, radius: 0, y: 1)
         }
+    }
+}
+
+extension Elevation {
+    /// The inner shadow of a groove (the 畫作／勞作 track, value badges), under its top edge.
+    private static let grooveShadow = Color(0x5A3214, 0x000000, alpha: 0.12, darkAlpha: 0.40)
+
+    /// A groove's fill: `fill` with a soft inner shadow under its top edge (phase 2, V5).
+    static func groove(_ fill: Color, radius: CGFloat, y: CGFloat) -> some ShapeStyle {
+        fill.shadow(.inner(color: grooveShadow, radius: radius, y: y))
     }
 }
 

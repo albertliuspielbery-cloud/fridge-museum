@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: Control materials (UI polish phase 2, V5)
 
-/// Colours only the controls use. They live here, not in `Theme.swift`, until the two polish packages merge.
+/// Colours only the controls use (their shadows — lift, letterpress, groove — are `Elevation` levels in Theme.swift).
 private extension Palette {
     /// Round knob face, top → bottom (by day white → `surface` → a warm cream; at night a lifted navy → `surface`).
     static let knobTop = Color(0xFFFFFF, 0x353B66)
@@ -17,13 +17,9 @@ private extension Palette {
     /// day whatever `surfaceBase` is (a warm brown by day, black at night).
     static let baseShade = Color(0x7A4A20, 0x000000, alpha: 0.24, darkAlpha: 0.35)
     static let baseRim = Color(0x7A4A20, 0x000000, alpha: 0.16, darkAlpha: 0.45)
-    /// The shadow a raised control casts: a close contact shadow under its base + a soft ambient one.
-    static let liftContact = Color(0x5A3214, 0x000000, alpha: 0.20, darkAlpha: 0.45)
-    static let liftAmbient = Color(0x5A3214, 0x000000, alpha: 0.10, darkAlpha: 0.30)
     /// The groove of the 畫作／勞作 switch and of value badges: shaded at the top edge, lit at the bottom edge.
     static let grooveTop = Color(0x000000, 0x000000, alpha: 0.10, darkAlpha: 0.35)
     static let grooveBottom = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.06)
-    static let grooveShadow = Color(0x5A3214, 0x000000, alpha: 0.12, darkAlpha: 0.40)
     /// The 1 pt letterpress under the main capsule's text.
     static func emboss(deep: Color, dark: Bool) -> Color { dark ? Color.white.opacity(0.25) : deep.opacity(0.5) }
 }
@@ -59,13 +55,12 @@ private struct ControlBase<S: InsettableShape>: View {
     }
 }
 
-/// The shadow under a raised control (base + face as one shape; the label casts none).
+/// The shadow under a raised control (base + face as one shape; the label casts none): `Elevation.control`.
 private struct ControlLift: ViewModifier {
     func body(content: Content) -> some View {
         content
             .compositingGroup()
-            .shadow(color: Palette.liftContact, radius: 1, y: 1.5)
-            .shadow(color: Palette.liftAmbient, radius: 6, y: 4)
+            .elevation(.control)
     }
 }
 
@@ -99,7 +94,7 @@ struct PrimaryCapsuleStyle: ButtonStyle {
         return configuration.label
             .font(.fmBody(true))
             .foregroundStyle(ink)
-            .shadow(color: Palette.emboss(deep: deep, dark: scheme == .dark), radius: 0, y: 1)
+            .elevation(.emboss(Palette.emboss(deep: deep, dark: scheme == .dark)))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -363,7 +358,7 @@ struct KindSwitch: View {
         }
         .padding(4)
         .background {
-            Capsule().fill(Palette.counter2.shadow(.inner(color: Palette.grooveShadow, radius: 2, y: 1.5)))
+            Capsule().fill(Elevation.groove(Palette.counter2, radius: 2, y: 1.5))
                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Palette.grooveTop, Palette.grooveBottom],
                                                                startPoint: .top, endPoint: .bottom),
                                                 lineWidth: 1))
@@ -386,6 +381,6 @@ struct ValueBadge: View {
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
             .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
-                .fill(Palette.surface2.shadow(.inner(color: Palette.grooveShadow, radius: 1.5, y: 1))))
+                .fill(Elevation.groove(Palette.surface2, radius: 1.5, y: 1)))
     }
 }

@@ -31,7 +31,7 @@ struct Tape: View {
             }
             .rotationEffect(.degrees(angle))
             // Close and tight: tape lies flat on the paper.
-            .shadow(color: PaperFinish.tapeShadow, radius: 0.8, y: 0.8)
+            .elevation(.tape)
             .accessibilityHidden(true)
     }
 }
@@ -57,7 +57,7 @@ struct HungPrint<Content: View>: View {
             .overlay(alignment: .top) {
                 if let magnet {
                     Image(magnet).resizable().scaledToFit().frame(width: 34)
-                        .shadow(color: PaperFinish.magnetShadow, radius: 2.5, x: 1, y: 3)
+                        .elevation(.magnet)
                         .offset(y: -16).accessibilityHidden(true)
                 } else {
                     Tape(style: tape ?? TapeStyle.pick(id), width: 80, angle: wobble(id, salt: 7) * 4).offset(y: -9)
@@ -73,8 +73,7 @@ struct HungPrint<Content: View>: View {
 struct PaperLift: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .shadow(color: PaperFinish.contact, radius: 1, y: 0.5)
-            .shadow(color: PaperFinish.ambient, radius: 12, y: 8)
+            .elevation(.paperLift)
             .background {
                 // Each block takes half the paper: at most 72 pt wide, 6 pt in from the sides, 8 pt up from the bottom,
                 // turned 4° (its outer end drops about 2.5 pt — still behind the paper).
@@ -94,7 +93,7 @@ struct PaperLift: ViewModifier {
                 .padding(.horizontal, 6)
                 .padding(.bottom, 8)
                 .rotationEffect(.degrees(angle))
-                .shadow(color: PaperFinish.cornerShadow, radius: 7, y: 7)
+                .elevation(.paperCorner)
         }
     }
 }

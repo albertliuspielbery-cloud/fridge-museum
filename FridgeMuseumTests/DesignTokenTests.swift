@@ -98,9 +98,51 @@ struct DesignTokenTests {
         #expect(luminance(Palette.surfaceBase, .light) < luminance(Palette.wall, .light))
     }
 
+    @Test func wallBandsUseTheWallpapersLight() {
+        // The whole screen: wash → clear at 45 % → tint (four stops, as Wallpaper always drew).
+        #expect(WallLight.verticalStops().map(\.location) == [0, WallLight.split, WallLight.split, 1])
+        // A bottom bar (90–100 %): only the tint, the same stretch of it.
+        #expect(WallLight.verticalStops(from: 0.9, to: 1).map(\.location) == [0, 1])
+        // A strip across the split keeps the split at the same screen height.
+        let stops = WallLight.verticalStops(from: 0.25, to: 0.65)
+        #expect(stops.count == 4)
+        #expect(abs(stops[1].location - 0.5) < 0.0001 && stops[1].location == stops[2].location)
+    }
+
     @Test func wallLightFadesTheMotifOnlyAtTheTop() {
         #expect(WallLight.motifTopOpacity > 0 && WallLight.motifTopOpacity < 1)
         #expect(WallLight.motifFullAt > 0 && WallLight.motifFullAt < 1)
         #expect(WallLight.windowRadius > 0)
+    }
+}
+
+/// UI polish (12/31): every shadow goes through `Elevation` (Theme.swift), so depth is tuned in one place. Phase 2's
+/// materials (button lift and letterpress, paper lift, tape, magnet, fridge handle, door seam, grooves) are levels there
+/// too. Reads the app's sources next to this file (`#filePath`; the simulator reads the Mac's files).
+struct ShadowRuleTests {
+    @Test func shadowsAreOnlyDrawnInTheElevationSection() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("FridgeMuseum")
+        let files = (FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL } ?? []).filter { $0.pathExtension == "swift" }
+        try #require(files.count > 50, "app sources not found at \(root.path)")
+        var outside: [String] = []
+        var sawElevation = false
+        for url in files {
+            let name = url.lastPathComponent
+            // The share card is an output image with its own drawing (not changed by the polish).
+            if name.hasPrefix("ShareCard") { continue }
+            var inElevation = false
+            for (i, line) in try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n").enumerated() {
+                if name == "Theme.swift" {
+                    if line.hasPrefix("enum Elevation") { inElevation = true; sawElevation = true }
+                    if line.contains("func elevation(") { inElevation = false }
+                }
+                let code = line.components(separatedBy: "//").first ?? ""
+                if code.contains(".shadow(") && !inElevation { outside.append("\(name):\(i + 1)") }
+            }
+        }
+        #expect(sawElevation)
+        #expect(outside.isEmpty, "shadows outside Elevation: \(outside.joined(separator: ", "))")
     }
 }

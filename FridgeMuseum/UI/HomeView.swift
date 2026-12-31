@@ -1180,7 +1180,7 @@ struct ShutterButton: View {
                     .frame(width: 74, height: 74)
                 Image(systemName: "camera.fill").font(.system(size: 27, weight: .semibold))
                     .foregroundStyle(Palette.primaryInk)
-                    .shadow(color: CounterFinish.shutterEmboss, radius: 0, y: 1)
+                    .elevation(.emboss(CounterFinish.shutterEmboss))
             }
         }
         .buttonStyle(ShutterPressStyle())

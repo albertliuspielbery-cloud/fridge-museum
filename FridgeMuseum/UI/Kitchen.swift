@@ -44,12 +44,7 @@ struct Wallpaper: View {
 
             // Light from above: a wash at the top, clear in the middle, a warm tint by the counter.
             ctx.fill(Path(rect), with: .linearGradient(
-                Gradient(stops: [
-                    .init(color: WallLight.topWash, location: 0),
-                    .init(color: WallLight.topWash.opacity(0), location: 0.45),
-                    .init(color: WallLight.bottomTint.opacity(0), location: 0.45),
-                    .init(color: WallLight.bottomTint, location: 1),
-                ]),
+                Gradient(stops: WallLight.verticalStops()),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
             // The window glow at the top left (where Bibi and the title are).
             ctx.fill(Path(rect), with: .radialGradient(
@@ -58,6 +53,57 @@ struct Wallpaper: View {
                 startRadius: 0, endRadius: max(size.width, size.height) * WallLight.windowRadius))
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+extension WallLight {
+    /// Where the wash from the top has faded out and the warm tint by the counter begins (fraction of the height).
+    static let split: CGFloat = 0.45
+
+    /// The light from above (a wash at the top, clear in the middle, a warm tint by the counter) over the stretch of the
+    /// screen from `t0` to `t1` (fractions of its height), as stops from 0 to 1 across that stretch. Wallpaper draws the
+    /// whole height; WallBand only the strip it covers, so the two always match.
+    static func verticalStops(from t0: CGFloat = 0, to t1: CGFloat = 1) -> [Gradient.Stop] {
+        let t0 = min(max(t0, 0), 1), t1 = min(max(t1, t0), 1)
+        let span = max(t1 - t0, 0.0001)
+        func wash(_ t: CGFloat) -> Color { topWash.opacity(Double(max(0, 1 - t / split))) }
+        func tint(_ t: CGFloat) -> Color { bottomTint.opacity(Double(max(0, (t - split) / (1 - split)))) }
+        if t1 <= split { return [.init(color: wash(t0), location: 0), .init(color: wash(t1), location: 1)] }
+        if t0 >= split { return [.init(color: tint(t0), location: 0), .init(color: tint(t1), location: 1)] }
+        let mid = (split - t0) / span
+        return [.init(color: wash(t0), location: 0), .init(color: wash(split), location: mid),
+                .init(color: tint(split), location: mid), .init(color: tint(t1), location: 1)]
+    }
+}
+
+/// The lit wall without its motif, for a bar that hides content scrolling under it (作品頁的按鈕列): the wall colour
+/// and WallLight's light at the height of the screen the bar covers, so the bar and its fade match the wall behind
+/// them — a flat `wall` showed as a lighter band against the wall's warmer, darker bottom. The top `fade` points fade
+/// in from clear. Meant for bars that reach the bottom of the screen (where Wallpaper ends); the window glow at the
+/// top left never reaches down there.
+struct WallBand: View {
+    var opacity: Double = 1
+    var fade: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let bottom = max(frame.maxY, 1)
+            ZStack {
+                Palette.wall
+                LinearGradient(stops: WallLight.verticalStops(from: frame.minY / bottom, to: 1),
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .opacity(opacity)
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: fade)
+                    Rectangle()
+                }
+            }
+        }
         .accessibilityHidden(true)
     }
 }
@@ -96,7 +142,7 @@ struct DoorSurface: View {
             // ② The face.
             if castsGapShadow {
                 shape.fill(LinearGradient(stops: finish.face, startPoint: .top, endPoint: .bottom))
-                    .shadow(color: finish.gapShadow, radius: 1.5, y: 1.5)
+                    .elevation(.seam(finish.gapShadow))
             } else {
                 shape.fill(LinearGradient(stops: finish.face, startPoint: .top, endPoint: .bottom))
             }
@@ -146,7 +192,7 @@ struct FridgeHandle: View {
                     Capsule().strokeBorder(finish.handleEdge, lineWidth: 0.75)
                         .mask(alignment: .leading) { Rectangle().frame(width: 3) }
                 }
-                .shadow(color: finish.handleShadow, radius: 2, x: 2, y: 2)
+                .elevation(.handle(finish.handleShadow))
                 .frame(width: 10)
         }
         // Mounts are 16 wide; the bar (10) keeps the handle's place on the door.

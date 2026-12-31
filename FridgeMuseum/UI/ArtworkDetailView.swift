@@ -243,18 +243,18 @@ struct ArtworkDetailView: View {
         .padding(.bottom, 6)
         .background {
             // UI polish phase 2: the scrolling content fades out over 20 pt above the bar instead of being cut along
-            // a line. The fade draws over the content and lets taps through; the bar itself still takes them (as
-            // before), so a tap between the buttons never reaches the content underneath. iPad: only in the label column.
-            Palette.wall.opacity(0.94)
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [Palette.wall.opacity(0), Palette.wall.opacity(0.94)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: 20)
-                        .offset(y: -20)
-                        .allowsHitTesting(false)
-                }
-                .ignoresSafeArea(edges: .bottom)
-                .accessibilityHidden(true)
+            // a line. Bar and fade are the lit wall at this height (WallBand, 94 %): a flat wall colour read as a
+            // lighter band against the wall's light, which darkens a little toward the bottom. The band lets taps
+            // through; the clear shape under it keeps the bar itself taking them (as before), so a tap between the
+            // buttons never reaches the content underneath. iPad: only in the label column.
+            ZStack {
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                WallBand(opacity: 0.94, fade: 20)
+                    .padding(.top, -20)
+                    .allowsHitTesting(false)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityHidden(true)
         }
     }
 
