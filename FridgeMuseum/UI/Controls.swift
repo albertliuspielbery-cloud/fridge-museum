@@ -1,8 +1,80 @@
 import SwiftUI
 
+// MARK: Control materials (UI polish phase 2, V5)
+
+/// Colours only the controls use. They live here, not in `Theme.swift`, until the two polish packages merge.
+private extension Palette {
+    /// Round knob face, top → bottom (by day white → `surface` → a warm cream; at night a lifted navy → `surface`).
+    static let knobTop = Color(0xFFFFFF, 0x353B66)
+    static let knobBottom = Color(0xF8EEDD, 0x272C4E)
+    /// The 1 pt light along a face's upper edge, fading out by its middle. Night: much fainter (no plastic shine).
+    static let glossCream = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.10)
+    static let glossAccent = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.12)
+    static let glossPrimary = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.45, darkAlpha: 0.15)
+    static let glossPill = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.10)
+    static let glossSwitch = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.9, darkAlpha: 0.14)
+    /// The shade over the lower part of every base, and its rim: the control's thickness reads on the cream wall by
+    /// day whatever `surfaceBase` is (a warm brown by day, black at night).
+    static let baseShade = Color(0x7A4A20, 0x000000, alpha: 0.24, darkAlpha: 0.35)
+    static let baseRim = Color(0x7A4A20, 0x000000, alpha: 0.16, darkAlpha: 0.45)
+    /// The shadow a raised control casts: a close contact shadow under its base + a soft ambient one.
+    static let liftContact = Color(0x5A3214, 0x000000, alpha: 0.20, darkAlpha: 0.45)
+    static let liftAmbient = Color(0x5A3214, 0x000000, alpha: 0.10, darkAlpha: 0.30)
+    /// The groove of the 畫作／勞作 switch and of value badges: shaded at the top edge, lit at the bottom edge.
+    static let grooveTop = Color(0x000000, 0x000000, alpha: 0.10, darkAlpha: 0.35)
+    static let grooveBottom = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.06)
+    static let grooveShadow = Color(0x5A3214, 0x000000, alpha: 0.12, darkAlpha: 0.40)
+    /// The 1 pt letterpress under the main capsule's text.
+    static func emboss(deep: Color, dark: Bool) -> Color { dark ? Color.white.opacity(0.25) : deep.opacity(0.5) }
+}
+
+/// A 1 pt highlight along the top of a shape that fades out by its middle: the light catching the upper edge.
+private struct TopGloss<S: InsettableShape>: View {
+    var shape: S
+    var color: Color
+    /// Inset from the shape's edge (inside an outline).
+    var inset: CGFloat = 0
+
+    var body: some View {
+        shape.inset(by: inset)
+            .strokeBorder(LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0), location: 0.5)],
+                                         startPoint: .top, endPoint: .bottom),
+                          lineWidth: 1)
+            .allowsHitTesting(false)
+    }
+}
+
+/// The base under a raised face (its visible part is the strip below the face): the fill, shaded toward the bottom,
+/// with a faint rim.
+private struct ControlBase<S: InsettableShape>: View {
+    var shape: S
+    var fill: Color
+
+    var body: some View {
+        shape.fill(fill)
+            .overlay(shape.fill(LinearGradient(stops: [.init(color: Palette.baseShade.opacity(0), location: 0.4),
+                                                       .init(color: Palette.baseShade, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.strokeBorder(Palette.baseRim, lineWidth: 0.75))
+    }
+}
+
+/// The shadow under a raised control (base + face as one shape; the label casts none).
+private struct ControlLift: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .compositingGroup()
+            .shadow(color: Palette.liftContact, radius: 1, y: 1.5)
+            .shadow(color: Palette.liftAmbient, radius: 6, y: 4)
+    }
+}
+
 // MARK: Controls
 
 /// The main capsule (存到手機): a coloured face on a deeper base 3 pt below; the face sinks onto it when pressed.
+/// UI polish phase 2 (V5): the face is a vertical gradient — by day it only gets darker toward the bottom (white text
+/// stays ≥ 4.5 : 1: `primary` 4.9, its bottom about 5.1), at night it lifts at the top (dark text: 7.6 / 6.2) — with a
+/// 1 pt light along the upper edge and the text pressed 1 pt into the face.
 struct PrimaryCapsuleStyle: ButtonStyle {
     var tint: Color = Palette.primary
     var deep: Color = Palette.primaryDeep
@@ -12,36 +84,55 @@ struct PrimaryCapsuleStyle: ButtonStyle {
     /// false for buttons that already restyle their disabled state (keeps text contrast readable).
     var dimsWhenDisabled = true
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
+
+    private var face: LinearGradient {
+        let stops: [Gradient.Stop] = scheme == .dark
+            ? [.init(color: tint.mix(with: .white, by: 0.14), location: 0), .init(color: tint, location: 0.5),
+               .init(color: tint.mix(with: deep, by: 0.12), location: 1)]
+            : [.init(color: tint, location: 0), .init(color: tint.mix(with: deep, by: 0.18), location: 1)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let pressed = configuration.isPressed
+        return configuration.label
             .font(.fmBody(true))
             .foregroundStyle(ink)
+            .shadow(color: Palette.emboss(deep: deep, dark: scheme == .dark), radius: 0, y: 1)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 54)
             .padding(.horizontal, 14)
             .background {
+                // The whole button moves 2 pt when pressed; the base moves back 2 pt, so it stays put and the face
+                // sinks onto it (1 pt of base still shows).
                 ZStack {
-                    Capsule().fill(deep).offset(y: configuration.isPressed ? 1 : 3)
-                    Capsule().fill(tint).offset(y: configuration.isPressed ? 2 : 0)
+                    ControlBase(shape: Capsule(), fill: deep).offset(y: pressed ? 1 : 3)
+                    Capsule().fill(face)
+                        .overlay(TopGloss(shape: Capsule(), color: Palette.glossPrimary))
                 }
+                .modifier(ControlLift())
             }
-            .offset(y: configuration.isPressed ? 2 : 0)
+            .offset(y: pressed ? 2 : 0)
             .opacity(isEnabled || !dimsWhenDisabled ? 1 : 0.5)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: pressed)
     }
 }
 
 /// The second capsule (收進這次, 分享, 到美術館…): the same build as the main one — a cream face with a 1 pt edge on a
 /// `surfaceBase` base 3 pt below — so the two sit side by side as one family (UI polish 12/31; it used to float on a
-/// blurred shadow).
+/// blurred shadow). Phase 2 (V5): the face is lighter at the top with a 1 pt light along its upper edge, and the base
+/// is shaded toward the bottom with a rim and a contact shadow, so its thickness shows on the cream wall.
 struct SecondaryCapsuleStyle: ButtonStyle {
     var ink: Color = Palette.tealInk
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let pressed = configuration.isPressed
+        let top = Palette.surface.mix(with: .white, by: scheme == .dark ? 0.06 : 0.6)
+        return configuration.label
             .font(.fmBody(true))
             .foregroundStyle(ink)
             .lineLimit(1)
@@ -50,15 +141,16 @@ struct SecondaryCapsuleStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .background {
                 ZStack {
-                    Capsule().fill(Palette.surfaceBase).offset(y: configuration.isPressed ? 1 : 3)
-                    Capsule().fill(Palette.surface)
+                    ControlBase(shape: Capsule(), fill: Palette.surfaceBase).offset(y: pressed ? 1 : 3)
+                    Capsule().fill(LinearGradient(colors: [top, Palette.surface], startPoint: .top, endPoint: .bottom))
                         .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
-                        .offset(y: configuration.isPressed ? 2 : 0)
+                        .overlay(TopGloss(shape: Capsule(), color: Palette.glossCream, inset: Border.hairline))
                 }
+                .modifier(ControlLift())
             }
-            .offset(y: configuration.isPressed ? 2 : 0)
+            .offset(y: pressed ? 2 : 0)
             .opacity(isEnabled ? 1 : 0.5)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: pressed)
     }
 }
 
@@ -120,6 +212,9 @@ struct CardPillStyle: ButtonStyle {
 
 /// Pills on the editor stage (範例, 不要這張, 對比, 點選要留的部分, 全部保留): 36 pt minimum, a 1.5 pt outline;
 /// `on` = filled with the accent and `onAccent` text (對比 / 完成選取 while on).
+/// Phase 2 (V5): a 1 pt light inside the upper edge; while on, the fill is a gradient like a selected knob (by day
+/// darker toward the bottom, at night lifted at the top: `onAccent` only gains contrast); a `raised` contact shadow
+/// on the door.
 struct StagePill<Icon: View>: View {
     var title: Text
     var ink: Color = Palette.tealInk
@@ -127,6 +222,13 @@ struct StagePill<Icon: View>: View {
     var accent: Color? = Palette.teal
     var on = false
     @ViewBuilder var icon: Icon
+    @Environment(\.colorScheme) private var scheme
+
+    private var onFill: LinearGradient {
+        let a = accent ?? Palette.teal
+        let colors = scheme == .dark ? [a.mix(with: .white, by: 0.12), a] : [a, a.mix(with: .black, by: 0.12)]
+        return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -138,13 +240,26 @@ struct StagePill<Icon: View>: View {
         .lineLimit(1)
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
-        .background(Capsule().fill(on ? (accent ?? Palette.teal) : Palette.surface))
+        .background {
+            Group {
+                if on {
+                    Capsule().fill(onFill)
+                } else {
+                    Capsule().fill(Palette.surface)
+                }
+            }
+            .elevation(.raised)
+        }
         .overlay {
             if let accent {
                 Capsule().strokeBorder(on ? accent : ink, lineWidth: Border.outline)
             } else {
                 Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline)
             }
+        }
+        .overlay {
+            TopGloss(shape: Capsule(), color: on ? Palette.glossAccent : Palette.glossPill,
+                     inset: accent == nil ? Border.hairline : Border.outline)
         }
         .contentShape(Capsule())
     }
@@ -156,29 +271,58 @@ extension StagePill where Icon == EmptyView {
     }
 }
 
-/// Round cream knob (tool buttons, rotate buttons): a face on a base 2.5 pt below. The base is darker than the face in
+/// Round cream knob (tool buttons, rotate buttons): a face on a base below. The base is darker than the face in
 /// both looks (`surfaceBase`; `tealDeep` under a selected knob).
+/// Phase 2 (V5): the face is a vertical gradient (white → `surface` → warm cream; selected teal gets darker toward the
+/// bottom by day — its `onAccent` icon would drop to 3.7 : 1 on a lifted top — and lifts at night) with a 1 pt light
+/// along the upper edge; unselected faces get a 1 pt `line` edge. The base is 3 pt deep on the 54 pt knob (2.5 on
+/// the 46 pt crop knobs), shaded toward the bottom with a rim, and the knob casts a contact + ambient shadow — the
+/// depth reads by day on the cream wall, not only through the `surfaceBase` value.
 struct RoundKnob: View {
     var systemImage: String
     var selected = false
     var size: CGFloat = 54
+    @Environment(\.colorScheme) private var scheme
+
+    private var face: LinearGradient {
+        let stops: [Gradient.Stop]
+        if selected {
+            stops = scheme == .dark
+                ? [.init(color: Palette.teal.mix(with: .white, by: 0.12), location: 0), .init(color: Palette.teal, location: 1)]
+                : [.init(color: Palette.teal, location: 0), .init(color: Palette.teal.mix(with: Palette.tealDeep, by: 0.15), location: 1)]
+        } else {
+            stops = scheme == .dark
+                ? [.init(color: Palette.knobTop, location: 0), .init(color: Palette.knobBottom, location: 1)]
+                : [.init(color: Palette.knobTop, location: 0), .init(color: Palette.surface, location: 0.5),
+                   .init(color: Palette.knobBottom, location: 1)]
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
 
     var body: some View {
+        let depth: CGFloat = size >= 50 ? 3 : 2.5
         Image(systemName: systemImage)
             .font(.system(size: size * 0.38, weight: .semibold))
             .foregroundStyle(selected ? Palette.onAccent : Palette.ink)
             .frame(width: size, height: size)
             .background {
                 ZStack {
-                    Circle().fill(selected ? Palette.tealDeep : Palette.surfaceBase).offset(y: 2.5)
-                    Circle().fill(selected ? Palette.teal : Palette.surface)
+                    ControlBase(shape: Circle(), fill: selected ? Palette.tealDeep : Palette.surfaceBase).offset(y: depth)
+                    Circle().fill(face)
+                        .overlay {
+                            if !selected { Circle().strokeBorder(Palette.line, lineWidth: Border.hairline) }
+                        }
+                        .overlay(TopGloss(shape: Circle(), color: selected ? Palette.glossAccent : Palette.glossCream,
+                                          inset: selected ? 0 : Border.hairline))
                 }
+                .modifier(ControlLift())
             }
-            .elevation(.raised)
     }
 }
 
 /// 平面畫作 ● / 立體勞作 ● — the pill mode switch used on the counter and in the editor.
+/// Phase 2 (V5): the track is a groove (an inner shadow and a 1 pt edge shaded at the top, lit at the bottom); the
+/// selected pill is lighter at the top with a 1 pt light along its upper edge.
 struct KindSwitch: View {
     @Binding var kind: ArtworkKind
     var long = true
@@ -204,7 +348,11 @@ struct KindSwitch: View {
                     .frame(minHeight: compact ? 38 : 44)
                     .background {
                         if selected {
-                            Capsule().fill(Palette.dockRaise).elevation(.raised)
+                            Capsule()
+                                .fill(LinearGradient(colors: [Palette.dockRaise, Palette.dockRaise.mix(with: Palette.counter2, by: 0.35)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .overlay(TopGloss(shape: Capsule(), color: Palette.glossSwitch))
+                                .elevation(.raised)
                         }
                     }
                     .contentShape(Capsule())
@@ -214,13 +362,18 @@ struct KindSwitch: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(Palette.counter2))
+        .background {
+            Capsule().fill(Palette.counter2.shadow(.inner(color: Palette.grooveShadow, radius: 2, y: 1.5)))
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Palette.grooveTop, Palette.grooveBottom],
+                                                               startPoint: .top, endPoint: .bottom),
+                                                lineWidth: 1))
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("作品類型"))
     }
 }
 
-/// Small rounded value badge next to slider titles (60 / 0°).
+/// Small rounded value badge next to slider titles (60 / 0°): a slight groove (phase 2, like the 畫作／勞作 track).
 struct ValueBadge: View {
     var text: String
 
@@ -232,6 +385,7 @@ struct ValueBadge: View {
             .frame(minWidth: 44)
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(Palette.surface2))
+            .background(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                .fill(Palette.surface2.shadow(.inner(color: Palette.grooveShadow, radius: 1.5, y: 1))))
     }
 }
