@@ -602,8 +602,9 @@ struct HomeView: View {
                     .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120, bottomLeading: 12))
             }
         }
-        // The cabinet behind all three doors (the seams show it, not the wall).
-        .background { FridgeCabinet().padding(1.5) }
+        // The cabinet behind all three doors (the seams show it, not the wall). It reaches the bottom of the doors' side
+        // panels (`sideOffset` 4 pt down), so the seam between the lower doors runs onto the counter with no wall wedge.
+        .background { FridgeCabinet().padding(1.5).padding(.bottom, -5.5) }
         .padding(.trailing, 10)
         .overlay(alignment: .topLeading) {
             Image("fridge-bow").resizable().scaledToFit().frame(width: 44).offset(x: 10, y: -12)

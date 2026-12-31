@@ -301,6 +301,7 @@ struct SettingsView: View {
             .tint(Palette.teal)
             .labelStyle(KitchenListLabelStyle())
             .listSectionSpacing(20)
+            .padSheetBottomFade()
             .scrollContentBackground(.hidden)
             .background(Wallpaper())
             .fmNavigationTitle(Text("設定"))
@@ -698,6 +699,28 @@ extension View {
     func kitchenSheet(dragIndicator: Visibility = .visible) -> some View {
         presentationCornerRadius(Radius.xl)
             .presentationDragIndicator(dragIndicator)
+    }
+
+    /// iPad: a form sheet ends mid-screen with rounded corners, so a long list cut at that edge showed half a line of
+    /// text in the corner band (1.6 設定: the iCloud footer), as if it spilled out of the sheet. On iPad the list fades
+    /// out over its last 28 pt, with as much room added after its end so its last footer still scrolls clear. Put it on
+    /// the List before its `.background`, so the wall stays. iPhone: unchanged (the sheet runs to the screen's edge).
+    @ViewBuilder
+    func padSheetBottomFade() -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let fade: CGFloat = 28
+            contentMargins(.bottom, fade, for: .scrollContent)
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: fade)
+                    }
+                    .ignoresSafeArea()
+                }
+        } else {
+            self
+        }
     }
 }
 
