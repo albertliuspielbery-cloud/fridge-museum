@@ -33,7 +33,7 @@ struct PaywallView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     bibi
-                    Text(subtitle)
+                    sentenceLines(subtitle)
                         .font(.fmCallout())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -124,6 +124,37 @@ struct PaywallView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(text))
+    }
+
+    /// T6: a Chinese / Japanese paragraph of two or three sentences breaks only between sentences (after ； or 。) when
+    /// it can — on the fewest lines where every line fits (iPhone SE: 「這張作品還在。」/「…存下或收進來；」/「也可以…」,
+    /// not 「收進」/「來」) — otherwise it wraps as usual. English is unchanged; VoiceOver reads the text as written.
+    private func sentenceLines(_ text: String) -> some View {
+        let variants = AppLanguage.isCJK ? Self.sentenceBreaks(text) : []
+        return ViewThatFits(in: .horizontal) {
+            Text(text)
+            ForEach(variants, id: \.self) { Text($0) }
+            Text(text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+    }
+
+    /// `text` with one line break after each inner ； / 。 in turn, then after all of them.
+    private static func sentenceBreaks(_ text: String) -> [String] {
+        let marks: Set<Character> = ["\u{FF1B}", "\u{3002}"]
+        let cuts = text.indices.filter { marks.contains(text[$0]) && text.index(after: $0) < text.endIndex }
+        func broken(at points: [String.Index]) -> String {
+            var out = ""
+            for i in text.indices {
+                out.append(text[i])
+                if points.contains(i) { out.append("\n") }
+            }
+            return out
+        }
+        var variants = cuts.map { broken(at: [$0]) }
+        if cuts.count > 1 { variants.append(broken(at: cuts)) }
+        return variants
     }
 
     private var bibi: some View {
