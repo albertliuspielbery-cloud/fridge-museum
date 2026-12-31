@@ -570,7 +570,8 @@ struct MuseumView: View {
         let processing = app.processingIDs.contains(a.id) || app.isQueuedForRender(a.id)
         switch mode {
         case .standard:
-            MuseumTile(artwork: a, processing: processing, showChild: childFilter == .all)
+            MuseumTile(artwork: a, processing: processing, showChild: childFilter == .all,
+                       wide: MuseumViewMode.isWide(contentWidth))
         case .small:
             MuseumSmallTile(artwork: a, processing: processing, showChild: childFilter == .all)
         case .large:
@@ -636,18 +637,25 @@ struct MuseumView: View {
     }
 
     private func sectionView(_ section: Section, mode: MuseumViewMode) -> some View {
-        VStack(alignment: .leading, spacing: mode == .small ? 8 : 18) {
+        let width = contentWidth
+        // iPad (≥ 760 pt): the title lines up with the prints under it (40 / 48 pt in from the wall's edge).
+        let headerPadding = MuseumViewMode.isWide(width) && mode != .small ? mode.horizontalPadding(forWidth: width)
+                                                                           : Metrics.gutter + 4
+        // UI polish phase 2: 32 pt above each section (16 + the wall's 16 between rows), 16 from the title to the prints.
+        return VStack(alignment: .leading, spacing: mode == .small ? 8 : Space.m) {
             if mode == .small {
                 CompactSectionHeader(title: section.title, subtitle: section.subtitle, count: section.items.count)
                     .padding(.horizontal, Metrics.gutter + 4)
             } else {
                 CrayonHeader(title: section.title, subtitle: section.subtitle, count: section.items.count,
-                             ink: Palette.title)
-                    .padding(.horizontal, Metrics.gutter + 4)
+                             ink: Palette.title, size: 24)
+                    .padding(.horizontal, headerPadding)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: mode.columnSpacing),
-                                     count: mode.columns(forWidth: contentWidth)),
-                      alignment: .leading, spacing: mode.rowSpacing) {
+            // Prints hang from one line: each row is top-aligned.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: mode.columnSpacing(forWidth: width),
+                                                         alignment: .top),
+                                     count: mode.columns(forWidth: width)),
+                      alignment: .leading, spacing: mode.rowSpacing(forWidth: width)) {
                 ForEach(section.items) { a in
                     let isSelected = selection.contains(a.id)
                     Button {
@@ -688,9 +696,9 @@ struct MuseumView: View {
                     }
                 }
             }
-            .padding(.horizontal, mode.horizontalPadding)
+            .padding(.horizontal, mode.horizontalPadding(forWidth: width))
         }
-        .padding(.top, mode == .small ? 4 : 8)
+        .padding(.top, mode == .small ? 4 : Space.m)
     }
 
     // MARK: Selection (選取)
@@ -791,6 +799,8 @@ struct MuseumTile: View {
     let artwork: Artwork
     var processing = false
     var showChild = true
+    /// The iPad wall (≥ 760 pt): bigger labels for the bigger prints (18 / 14, 10 pt under the print).
+    var wide = false
 
     private var magnet: String? {
         let w = wobble(artwork.id, salt: 11)
@@ -799,7 +809,7 @@ struct MuseumTile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: wide ? 10 : 8) {
             HungPrint(id: artwork.id, tilt: 2, magnet: magnet, padding: 6) {
                 ArtworkImage(artwork: artwork)
                     .frame(maxWidth: .infinity)
@@ -816,12 +826,12 @@ struct MuseumTile: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: artwork.placardTitle)
-                    .font(.fmCardTitle)
+                    .font(wide ? .fmHeadlineD : .fmCardTitle)
                     .foregroundStyle(Palette.title)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Circle().fill(Palette.color(for: artwork.kind)).frame(width: 7, height: 7)
-                    Text(verbatim: subtitle).font(.fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(verbatim: subtitle).font(wide ? .fmFootnote() : .fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
             .padding(.horizontal, 2)

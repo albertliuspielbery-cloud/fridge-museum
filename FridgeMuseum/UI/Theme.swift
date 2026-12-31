@@ -148,9 +148,11 @@ enum Palette {
     static let accentPink = Color(0xB83A70, 0xFFA6C8)
     static let accentGreen = Color(0x23845A, 0x5EDCA6)
     static func accent(for kind: ArtworkKind) -> Color { kind == .flat ? accentBlue : accentRed }
-    /// The "base" under raised cream controls (round knobs, secondary capsules): a little darker than the wall by day,
-    /// and darker than the knob face at night too (it used to be `surface2`, lighter than the face — a bright rim).
-    static let surfaceBase = Color(0xF1E0C6, 0x191D36)
+    /// The "base" under raised cream controls (round knobs, secondary capsules, the counter's square keys): darker than
+    /// the wall by day, and darker than the knob face at night too (it used to be `surface2`, lighter than the face — a
+    /// bright rim). UI polish phase 2: the day base went from #F1E0C6 (1.26 : 1 against the face, hardly a step on the
+    /// cream wall) to #E6CCA6 (1.50 : 1, about the primary button's face / base step of 1.36).
+    static let surfaceBase = Color(0xE6CCA6, 0x191D36)
     /// The base under a selected (teal) knob.
     static let tealDeep = Color(0x1B6D5F, 0x2F8F7D)
     /// The marker stroke under section titles (was yellow at 55 %, olive on the night door).
@@ -183,6 +185,124 @@ enum Palette {
     // Back-compat names used by older views.
     static let paper = wall
     static let coral = red
+}
+
+// MARK: Finishes (UI polish phase 2, 12/31) — light and material drawn in code: gradients, hairlines, shadows.
+// No images. Night values only darken or stay quieter (white text on the night doors, white text on primary).
+
+/// Enamel fridge doors (DoorSurface in Kitchen.swift): every colour is a mix of the door's own tones (`FridgeColor.Tones`),
+/// so all five fridge colours get the same light. `a⊕b t` in the comments = `a.mix(with: b, by: t)`.
+struct DoorFinish {
+    let sideTop, sideBottom: Color
+    /// The face, top to bottom.
+    let face: [Gradient.Stop]
+    /// The curved-enamel sheen, left to right.
+    let sheen: [Gradient.Stop]
+    /// 1.5 pt along the top edge (faded out over 28 pt).
+    let topHighlight: Color
+    /// 1 pt inside the outline.
+    let innerEdge: Color
+    /// The highlight strip on the left (top colour; it fades to clear).
+    let strip: Color
+    let handleMount: Color
+    let handleBar: [Gradient.Stop]
+    let handleEdge: Color
+    let handleShadow: Color
+    /// The seam between two doors (top / leading → bottom / trailing) and the freezer's shadow on it.
+    let gapStart, gapEnd: Color
+    let gapShadow: Color
+
+    /// - Parameter cropping: the editor stage while 裁切 is open (`crop` face). It never lifts towards `hi` and gets no
+    ///   white sheen, so the yellow crop corners keep their contrast (lifting the top would take them from 3.1 to about
+    ///   2 : 1).
+    init(_ t: FridgeColor.Tones, dark: Bool, cropping: Bool = false) {
+        let face = cropping ? t.crop : t.door
+        sideTop = t.lo
+        sideBottom = t.lo.mix(with: .black, by: dark ? 0.25 : 0.18)
+        if dark || cropping {
+            // Night: white text sits on the door, so it only darkens towards the bottom; no white sheen.
+            self.face = [.init(color: face, location: 0), .init(color: face, location: 0.55),
+                         .init(color: face.mix(with: t.lo, by: dark ? 0.20 : 0.15), location: 1)]
+            sheen = [.init(color: .clear, location: 0), .init(color: .clear, location: 0.5),
+                     .init(color: .black.opacity(dark ? 0.10 : 0.04), location: 1)]
+        } else {
+            // Day: dark text, so the top may lift (doorInk / doorMuted only gain contrast there); the bottom darkens 15 %.
+            self.face = [.init(color: face.mix(with: t.hi, by: 0.35), location: 0),
+                         .init(color: face.mix(with: t.hi, by: 0.12), location: 0.18),
+                         .init(color: face, location: 0.55),
+                         .init(color: face.mix(with: t.lo, by: 0.15), location: 1)]
+            // The right edge darkens by 2 % (the spec's 4 % took mint's doorMuted to 4.38 : 1 where text can sit; 2 %:
+            // 4.52 : 1).
+            sheen = [.init(color: .white.opacity(0.16), location: 0), .init(color: .white.opacity(0.05), location: 0.22),
+                     .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.02), location: 1)]
+        }
+        topHighlight = .white.opacity(dark ? 0.22 : 0.55)
+        innerEdge = dark ? .black.opacity(0.25) : t.lo.opacity(0.45)
+        strip = .white.opacity(dark ? 0.18 : 0.55)
+        handleMount = t.lo.mix(with: .black, by: 0.10)
+        handleBar = [.init(color: t.hi.mix(with: .white, by: 0.2), location: 0),
+                     .init(color: t.door.mix(with: t.lo, by: 0.3), location: 0.45),
+                     .init(color: t.lo.mix(with: .black, by: 0.25), location: 1)]
+        handleEdge = .white.opacity(dark ? 0.15 : 0.45)
+        handleShadow = dark ? .black.opacity(0.5) : t.lo.mix(with: .black, by: 0.4).opacity(0.45)
+        gapStart = t.lo.mix(with: .black, by: dark ? 0.45 : 0.35)
+        gapEnd = t.lo.mix(with: .black, by: dark ? 0.30 : 0.15)
+        gapShadow = .black.opacity(dark ? 0.35 : 0.18)
+    }
+}
+
+/// Prints on the fridge (HungPrint, PaperLift, Tape): paper that curls a little and tape with a sheen. The paper stays
+/// white at night (white paper on the navy wall is the point); its edge line is only drawn by day.
+enum PaperFinish {
+    static let top = Color.white
+    static let bottom = Color(0xFBF8F2, 0xFBF8F2)
+    static let edge = Color(0x000000, 0x000000, alpha: 0.07, darkAlpha: 0)
+    static let contact = Color(0x3C2814, 0x000000, alpha: 0.20, darkAlpha: 0.45)
+    static let ambient = Color(0x3C2814, 0x000000, alpha: 0.10, darkAlpha: 0.35)
+    /// The two hidden blocks behind the paper's lower corners (opaque; only their shadows show).
+    static let cornerFill = Color(0x3C2814, 0x000000)
+    static let cornerShadow = Color(0x3C2814, 0x000000, alpha: 0.30, darkAlpha: 0.5)
+    static let tapeGlossTop = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.45, darkAlpha: 0.25)
+    static let tapeGlossBottom = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.18, darkAlpha: 0.08)
+    static let tapeShadow = Color(0x3C2814, 0x000000, alpha: 0.18, darkAlpha: 0.35)
+    static let magnetShadow = Color(0x000000, 0x000000, alpha: 0.22, darkAlpha: 0.45)
+}
+
+/// The counter dock (HomeView): a wooden edge, the worktop, the shutter and the two square keys.
+enum CounterFinish {
+    static let woodTop = Color(0xF6CFA0, 0x86603F)
+    static let woodMid = Palette.wood
+    static let woodBottom = Palette.woodDeep
+    static let woodHighlight = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.55, darkAlpha: 0.15)
+    static let woodGrain = Color(0xC98A52, 0x000000, alpha: 0.18)
+    /// Under the wooden edge, over the worktop: the edge's lip.
+    static let lipShadow = Color(0x000000, 0x000000, alpha: 0.10, darkAlpha: 0.25)
+    static let topTop = Color(0xFFF6EA, 0x2A2F55)
+    static let topBottom = Color(0xF8E9D3, 0x21264A)
+    static let shutterRimTop = Color(0xFFFFFF, 0x3E4576)
+    /// The shutter's rim keeps the old cream base colour (#F1E0C6), not the darker `surfaceBase`.
+    static let shutterRimBottom = Color(0xF1E0C6, 0x252A4D)
+    static let shutterRimEdge = Color(0xE6D3B6, 0x000000, alpha: 1, darkAlpha: 0.3)
+    static let shutterGroove = Color(0xEBDCC5, 0x1A1E38)
+    static let shutterEmboss = Color(0xA8341F, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.25)
+    static let keyTop = Color(0xFFFFFF, 0x3E4576)
+    static let keyBottom = Color(0xFBF3E7, 0x323866)
+    /// Where the cat and the crayon cup touch the worktop.
+    static let contact = Color(0x000000, 0x000000, alpha: 0.12, darkAlpha: 0.30)
+}
+
+/// Light on the wall (Wallpaper): brighter at the top, a window glow at the top left (Bibi and the title), slightly
+/// warmer and darker towards the counter, and the motif fading out behind the title and navigation bar.
+enum WallLight {
+    static let topWash = Color(0xFFFFFF, 0x2A3160, alpha: 0.35, darkAlpha: 0.6)
+    static let bottomTint = Color(0xE9CFA6, 0x000000, alpha: 0.18, darkAlpha: 0.15)
+    static let window = Color(0xFFFFFF, 0x3A4380, alpha: 0.45, darkAlpha: 0.35)
+    /// Window centre (unit point) and radius (× the long edge).
+    static let windowCenter = UnitPoint(x: 0.15, y: 0)
+    static let windowRadius: CGFloat = 0.55
+    /// The motif is drawn at this opacity at the very top and reaches full strength at `motifFullAt` of the height.
+    static let motifTopOpacity: Double = 0.35
+    static let motifFullAt: CGFloat = 0.35
 }
 
 // MARK: Fonts — Huninn (display) + Chiron GoRound TC (body), both bundled under the OFL.
@@ -396,6 +516,49 @@ extension View {
                     NavigationTitleText(title: title)
                 }
             }
+    }
+}
+
+extension View {
+    /// The back chevron in `Palette.ink`. iOS 26+'s glass navigation bar ignores the bar's (and SwiftUI's) tint for the
+    /// back chevron and draws it black / white; only a bar button item's own tint is honoured. So a screen that pushes
+    /// another sets a tinted `backBarButtonItem` — the item the next screen shows as its back button (RootView puts this
+    /// on the home and on every destination). iOS 18 keeps the bar tint (already `ink`) and is left alone.
+    func inkBackButton() -> some View {
+        background(BackButtonTint().frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+}
+
+/// Sets the hosting screen's `backBarButtonItem` (no title — iOS 26 shows only the chevron anyway) tinted `ink`.
+private struct BackButtonTint: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.apply() }
+
+    final class Controller: UIViewController {
+        private static let tag = 0x1_4C4B   // marks our item, so it is set once
+        private static let ink = UIColor.dynamic(0x4A2F24, 0xF4EEE4)
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        func apply() {
+            guard #available(iOS 26, *) else { return }
+            // The screen = the ancestor the navigation controller holds.
+            var screen = parent
+            while let s = screen, !(s.parent is UINavigationController) { screen = s.parent }
+            guard let screen, screen.navigationItem.backBarButtonItem?.tag != Self.tag else { return }
+            let item = UIBarButtonItem(title: "", style: .plain, target: nil, action: nil)
+            item.tintColor = Self.ink
+            item.tag = Self.tag
+            screen.navigationItem.backBarButtonItem = item
+        }
     }
 }
 

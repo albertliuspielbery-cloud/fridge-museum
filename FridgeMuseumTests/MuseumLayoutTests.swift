@@ -44,6 +44,43 @@ struct MuseumLayoutTests {
         #expect(MuseumViewMode.small.tileWidth(containerWidth: 0) == 0)
     }
 
+    @Test func phoneSpacingIsOnTheGrid() {
+        // UI polish phase 2: 標準 16 / 24 (was 18 / 28), 大圖 24 / 40 unchanged; 小圖 stays tight.
+        for width: CGFloat in [0, 375, 402, 440, 700] {
+            #expect(MuseumViewMode.standard.columnSpacing(forWidth: width) == 16)
+            #expect(MuseumViewMode.standard.rowSpacing(forWidth: width) == 24)
+            #expect(MuseumViewMode.large.columnSpacing(forWidth: width) == 24)
+            #expect(MuseumViewMode.large.rowSpacing(forWidth: width) == 40)
+            #expect(MuseumViewMode.small.columnSpacing(forWidth: width) == 5)
+            #expect(MuseumViewMode.standard.horizontalPadding(forWidth: width) == 22)
+            #expect(MuseumViewMode.large.horizontalPadding(forWidth: width) == 26)
+        }
+        for mode in [MuseumViewMode.standard, .large] {
+            #expect(mode.columnSpacing(forWidth: 402).truncatingRemainder(dividingBy: 4) == 0)
+            #expect(mode.rowSpacing(forWidth: 402).truncatingRemainder(dividingBy: 4) == 0)
+        }
+    }
+
+    @Test func wideWallsGetExhibitionSpacing() {
+        // iPad (≥ 760 pt): more air between prints and around the wall; columns don't change.
+        #expect(!MuseumViewMode.isWide(759) && MuseumViewMode.isWide(760))
+        for width: CGFloat in [760, 820, 1032, 1180] {
+            #expect(MuseumViewMode.standard.columnSpacing(forWidth: width) == 28)
+            #expect(MuseumViewMode.standard.rowSpacing(forWidth: width) == 44)
+            #expect(MuseumViewMode.standard.horizontalPadding(forWidth: width) == 40)
+            #expect(MuseumViewMode.large.columnSpacing(forWidth: width) == 36)
+            #expect(MuseumViewMode.large.rowSpacing(forWidth: width) == 56)
+            #expect(MuseumViewMode.large.horizontalPadding(forWidth: width) == 48)
+            #expect(MuseumViewMode.small.columnSpacing(forWidth: width) == 5)
+            #expect(MuseumViewMode.small.horizontalPadding(forWidth: width) == 16)
+        }
+        #expect(MuseumViewMode.standard.columns(forWidth: 1032) == 4)
+        // A 13-inch iPad in portrait (1032 pt): four 標準 prints of (1032 − 80 − 84) / 4 = 217 pt.
+        #expect(MuseumViewMode.standard.tileWidth(containerWidth: 1032) == 217)
+        // Split View at 700 pt keeps the phone spacing: (700 − 44 − 32) / 3 = 208.
+        #expect(MuseumViewMode.standard.tileWidth(containerWidth: 700) == 208)
+    }
+
     @Test func storedValueRoundTrips() {
         for mode in MuseumViewMode.allCases {
             #expect(MuseumViewMode(stored: mode.rawValue) == mode)
