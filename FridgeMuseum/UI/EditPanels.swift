@@ -42,7 +42,7 @@ struct CropPanel: View {
         Button(action: action) {
             RoundKnob(systemImage: icon, size: 46)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KnobPressStyle())
         .accessibilityLabel(Text(verbatim: label))
     }
 }
@@ -204,6 +204,9 @@ struct BrushPanel: View {
 
 // MARK: 作品說明牌 (museum label) — a sheet with detents
 
+/// Round 3 (P1-10, P2-9): the sheets' common rhythm (22 pt sides, 24 pt between blocks, `surface` background) and
+/// outlined fields (a `surface` field with a 1 pt `line` edge instead of a `surface2` box — the system date capsule
+/// no longer sits in a box inside a box).
 struct LabelSheet: View {
     @Bindable var artwork: Artwork
     @Bindable var model: EditModel
@@ -216,7 +219,7 @@ struct LabelSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 24) {
                     Placard(artwork: artwork)
                         .padding(.horizontal, 34)
                         .padding(.vertical, 26)
@@ -258,7 +261,8 @@ struct LabelSheet: View {
                     }
                     .tint(Palette.track)
                 }
-                .padding(20)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.surface)
@@ -274,6 +278,7 @@ struct LabelSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(Radius.xl)
+        .presentationBackground(Palette.surface)
         .overlay(alignment: .topLeading) { if DemoMode.scene("label") { ReadyMarker() } }
         // Edits are marked in the field bindings (`edited`); these only save.
         .onChange(of: artwork.capturedAt) { try? modelContext.save() }
@@ -321,7 +326,7 @@ struct LabelSheet: View {
             .font(.fmCallout())
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
+            .outlinedField()
         }
     }
 
@@ -334,7 +339,7 @@ struct LabelSheet: View {
                 .font(.fmSubhead()).foregroundStyle(Palette.faint)
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
+                .outlinedField()
         }
     }
 
@@ -386,7 +391,7 @@ struct BirthdayEditor: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 48)
-        .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
+        .outlinedField()
     }
 }
 
@@ -398,7 +403,15 @@ extension View {
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
-            .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous).fill(Palette.surface2))
+            .outlinedField()
+    }
+
+    /// A form field's box (round 3, P2-9): `surface` with a 1 pt `line` edge, Radius.s.
+    fileprivate func outlinedField() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
+        return self
+            .background(shape.fill(Palette.surface))
+            .overlay(shape.strokeBorder(Palette.line, lineWidth: Border.hairline).allowsHitTesting(false))
     }
 }
 
