@@ -285,6 +285,8 @@ enum CounterFinish {
     static let shutterRimEdge = Color(0xE6D3B6, 0x000000, alpha: 1, darkAlpha: 0.3)
     static let shutterGroove = Color(0xEBDCC5, 0x1A1E38)
     static let shutterEmboss = Color(0xA8341F, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.25)
+    /// The gloss on the red button's upper half (night: under half, like every highlight at night).
+    static let shutterGloss = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.35, darkAlpha: 0.16)
     static let keyTop = Color(0xFFFFFF, 0x3E4576)
     static let keyBottom = Color(0xFBF3E7, 0x323866)
     /// Where the cat and the crayon cup touch the worktop.

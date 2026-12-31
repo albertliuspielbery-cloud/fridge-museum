@@ -1171,7 +1171,7 @@ struct ShutterButton: View {
                     .overlay {
                         // A gloss on the upper half.
                         Ellipse()
-                            .fill(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0)],
+                            .fill(LinearGradient(colors: [CounterFinish.shutterGloss, CounterFinish.shutterGloss.opacity(0)],
                                                  startPoint: .top, endPoint: .bottom))
                             .frame(width: 50, height: 22)
                             .offset(y: -18)
