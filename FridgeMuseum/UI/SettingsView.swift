@@ -116,11 +116,18 @@ struct SettingsView: View {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("兌換代碼")
-                                    // Round 3 (T6): 「恢復購買」 never splits across the two lines.
+                                    // Round 3 (T6): 「恢復購買」 never splits across the two lines; when the hint takes
+                                    // two lines it breaks after its first sentence (「…自動解鎖；」), not before the quote.
                                     let redeemHint = String(localized: "兌換後通常會自動解鎖；若沒有解鎖，請按「恢復購買」")
-                                    Text(verbatim: CJKType.bindQuoted(redeemHint))
-                                        .accessibilityLabel(Text(verbatim: redeemHint))
-                                        .font(.fmCaption()).foregroundStyle(Palette.muted)
+                                    let bound = CJKType.bindQuoted(redeemHint)
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(verbatim: bound).lineLimit(1)
+                                        Text(verbatim: CJKType.breakAfterFirstClause(bound)).fixedSize()
+                                        Text(verbatim: bound).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(Text(verbatim: redeemHint))
+                                    .font(.fmCaption()).foregroundStyle(Palette.muted)
                                 }
                             } icon: {
                                 Image(systemName: "gift")
