@@ -17,6 +17,11 @@ private extension Palette {
     /// day whatever `surfaceBase` is (a warm brown by day, black at night).
     static let baseShade = Color(0x7A4A20, 0x000000, alpha: 0.24, darkAlpha: 0.35)
     static let baseRim = Color(0x7A4A20, 0x000000, alpha: 0.16, darkAlpha: 0.45)
+    /// The same on the cream `surfaceBase`, lighter by day: since the merge with phase 2's A the day base is itself
+    /// darker (#E6CCA6), and the full shade on top made the cream knobs' and second capsule's base a heavier step
+    /// (about 2.1 : 1 at its foot) than the main capsule's red one (1.7). Night is unchanged.
+    static let creamBaseShade = Color(0x7A4A20, 0x000000, alpha: 0.10, darkAlpha: 0.35)
+    static let creamBaseRim = Color(0x7A4A20, 0x000000, alpha: 0.12, darkAlpha: 0.45)
     /// The groove of the 畫作／勞作 switch and of value badges: shaded at the top edge, lit at the bottom edge.
     static let grooveTop = Color(0x000000, 0x000000, alpha: 0.10, darkAlpha: 0.35)
     static let grooveBottom = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.7, darkAlpha: 0.06)
@@ -41,17 +46,19 @@ private struct TopGloss<S: InsettableShape>: View {
 }
 
 /// The base under a raised face (its visible part is the strip below the face): the fill, shaded toward the bottom,
-/// with a faint rim.
+/// with a faint rim. `cream`: the `surfaceBase` under cream faces (a lighter shade by day).
 private struct ControlBase<S: InsettableShape>: View {
     var shape: S
     var fill: Color
+    var cream = false
 
     var body: some View {
+        let shade = cream ? Palette.creamBaseShade : Palette.baseShade
         shape.fill(fill)
-            .overlay(shape.fill(LinearGradient(stops: [.init(color: Palette.baseShade.opacity(0), location: 0.4),
-                                                       .init(color: Palette.baseShade, location: 1)],
+            .overlay(shape.fill(LinearGradient(stops: [.init(color: shade.opacity(0), location: 0.4),
+                                                       .init(color: shade, location: 1)],
                                                startPoint: .top, endPoint: .bottom)))
-            .overlay(shape.strokeBorder(Palette.baseRim, lineWidth: 0.75))
+            .overlay(shape.strokeBorder(cream ? Palette.creamBaseRim : Palette.baseRim, lineWidth: 0.75))
     }
 }
 
@@ -136,7 +143,7 @@ struct SecondaryCapsuleStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .background {
                 ZStack {
-                    ControlBase(shape: Capsule(), fill: Palette.surfaceBase).offset(y: pressed ? 1 : 3)
+                    ControlBase(shape: Capsule(), fill: Palette.surfaceBase, cream: true).offset(y: pressed ? 1 : 3)
                     Capsule().fill(LinearGradient(colors: [top, Palette.surface], startPoint: .top, endPoint: .bottom))
                         .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
                         .overlay(TopGloss(shape: Capsule(), color: Palette.glossCream, inset: Border.hairline))
@@ -302,7 +309,8 @@ struct RoundKnob: View {
             .frame(width: size, height: size)
             .background {
                 ZStack {
-                    ControlBase(shape: Circle(), fill: selected ? Palette.tealDeep : Palette.surfaceBase).offset(y: depth)
+                    ControlBase(shape: Circle(), fill: selected ? Palette.tealDeep : Palette.surfaceBase, cream: !selected)
+                        .offset(y: depth)
                     Circle().fill(face)
                         .overlay {
                             if !selected { Circle().strokeBorder(Palette.line, lineWidth: Border.hairline) }
