@@ -1,6 +1,6 @@
 # App Store 上架資料 — 冰箱美術館 / My Fridge Museum
 
-2026-12-08　星光工作室 Starlight Studio　版本 1.5.0（1.1.0 是第一個公開版本，2026-10-29 送審；1.4.0 起支援 iPad；1.5.0 起有日文）
+2027-01-01　星光工作室 Starlight Studio　版本 1.6.0（1.1.0 是第一個公開版本，2026-10-29 送審；1.4.0 起支援 iPad；1.5.0 起有日文；1.6.0 只改了第 6 節 What's New、第 10 節的一行和第 11 節審查備註）
 
 每個欄位的內容放在程式碼區塊裡，可以直接整段複製貼到 App Store Connect。區塊後面的數字是字元數（Apple 算的是字元，換行也算一個），已經對照 Apple 的上限。
 
@@ -330,39 +330,44 @@ ja
 
 日文關鍵字（12/8 第二輪）：拿掉搜尋意圖不準的「クレヨン」「アート」（會搜到給孩子畫畫的 App）、「バックアップ」（照片備份 App）、「デジタル化」「育児」；換成家長整理作品時真的會搜的「写真整理」「片付け」「保管」「データ化」，和家庭美術館相關的「共有」、常見的「キッズ」。「子供の絵 保存」「作品 整理」這類詞，靠「子供」＋副標的「絵」＋「保存」「整理」組合比對，不用另外佔字。
 
-## 6. 此版本新增內容 What's New（1.5.0）
+## 6. 此版本新增內容 What's New（1.6.0）
+
+<!-- 1.6.0（2027-01-01）：對照 fix/ui-polish 的程式寫。相機那句只限「有超廣角相機的 iPhone」（DepthCapturePolicy.lensChoice：有 .5／1 切換、1 倍有深度）；
+自動切「.5」只限超廣角比主鏡頭能更近對焦的機型（CloseUpLensSwitch.ultraWideFocusesCloser），其他機型只提示，所以寫「部分機型」。
+紙箱、咖啡桌那句要有深度才成立，所以寫「用「1」拍時」。把手、檯面的木邊、說明牌 1.5 就有，寫成「立體把手」「木邊和快門鍵更立體」「像展覽標籤」，不說「新增」；檯面本身是奶油色，只有前緣 12 pt 是木頭（HomeView `WoodEdge`），所以不寫「換成木頭檯面」。
+「中文斷行更自然」只對中日文，英文沒有，三語要一致所以不寫。 -->
 
 zh-Hant
 ```
-・拍完自動分辨畫作或勞作：畫作自動拉正變白，勞作自動去背，不確定時會先問你
-・相機更好用：點畫面就能對焦；有超廣角相機的 iPhone，拍勞作時切到「1」，判斷和去背更準
-・找紙更準：彩色紙、對摺的卡片、放在桌墊上的畫，也能抓到整張紙並拉正
-・勞作去背更乾淨：用「1」拍時，後面的杯子、盆栽比較不會被一起剪進來
-・依學制分學期：台灣、日本、美國等 6 種學制可選，每個學期、每個年齡的作品一目了然
-・新增日文介面
-・以上全部免費版都能用
+・冰箱更有質感：門上有了光影和立體把手，作品像一張張真的紙貼在冰箱上，底部檯面的木邊和快門鍵也更立體
+・美術館更有展覽的感覺：牆面打上燈光，標題改成展覽式，作品說明牌像展覽標籤
+・按鈕按下去更有手感，部分按鈕還有輕微震動回饋；深色模式和 iPad 版面也一起調整
+・有超廣角相機的 iPhone，相機一打開就是「1」，分辨畫作和勞作更準，不用再自己切換；靠太近時會提醒，部分機型會自動切到「.5」
+・用「1」拍時，約 30 公分的紙箱從正上方拍也認得出是勞作；放在咖啡桌、兒童桌上的畫，比較不會被當成勞作
+・冰冰多了一些小動作，美術館的作品滿 10、50、100 件時，還會跟你一起慶祝
+・設定頁和付費頁重新整理，更清楚好讀；也可以在設定頁直接給我們評分
 ```
 
 en-US
 ```
-• Drawing or craft? Each photo is checked: drawings come out straight and white, crafts are cut out, and the app asks when it isn't sure
-• Better camera: tap to focus. On iPhones with an Ultra Wide camera, shooting crafts at "1" gives more accurate detection and cleaner cutouts
-• Finds the paper more reliably: the whole sheet is found and straightened, even on colored paper, folded cards, or a desk mat
-• Cleaner craft cutouts: at "1", cups or plants standing behind the craft are less likely to be cut out with it
-• School terms your way: pick from 6 school calendars, including Taiwan, Japan, the US, the UK, and Australia, and browse by term and age
-• Now in Japanese
-• All of this is included in the free version
+• A nicer fridge: the door has light, shadow, and a 3D handle, artworks look like real paper hung on the fridge, and the wooden counter edge and shutter button have more depth
+• More of a gallery feel in the museum: lit walls, exhibition-style titles, and artwork labels that look like real gallery labels
+• Buttons feel more solid when pressed, and some give a light haptic tap. Dark Mode and iPad layouts are refined too
+• On iPhones with an Ultra Wide camera, the camera now opens at "1", which tells drawings from crafts more accurately, with no need to switch. Too close? You'll see a hint, and some models switch to ".5" on their own
+• At "1", a cardboard box about 30 cm (12 in) across is recognized as a craft even from straight above, and drawings on a coffee table or kids' table are less likely to be taken for crafts
+• Bibi has a few new moves, and celebrates with you when your museum reaches 10, 50, and 100 artworks
+• Settings and the Full Version screen are cleaner and easier to read, and you can now rate the app right from Settings
 ```
 
 ja
 ```
-・絵か工作かを自動で判定：撮った作品が平面の絵か立体の工作かを見分け、迷ったときはおたずねします。絵は紙をまっすぐ白く、工作は切り抜いて、それぞれに合った方法で整えます
-・カメラが使いやすく：画面をタップしてピントを合わせられます。超広角カメラのあるiPhoneでは、工作は「1」に切り替えて撮ると、判定と切り抜きがより正確になります
-・紙の検出を改善：色画用紙や二つ折りのカード、デスクマットの上の絵も、紙全体を見つけてまっすぐに整えます
-・工作の切り抜きがよりきれいに：「1」で撮った写真では、作品の後ろにあるコップや鉢植えまで切り抜かれにくくなりました
-・学期ごとに整理：日本の1〜3学期のほか、アメリカ、イギリス、オーストラリアなど6種類の学期の区切りから選べます。学期や年齢ごとに、その時期の作品がひと目でわかります
-・日本語に対応しました
-・これらの新機能は、無料版でもすべて使えます
+・冷蔵庫がより上質に：ドアに光と影、立体的な取っ手。作品は本物の紙のように冷蔵庫に飾られ、カウンターの木の縁やシャッターボタンも立体的になりました
+・美術館がもっと展覧会らしく：壁に照明があたり、タイトルは展覧会の題字のように。作品キャプションは美術館の展示ラベルのようなデザインに
+・ボタンを押したときの手ごたえがアップ。一部のボタンは軽い振動でも応えます。ダークモードやiPadのレイアウトも整えました
+・超広角カメラのあるiPhoneでは、カメラが「1」で起動します。切り替えなくても、絵か工作かをより正確に見分けます。近づきすぎるとお知らせし、一部の機種では自動で「.5」に切り替わります
+・「1」で撮ると、30cmほどの段ボール箱を真上から撮っても工作と判定します。ローテーブルや子ども用の机に置いた絵も、工作とまちがえにくくなりました
+・ビビにちょっとした動きが加わりました。美術館の作品が10点、50点、100点になると、いっしょにお祝いします
+・設定とフル版の画面を整理して、見やすくなりました。設定から直接、評価することもできます
 ```
 
 ## 7. 截圖文字（依截圖順序）
@@ -450,6 +455,7 @@ iPad（13 吋，直向）：
 - `Resources/PrivacyInfo.xcprivacy`：`NSPrivacyTracking` false、`NSPrivacyCollectedDataTypes` 空的，只宣告 UserDefaults（CA92.1）。
 - 語音轉文字設 `requiresOnDeviceRecognition = true`（`CaptureKit/VoiceNoteRecorder.swift`），不支援離線辨識的手機只保留錄音、不轉文字。
 - 1.5.0：深度資料只放在原圖檔案裡（HEIC 的輔助影像），判斷畫作／勞作和去背都在裝置上做；學期制度存在這台裝置的 UserDefaults，預設值只在裝置上看地區決定。都沒有傳出裝置，答案不變。
+- 1.6.0：評分提示只呼叫 Apple 的 `AppStore.requestReview(in:)`（顯示與送出都由 Apple 處理）；請求紀錄、安裝日、冰冰里程碑都存在這台裝置的 UserDefaults（`PrivacyInfo.xcprivacy` 已宣告 CA92.1）；設定頁「給冰箱美術館評分」只是打開 App Store 的連結。介面質感提升只改畫面。沒有新的網路功能，答案不變。
 - 對外的只有：`ShareLink`（使用者自己按分享）、設定裡的隱私權政策／支援頁 `Link`、打開系統「設定」的 `openURL`。購買由 StoreKit／Apple 處理，不算開發者收集。
 
 ## 11. App 審查備註（App Review Notes，英文）
@@ -457,41 +463,38 @@ iPad（13 吋，直向）：
 ```
 Thank you for reviewing My Fridge Museum.
 
-What it does: parents photograph their children's drawings and crafts. The app straightens and whitens drawings, cuts crafts out from the table, and organizes them by child, term, and age. It is a tool for parents, not an app for children. It runs on iPhone and iPad and follows the device language (Traditional Chinese, English, and, new in 1.5.0, Japanese).
+What it does: parents photograph their children's drawings and crafts; the app straightens and whitens drawings, cuts crafts out from the table, and organizes them by child, term, and age. A tool for parents, not an app for children. iPhone and iPad, in Traditional Chinese, English, and Japanese (device language).
 
-Testing without children's art:
-- A fresh install shows two sample tiles, "看範例畫作 / 看範例勞作" ("See Sample"), which open a bundled drawing or craft in the editor. Samples never count toward the free quota.
-- To add items, use the camera (any drawing on paper works) or the "相簿 / Photos" button on the home screen.
+No children's art needed: on a fresh install, the "看範例畫作 / 看範例勞作" ("See Sample") tiles open a bundled drawing or craft in the editor (samples never count toward the free quota).
 
-New in 1.5.0 (all free):
-- Japanese: set the device language, or Settings app > My Fridge Museum > Language, to Japanese.
-- School calendar: Settings (gear at the top right of the home screen) > "學期制度 / School Terms / 学期の区切り" (six presets). Term sections, the term filter, and grade labels follow it; artworks and dates never change. New installs follow the device region; existing libraries keep the Taiwan terms.
-- Drawing or craft: a new photo (camera or import) is checked once when it first opens in the editor. It switches by itself only when confident, which needs a photo that carries depth (e.g. the app's camera at "1", or a Portrait mode photo; the default ".5" has none). Otherwise, if unsure, it asks "這張像是立體勞作嗎？ / Is this a 3D craft?" ("Switch to Craft" / "Keep as Drawing"). A switch is always shown, with "Back to Drawing" and, in the free version, the craft trials left. "Hang Them All Up" after Burst skips the check.
-- Craft cutout: with depth, raised parts are added to the Vision cutout and things standing behind the craft are left out; older artworks are not re-processed.
-- Camera: tap the preview to focus.
-- To try (iPhone, at "1"): photograph a small box or toy on a table, then a flat drawing.
-- Tapping "版本 / Version" 7 times in Settings > "關於 / About" shows test tools in sandbox installs only (TestFlight, App Review); App Store downloads never show them.
+New in 1.6.0 (all free; no new data collected; no data model change):
+- Design: a more polished look (lit fridge door, paper-like prints, buttons that press down, a light haptic on some taps); features and flows unchanged.
+- Camera: iPhones with an Ultra Wide camera and depth at 1× now open at "1". If too close for the main lens, models whose Ultra Wide focuses closer switch to ".5" by themselves and say so; others only show a hint. Tap "1" to go back. iPad and single-lens iPhones unchanged.
+- Drawing or craft (since 1.5.0): switches by itself only when confident, which needs depth (camera at "1", or a Portrait photo), always shown with a one-tap undo; otherwise it may ask, e.g. "這張像是立體勞作嗎？ / Is this a 3D craft?". New: a box craft about 30 cm across shot from straight above switches to Craft; a drawing on a coffee or children's table is not switched by itself. To try: a small box on a table at "1", then a drawing.
+- Ratings (Guideline 5.6.1): only Apple's AppStore.requestReview(in:); no custom prompt, no reward. Asked after a happy moment (hanging up or saving an artwork with 5+ in the museum, or sharing a share card); at most once per version, 120 days apart, not in an install's first 2 days, nor after an error or the paywall. Settings > "關於 / About" > "給冰箱美術館評分 / Rate My Fridge Museum" opens the App Store write-review page.
+- Bibi: short animations (under 1 s), never blocking anything; confetti and a line of text at the museum's 10th, 50th, and 100th artwork. None with Reduce Motion.
+
+Test tools: tapping "版本 / Version" 7 times in Settings > "關於 / About" shows them in sandbox installs only (TestFlight, App Review), never in App Store downloads. New: the rating record and "重設評分紀錄（測試用）/ Reset Rating Record (Testing)", which clears only the app's own on-device record (not Apple's limits or any rating).
 
 In-app purchase (non-consumable "Full Version", tw.starlight.fridgemuseum.full, already approved):
-- Free use allows 3 drawings per day and 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
-- Quickest way: gear at the top right of the home screen (Settings) > "解鎖完整版 / Unlock Full Version". "恢復購買 / Restore Purchases" is there and on the paywall. Settings > "兌換代碼 / Redeem Code" opens Apple's offer code sheet.
-- Family Sharing is enabled. No sign-in; use a Sandbox Apple Account.
+- Free use: 3 drawings per day, 3 crafts in total. The paywall appears only on "收進這次 / Hang It Up" or "存到手機 / Save to Photos" after that, never during editing.
+- Quickest way: Settings (gear, top right of home) > "解鎖完整版 / Unlock Full Version". "恢復購買 / Restore Purchases" is there and on the paywall; "兌換代碼 / Redeem Code" opens Apple's offer code sheet.
+- Family Sharing is on. No sign-in; use a Sandbox Apple Account.
 
 Full Version features:
-- iCloud Sync (Settings > "iCloud 同步 / iCloud Sync"): the user's own private CloudKit database; starts the next time the app is opened.
-- Family Museum (Settings > "家庭美術館 / Family Museum" > "建立家庭美術館 / Create a Family Museum", after purchase with iCloud signed in): a CloudKit zone share. Only people invited through Apple's sharing screen can join, and they get the Full Version features while in it. Joining needs a second device with another Apple Account: open the invitation, tap "加入 / Join", relaunch.
-- Home Screen widget (three sizes): shows museum artworks; tapping opens one.
+- iCloud Sync (Settings > "iCloud 同步 / iCloud Sync"): the user's own private CloudKit database; starts at the next launch.
+- Family Museum (Settings > "家庭美術館 / Family Museum", after purchase, iCloud signed in): a CloudKit zone share; only people invited through Apple's sharing screen can join, and they get Full Version features in it. Testing needs a second device with another Apple Account (accept with "加入 / Join", relaunch).
+- Home Screen widget (three sizes) shows museum artworks; tapping opens one.
 
-Permissions:
-- Camera: to photograph artwork; without it, importing from Photos still works.
-- Photos: add-only access is enough to save; full access is optional and only creates one album per child.
-- Microphone and speech recognition: only for an optional voice note, transcribed on the device.
+Permissions: Camera to photograph artwork (importing works without it). Photos: add-only is enough to save; full access only adds one album per child. Microphone and speech recognition only for an optional voice note, transcribed on the device.
 
-Privacy: all image processing (including the Vision craft cutout and the depth-based check) runs on the device; depth stays inside the original photo. There is no account, analytics, ads, or server of our own. iCloud Sync and the Family Museum use the user's own iCloud, which the developer cannot access. No generative AI is used on the children's work.
+Privacy: all processing runs on the device; depth stays inside the original photo. No account, analytics, ads, or server of our own. iCloud features use the user's own iCloud, which the developer cannot access. No generative AI is used on the children's work.
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：3963（上限 4000）
+字元數：3966（上限 4000）
+
+1.6.0 改了什麼（相對 1.5.0）：拿掉「New in 1.5.0」的日文、學期制度、深度去背、點畫面對焦那幾條（審查員用不到）；「判斷畫作／勞作」併成一條（1.5.0 起有），加上 1.6 的紙箱、咖啡桌；新增相機預設「1」與太近自動切「.5」、評分（只用 `AppStore.requestReview(in:)`、5.6.1）、設定頁評分連結、冰冰動畫、測試工具的評分紀錄和「重設評分紀錄（測試用）」；內購、完整版、權限、隱私各段縮短，意思不變。
 
 ## 12. 網址與版權
 
