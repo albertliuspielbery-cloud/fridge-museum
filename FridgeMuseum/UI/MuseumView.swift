@@ -72,6 +72,9 @@ struct MuseumView: View {
     @State private var batchSheet: BatchSheet?
     @State private var confirmBatchDelete = false
     @State private var batchSaving = false
+    /// Counts the parent's own taps on the child shelf and the filter chips (round 3, P1-5): the selection haptic follows
+    /// these, never a filter changed by code.
+    @State private var filterTaps = 0
 
     enum BatchSheet: String, Identifiable {
         case tags, date
@@ -123,6 +126,10 @@ struct MuseumView: View {
         kindFilter != nil || favoritesOnly || termFilter != nil || ageFilter != nil || tagFilter != nil
     }
 
+    /// The wall's inset for the shelf, the chips, 共 N 件, notices and section titles (round 3, P1-7): on iPad the
+    /// prints' own left edge (40 標準 / 48 大圖), on iPhone 20.
+    private func wallInset(_ mode: MuseumViewMode) -> CGFloat { mode.wallInset(forWidth: contentWidth) }
+
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         ScrollView {
@@ -138,13 +145,13 @@ struct MuseumView: View {
                 } else if list.isEmpty {
                     noMatches
                 } else {
+                    let mode = viewMode
                     HStack {
                         Text("共 \(list.count) 件").font(.fmFootnote(true)).foregroundStyle(Palette.muted)
                         Spacer()
                         sortMenu
                     }
-                    .padding(.horizontal, Metrics.gutter + 4)
-                    let mode = viewMode
+                    .padding(.horizontal, wallInset(mode))
                     ForEach(sections(list)) { section in
                         sectionView(section, mode: mode)
                     }
@@ -182,6 +189,7 @@ struct MuseumView: View {
             if next != viewMode { setViewMode(next) }
         })
         .sensoryFeedback(.selection, trigger: viewModeRaw)
+        .sensoryFeedback(.selection, trigger: filterTaps)
         // A term picked under the old 學期制度 matches nothing under the new one.
         .onChange(of: schoolCalendarRaw) { termFilter = nil }
         .background(Wallpaper())
@@ -215,7 +223,8 @@ struct MuseumView: View {
                         Text("選取").font(.fmBody(true))
                     }
                     .disabled(artworks.isEmpty)
-                    Button(action: showSettings) { Image(systemName: "gearshape") }
+                    // Round 3 (P1-11): semibold, like 選取 / 完成 beside it.
+                    Button(action: showSettings) { Image(systemName: "gearshape").fontWeight(.semibold) }
                         .accessibilityLabel(Text("設定"))
                 }
             }
@@ -245,7 +254,8 @@ struct MuseumView: View {
                 } message: {
                     Text("會移到「最近刪除」，30 天內可以復原。已存到照片的不受影響。")
                 }
-                .transition(.move(edge: .bottom))
+                // Round 3 (P1-12): Reduce Motion fades it in instead of sliding it up.
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .sheet(item: $batchSheet) { sheet in
@@ -301,7 +311,7 @@ struct MuseumView: View {
     // MARK: Child shelf
 
     private var childShelf: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        FadingHScroll {
             HStack(alignment: .top, spacing: 14) {
                 shelfItem(selected: childFilter == .all, title: String(localized: "全部"), count: artworks.count) {
                     Image("bibi-head").resizable().scaledToFit().frame(width: 40)
@@ -343,7 +353,7 @@ struct MuseumView: View {
                     showNewChild = true
                 }
             }
-            .padding(.horizontal, Metrics.gutter + 4)
+            .padding(.horizontal, wallInset(viewMode))
             .padding(.vertical, 4)
         }
     }
@@ -354,6 +364,7 @@ struct MuseumView: View {
             withAnimation(.spring(duration: 0.25)) { action() }
             termFilter = nil
             ageFilter = nil
+            filterTaps += 1
         } label: {
             VStack(spacing: 5) {
                 avatar()
@@ -399,20 +410,22 @@ struct MuseumView: View {
     }
 
     private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        FadingHScroll {
             HStack(spacing: 8) {
                 ForEach(ArtworkKind.allCases) { k in
                     Chip(title: k.title, systemImage: nil, selected: kindFilter == k, tint: Palette.accent(for: k)) {
                         kindFilter = kindFilter == k ? nil : k
+                        filterTaps += 1
                     }
                 }
                 Chip(title: String(localized: "最愛"), systemImage: "star.fill", selected: favoritesOnly, tint: Palette.accentGold) {
                     favoritesOnly.toggle()
+                    filterTaps += 1
                 }
                 Menu {
-                    Button { termFilter = nil } label: { Text("全部學期") }
+                    Button { termFilter = nil; filterTaps += 1 } label: { Text("全部學期") }
                     ForEach(terms, id: \.self) { t in
-                        Button { termFilter = t } label: {
+                        Button { termFilter = t; filterTaps += 1 } label: {
                             if termFilter == t { Label(t.localizedLabel, systemImage: "checkmark") } else { Text(verbatim: t.localizedLabel) }
                         }
                     }
@@ -423,10 +436,10 @@ struct MuseumView: View {
                 .disabled(terms.isEmpty)
                 if !ages.isEmpty {
                     Menu {
-                        Button { ageFilter = nil } label: { Text("全部年齡") }
+                        Button { ageFilter = nil; filterTaps += 1 } label: { Text("全部年齡") }
                         ForEach(ages, id: \.self) { y in
                             let label = ChildAge(years: y, months: 0).localizedYearLabel
-                            Button { ageFilter = y } label: {
+                            Button { ageFilter = y; filterTaps += 1 } label: {
                                 if ageFilter == y { Label(label, systemImage: "checkmark") } else { Text(verbatim: label) }
                             }
                         }
@@ -437,9 +450,9 @@ struct MuseumView: View {
                 }
                 if !tags.isEmpty {
                     Menu {
-                        Button { tagFilter = nil } label: { Text("全部標籤") }
+                        Button { tagFilter = nil; filterTaps += 1 } label: { Text("全部標籤") }
                         ForEach(tags, id: \.self) { t in
-                            Button { tagFilter = t } label: {
+                            Button { tagFilter = t; filterTaps += 1 } label: {
                                 if tagFilter == t { Label(String("#\(t)"), systemImage: "checkmark") } else { Text(verbatim: "#\(t)") }
                             }
                         }
@@ -453,6 +466,7 @@ struct MuseumView: View {
                         withAnimation {
                             kindFilter = nil; favoritesOnly = false; termFilter = nil; ageFilter = nil; tagFilter = nil
                         }
+                        filterTaps += 1
                     } label: {
                         Label("清除", systemImage: "xmark.circle.fill")
                             .font(.fmFootnote(true))
@@ -463,7 +477,7 @@ struct MuseumView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, Metrics.gutter + 4)
+            .padding(.horizontal, wallInset(viewMode))
             .padding(.vertical, 2)
         }
     }
@@ -511,7 +525,7 @@ struct MuseumView: View {
                 }
             }
         } label: {
-            Image(systemName: viewMode.systemImage)
+            Image(systemName: viewMode.systemImage).fontWeight(.semibold)
         }
         .accessibilityLabel(Text("顯示方式"))
         .accessibilityValue(Text(verbatim: viewMode.title))
@@ -541,7 +555,8 @@ struct MuseumView: View {
         }
         .padding(Space.card)
         .paperCard()
-        .padding(.horizontal, Metrics.gutter)
+        // iPad: on the prints' left / right edge (round 3, P1-7); iPhone keeps its 16.
+        .padding(.horizontal, MuseumViewMode.isWide(contentWidth) ? wallInset(viewMode) : Metrics.gutter)
     }
 
     private func countDuplicates() async {
@@ -639,8 +654,7 @@ struct MuseumView: View {
     private func sectionView(_ section: Section, mode: MuseumViewMode) -> some View {
         let width = contentWidth
         // iPad (≥ 760 pt): the title lines up with the prints under it (40 / 48 pt in from the wall's edge).
-        let headerPadding = MuseumViewMode.isWide(width) && mode != .small ? mode.horizontalPadding(forWidth: width)
-                                                                           : Metrics.gutter + 4
+        let headerPadding = wallInset(mode)
         // UI polish phase 2: 32 pt above each section (16 + the wall's 16 between rows), 16 from the title to the prints.
         return VStack(alignment: .leading, spacing: mode == .small ? 8 : Space.m) {
             if mode == .small {
@@ -673,7 +687,7 @@ struct MuseumView: View {
                         if mode == .large && !selecting {
                             // Wall order (grouping can reorder sections, e.g. 依年齡 with several children).
                             FullScreenButton { viewer = MuseumViewerStart(id: a.id, artworks: sections(filtered).flatMap(\.items)) }
-                                .padding(14)
+                                .padding(10)   // the 36 pt disc sits 14 pt in (its 44 pt tap area 10)
                         }
                     }
                     .accessibilityAddTraits(selecting && isSelected ? .isSelected : [])
@@ -845,5 +859,35 @@ struct MuseumTile: View {
         if showChild, let c = artwork.child { parts.append(c.displayName) }
         if let age = artwork.ageAtCreation { parts.append(age.localizedLabel) } else { parts.append(AppLanguage.placardDate(artwork.capturedAt)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A horizontal row that scrolls (the child shelf, the filter chips) and fades out at an edge where more is hidden
+/// (round 3, P1-8: 20 pt on the left once scrolled, 24 pt on the right while more follows), instead of cutting a chip in
+/// half. When everything fits (iPad, mostly) nothing fades. The mask doesn't affect taps.
+private struct FadingHScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var offset: CGFloat = 0
+    @State private var contentWidth: CGFloat = 0
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        let leading = offset > 1
+        let trailing = offset + width < contentWidth - 1
+        ScrollView(.horizontal, showsIndicators: false) {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in offset = x }
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: leading ? 20 : 0)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: trailing ? 24 : 0)
+            }
+        }
     }
 }

@@ -86,6 +86,14 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The wall's left / right inset for everything above and between the grids — the child shelf, the filter chips,
+    /// 共 N 件, notices and the section titles (round 3, P1-7): on a wide wall (≥ 760 pt, not 小圖) the grid's own side
+    /// padding (40 標準, 48 大圖), so they all start on the prints' left edge; otherwise the phone's 20. Split View below
+    /// 760 pt switches everything back together (the same `isWide`).
+    func wallInset(forWidth width: CGFloat) -> CGFloat {
+        Self.isWide(width) && self != .small ? horizontalPadding(forWidth: width) : Metrics.gutter + 4
+    }
+
     /// The 選取 checkmark, sized to the tile.
     var selectionMarkSize: CGFloat {
         switch self {
@@ -322,19 +330,25 @@ struct MuseumLargeTile: View {
 }
 
 /// 全螢幕看 — sits on a 大圖 print (outside the tile's own button, so both stay tappable).
+/// Round 3 (P2-6): a cream disc with an ink glyph, a 1 pt edge and a small shadow — the favourite star's family (the
+/// grey disc of black at 40 % looked dirty on white paper). 36 pt to the eye, 44 pt to the finger.
 struct FullScreenButton: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Palette.ink)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(.black.opacity(0.4)))
+                .background(Circle().fill(Palette.surface.opacity(0.92)))
+                .overlay(Circle().strokeBorder(Palette.line, lineWidth: Border.hairline))
+                .elevation(.raised)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
         .accessibilityLabel(Text("全螢幕看"))
     }
 }

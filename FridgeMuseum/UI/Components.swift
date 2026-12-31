@@ -82,18 +82,22 @@ struct MagnetWordmark: View {
 }
 
 /// Speech bubble with a tail on the leading side, pointing at Bibi.
+/// UI polish round 3 (T5): one outline (body ∪ tail), so there is no seam where they overlap (the two sub-paths ran in
+/// opposite directions and the non-zero rule cut a 1 pt slit) and a stroke never crosses the tail's root; the tail is
+/// soft — its upper edge curves in and its tip sits 3 pt below the middle, so it reads as speaking towards Bibi.
 struct SpeechBubble: Shape {
     var tail: CGFloat = 12
 
     func path(in r: CGRect) -> Path {
-        var p = Path(roundedRect: CGRect(x: r.minX + tail, y: r.minY, width: r.width - tail, height: r.height),
-                     cornerRadius: 20, style: .continuous)
-        let cy = r.midY
-        p.move(to: CGPoint(x: r.minX + tail + 1, y: cy - 9))
-        p.addLine(to: CGPoint(x: r.minX, y: cy))
-        p.addLine(to: CGPoint(x: r.minX + tail + 1, y: cy + 9))
-        p.closeSubpath()
-        return p
+        let bubble = Path(roundedRect: CGRect(x: r.minX + tail, y: r.minY, width: r.width - tail, height: r.height),
+                          cornerRadius: 20, style: .continuous)
+        let cy = r.midY, x0 = r.minX + tail + 2          // the root reaches 2 pt into the body
+        var t = Path()
+        t.move(to: CGPoint(x: x0, y: cy - 9))
+        t.addQuadCurve(to: CGPoint(x: r.minX, y: cy + 3), control: CGPoint(x: r.minX + tail * 0.45, y: cy - 1))
+        t.addQuadCurve(to: CGPoint(x: x0, y: cy + 8), control: CGPoint(x: r.minX + tail * 0.6, y: cy + 6))
+        t.closeSubpath()
+        return bubble.union(t)
     }
 }
 

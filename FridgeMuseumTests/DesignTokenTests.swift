@@ -59,6 +59,55 @@ struct CJKTypeTests {
         let out = CJKType.bindNumbers("這次 收了 2 張 作品", cjk: true)
         #expect(out == "這次 收了\(nbsp)2\(nbsp)張 作品")
     }
+
+    // MARK: Round 3 (T6)
+
+    @Test func quotedButtonNamesStayOnOneLine() {
+        let j = joiner
+        #expect(CJKType.bindQuoted("整理好按「收進這次」", cjk: true) == "整理好按「\(j)收\(j)進\(j)這\(j)次\(j)」")
+        #expect(CJKType.bindQuoted("「写真に保存」か「飾る」", cjk: true)
+                == "「\(j)写\(j)真\(j)に\(j)保\(j)存\(j)」か「\(j)飾\(j)る\(j)」")
+        #expect(CJKType.bindQuoted("在『最近刪除』裡", cjk: true) == "在『\(j)最\(j)近\(j)刪\(j)除\(j)』裡")
+        // Up to 8 inside; 9 is left alone (it may wrap).
+        #expect(CJKType.bindQuoted("「一二三四五六七八」", cjk: true).contains(j))
+        #expect(CJKType.bindQuoted("「一二三四五六七八九」", cjk: true) == "「一二三四五六七八九」")
+        // An unclosed quote, an empty one, no quotes, English: unchanged.
+        #expect(CJKType.bindQuoted("按「收進這次", cjk: true) == "按「收進這次")
+        #expect(CJKType.bindQuoted("「」", cjk: true) == "「」")
+        #expect(CJKType.bindQuoted("冰箱還空空的", cjk: true) == "冰箱還空空的")
+        let english = "Tap “Keep” to hang it here."
+        #expect(CJKType.bindQuoted(english, cjk: false) == english)
+        #expect(CJKType.bindQuoted("整理好按「收進這次」", cjk: false) == "整理好按「收進這次」")
+    }
+
+    @Test func bindingQuotesTwiceChangesNothing() {
+        for s in ["按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。", "「写真に保存」か「飾る」", "「一二三四五六七八九」"] {
+            let once = CJKType.bindQuoted(s, cjk: true)
+            #expect(CJKType.bindQuoted(once, cjk: true) == once)
+            // Only joiners were added.
+            #expect(once.filter { String($0) != joiner } == s)
+        }
+    }
+
+    @Test func numbersCanLetGoOfTheWordBefore() {
+        // leading: false — the number keeps only what follows it.
+        #expect(CJKType.bindNumbers("收 1 張", leading: false, cjk: true) == "收 1\(nbsp)張")
+        // Bibi's bubble: 「今天還能再收／1 張畫作喔！」 — the number, its measure word and the word after it stay together.
+        let j = joiner
+        #expect(CJKType.bindNumbers("今天還能再收 1 張畫作喔！", leading: false, cjk: true)
+                == "今天還能再收 1\(nbsp)張\(j)畫\(j)作\(j)喔！")
+        #expect(CJKType.bindNumbers("今日はあと3枚、絵を飾れますよ！", leading: false, cjk: true) == "今日はあと3\(j)枚、絵を飾れますよ！")
+        // A long run after the number is not glued together (only the measure word is).
+        #expect(CJKType.bindNumbers("收 1 張很長很長的一段話", leading: false, cjk: true) == "收 1\(nbsp)張很長很長的一段話")
+        // The default is unchanged.
+        #expect(CJKType.bindNumbers("今天還能再收 1 張畫作喔！", cjk: true) == "今天還能再收\(nbsp)1\(nbsp)張畫作喔！")
+        let english = "You can keep 1 more drawing today!"
+        #expect(CJKType.bindNumbers(english, leading: false, cjk: false) == english)
+        for s in ["今天還能再收 1 張畫作喔！", "今日はあと3枚、絵を飾れますよ！", "勞作免費試用剩 2 次"] {
+            let once = CJKType.bindNumbers(s, leading: false, cjk: true)
+            #expect(CJKType.bindNumbers(once, leading: false, cjk: true) == once)
+        }
+    }
 }
 
 /// The token scales stay on the 4 / 8 grid and in order (Theme.swift).

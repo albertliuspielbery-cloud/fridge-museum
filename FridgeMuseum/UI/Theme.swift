@@ -155,8 +155,13 @@ enum Palette {
     static let surfaceBase = Color(0xE6CCA6, 0x191D36)
     /// The base under a selected (teal) knob.
     static let tealDeep = Color(0x1B6D5F, 0x2F8F7D)
-    /// The marker stroke under section titles (was yellow at 55 %, olive on the night door).
-    static let highlighter = Color(0xF8C14A, 0xFFD45A, alpha: 0.45, darkAlpha: 0.28)
+    /// The marker stroke under section titles on the wall (was yellow at 55 %, olive on the night door). Round 3: a
+    /// little less yellow powder (.45 → .42, night .28 → .22). On the fridge door the marker is `DoorFinish.marker`.
+    static let highlighter = Color(0xF8C14A, 0xFFD45A, alpha: 0.42, darkAlpha: 0.22)
+    /// The 1 pt edge of a raised cream control's face (round 3, P1-4): `line` by day; at night darker than the face
+    /// (#14182E, an outline) instead of `line`'s #3B426E, which was brighter than the face's bottom and read as a
+    /// pale purple rim. Used by the counter's square keys (SideButton).
+    static let controlEdge = Color(0xEBD7BB, 0x14182E)
     /// The dark 繼續 pill on the sticky note.
     static let noteAction = Color(0x2B2E4A, 0x1E2340)
     static let switchOff = Color(0xE6D6BF, 0x444A7A)
@@ -211,6 +216,9 @@ struct DoorFinish {
     /// The seam between two doors (top / leading → bottom / trailing) and the freezer's shadow on it.
     let gapStart, gapEnd: Color
     let gapShadow: Color
+    /// The marker stroke under a title on this door (round 3, T4): a pale chalk by day (`hi⊕white .5` at 80 %, so mint
+    /// no longer turns the wall's yellow olive), and only a darkening at night (black 18 %; white titles gain contrast).
+    let marker: Color
 
     /// - Parameter cropping: the editor stage while 裁切 is open (`crop` face). It never lifts towards `hi` and gets no
     ///   white sheen, so the yellow crop corners keep their contrast (lifting the top would take them from 3.1 to about
@@ -248,20 +256,28 @@ struct DoorFinish {
         gapStart = t.lo.mix(with: .black, by: dark ? 0.45 : 0.35)
         gapEnd = t.lo.mix(with: .black, by: dark ? 0.30 : 0.15)
         gapShadow = .black.opacity(dark ? 0.35 : 0.18)
+        marker = dark ? .black.opacity(0.18) : t.hi.mix(with: .white, by: 0.5).opacity(0.80)
     }
 }
 
 /// Prints on the fridge (HungPrint, PaperLift, Tape): paper that curls a little and tape with a sheen. The paper stays
 /// white at night (white paper on the navy wall is the point); its edge line is only drawn by day.
+/// Round 3 (T1): the paper is pure white (the cream lower half read as a mat around the white drawing); the curl is a
+/// faint neutral shade along the bottom edge only (`curl`, in the paper's margin — never over the artwork), and the
+/// corner shadows sit lower and a little darker so the lifted corners read on the mint door.
 enum PaperFinish {
     static let top = Color.white
-    static let bottom = Color(0xFBF8F2, 0xFBF8F2)
-    static let edge = Color(0x000000, 0x000000, alpha: 0.07, darkAlpha: 0)
+    static let bottom = Color.white
+    /// The curl along the bottom edge: clear → this, over the last min(5, mat) pt of the paper (behind the artwork).
+    static let curl = Color.black.opacity(0.045)
+    static let edge = Color(0x000000, 0x000000, alpha: 0.10, darkAlpha: 0)
     static let contact = Color(0x3C2814, 0x000000, alpha: 0.20, darkAlpha: 0.45)
-    static let ambient = Color(0x3C2814, 0x000000, alpha: 0.10, darkAlpha: 0.35)
+    static let ambient = Color(0x3C2814, 0x000000, alpha: 0.12, darkAlpha: 0.35)
     /// The two hidden blocks behind the paper's lower corners (opaque; only their shadows show).
     static let cornerFill = Color(0x3C2814, 0x000000)
-    static let cornerShadow = Color(0x3C2814, 0x000000, alpha: 0.30, darkAlpha: 0.5)
+    static let cornerShadow = Color(0x3C2814, 0x000000, alpha: 0.38, darkAlpha: 0.55)
+    /// The sticky note (PendingCard, round 3 P2-5): a little lighter at the top by day (`note⊕white .2`); flat at night.
+    static let noteTop = Color(0xFFEDB5, 0xE6D17E)
     static let tapeGlossTop = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.45, darkAlpha: 0.25)
     static let tapeGlossBottom = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.18, darkAlpha: 0.08)
     static let tapeShadow = Color(0x3C2814, 0x000000, alpha: 0.18, darkAlpha: 0.35)
@@ -285,8 +301,15 @@ enum CounterFinish {
     static let shutterRimEdge = Color(0xE6D3B6, 0x000000, alpha: 1, darkAlpha: 0.3)
     static let shutterGroove = Color(0xEBDCC5, 0x1A1E38)
     static let shutterEmboss = Color(0xA8341F, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.25)
-    /// The gloss on the red button's upper half (night: under half, like every highlight at night).
-    static let shutterGloss = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.35, darkAlpha: 0.16)
+    /// The soft specular highlight on the red button's upper half (round 3, T2: an elliptical gradient with no edge,
+    /// was a hard-edged ellipse; night .22, under half like every highlight at night).
+    static let shutterSpecular = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.55, darkAlpha: 0.22)
+    /// Light bouncing back along the red button's lower rim (`primary⊕white .4`): a glazed-porcelain edge.
+    static let shutterBounce = Color(0xDF8E81, 0xF6AFA1, alpha: 0.55, darkAlpha: 0.25)
+    /// A 1 pt light along the inside of the rim's upper half.
+    static let shutterRimLight = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.9, darkAlpha: 0.12)
+    /// The counter's front edge casting onto the fridge just above it (round 3, P1-9): clear → this over 10 pt.
+    static let castShadow = Color(0x000000, 0x000000, alpha: 0.08, darkAlpha: 0.22)
     static let keyTop = Color(0xFFFFFF, 0x3E4576)
     static let keyBottom = Color(0xFBF3E7, 0x323866)
     /// Where the cat and the crayon cup touch the worktop.
@@ -502,9 +525,11 @@ struct ElevationModifier: ViewModifier {
         case .paperLift:
             content
                 .shadow(color: PaperFinish.contact, radius: 1, y: 0.5)
-                .shadow(color: PaperFinish.ambient, radius: 12, y: 8)
+                .shadow(color: PaperFinish.ambient, radius: 12, y: 9)
         case .paperCorner:
-            content.shadow(color: PaperFinish.cornerShadow, radius: 7, y: 7)
+            // Round 3: centred about 3 pt below the paper's bottom edge (was 1 pt above it), so about twice as much
+            // shows past the corners.
+            content.shadow(color: PaperFinish.cornerShadow, radius: 6, y: 10)
         case .tape:
             content.shadow(color: PaperFinish.tapeShadow, radius: 0.8, y: 0.8)
         case .magnet:
@@ -640,7 +665,11 @@ enum CJKType {
     /// width) on that side. Chinese and Japanese only — English and everything else comes back unchanged.
     /// The bundled fonts have neither character; iOS falls back to the system font for them (same width as a space /
     /// none), and VoiceOver reads the text the same.
-    static func bindNumbers(_ s: String, cjk: Bool = AppLanguage.isCJK) -> String {
+    ///
+    /// - Parameter leading: false (round 3, Bibi's bubble): the number is not tied to the word before it, so a line
+    ///   may break there; instead it keeps its measure word and the short word after that (up to the next punctuation
+    ///   or space, at most `trailingRun` letters) — 「今天還能再收／1 張畫作喔！」 rather than 「…收 1 張／畫作喔！」.
+    static func bindNumbers(_ s: String, leading: Bool = true, cjk: Bool = AppLanguage.isCJK) -> String {
         guard cjk, s.contains(where: Self.isDigit) else { return s }
         let chars = Array(s)
         var out: [Character] = []
@@ -655,7 +684,7 @@ enum CJKType {
             var j = i
             while j < chars.count, Self.isDigit(chars[j]) { j += 1 }
             // Left side: the character before the number is already in `out`.
-            if let left = out.last {
+            if leading, let left = out.last {
                 if left == " " {
                     out[out.count - 1] = nbsp
                 } else if !Self.isBreakNeutral(left) {
@@ -673,10 +702,84 @@ enum CJKType {
                     out.append(wordJoiner)
                 }
             }
+            if !leading { j = Self.joinTrailingRun(chars, from: j, into: &out) }
             i = j
         }
         return String(out)
     }
+
+    /// `bindNumbers(leading: false)`: the letters right after the number's binder (measure word + the rest of the word,
+    /// up to punctuation or a space) joined with word joiners when there are 2…`trailingRun` of them. Returns the
+    /// index after what it wrote (unchanged when it wrote nothing).
+    private static func joinTrailingRun(_ chars: [Character], from start: Int, into out: inout [Character]) -> Int {
+        var k = start
+        // The binder bindNumbers left in place (a no-break space / joiner already there on a second pass).
+        if k < chars.count, chars[k] == nbsp || chars[k] == wordJoiner {
+            out.append(chars[k])
+            k += 1
+        }
+        var run: [Character] = []
+        var e = k
+        while e < chars.count, run.count <= trailingRun {
+            let c = chars[e]
+            if c == wordJoiner { e += 1; continue }
+            guard c.isLetter else { break }
+            run.append(c)
+            e += 1
+        }
+        guard run.count >= 2, run.count <= trailingRun else { return k }
+        for (n, c) in run.enumerated() {
+            if n > 0 { out.append(wordJoiner) }
+            out.append(c)
+        }
+        return e
+    }
+
+    /// The longest word `bindNumbers(leading: false)` keeps with a number (「張畫作喔」 is 4).
+    static let trailingRun = 6
+
+    /// A short name in 「」 / 『』 (a button: 「收進這次」「恢復購買」) never breaks across two lines: word joiners go
+    /// between the quote marks and each character inside when there are at most `quotedLimit` of them (longer quotes
+    /// may wrap as usual). Chinese and Japanese only; idempotent; VoiceOver reads it the same (joiners have no width
+    /// or sound; the bundled fonts fall back to the system font for them).
+    static func bindQuoted(_ s: String, cjk: Bool = AppLanguage.isCJK) -> String {
+        guard cjk, s.contains(where: { quotePairs[$0] != nil }) else { return s }
+        let chars = Array(s)
+        var out: [Character] = []
+        out.reserveCapacity(chars.count + 16)
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            guard let close = quotePairs[c],
+                  let end = chars[(i + 1)...].firstIndex(where: { $0 == close || quotePairs[$0] != nil }),
+                  chars[end] == close else {
+                out.append(c)
+                i += 1
+                continue
+            }
+            let inner = chars[(i + 1)..<end].filter { $0 != wordJoiner }
+            guard !inner.isEmpty, inner.count <= quotedLimit else {
+                out.append(c)
+                i += 1
+                continue
+            }
+            out.append(c)
+            for ch in inner {
+                out.append(wordJoiner)
+                out.append(ch)
+            }
+            out.append(wordJoiner)
+            out.append(close)
+            i = end + 1
+        }
+        return String(out)
+    }
+
+    /// The longest quoted name `bindQuoted` keeps on one line.
+    static let quotedLimit = 8
+
+    /// 「 → 」, 『 → 』 (escaped, so the string scanner doesn't take them for UI text).
+    private static let quotePairs: [Character: Character] = ["\u{300C}": "\u{300D}", "\u{300E}": "\u{300F}"]
 
     /// A two-clause Chinese / Japanese line that doesn't fit on one line breaks after its first clause (「冰箱還空空的，」
     /// / 「拍第一張作品掛上來吧」) instead of leaving one character alone on the second line. Use as the fallback of a

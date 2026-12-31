@@ -125,6 +125,10 @@ struct DoorSurface: View {
     var sideOffset = CGSize(width: 10, height: 4)
     /// The highlight strip (nil: sized and placed from the handle, as on the fridge doors).
     var strip: CGRect? = nil
+    /// Round 3 (P1-1): the lower corners on their own (nil: `bottom`) — the iPad French doors' inner lower corners are
+    /// 12, so the seam between them is one clean channel down to the cabinet.
+    var bottomLeading: CGFloat? = nil
+    var bottomTrailing: CGFloat? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
@@ -132,8 +136,9 @@ struct DoorSurface: View {
     var body: some View {
         let finish = DoorFinish((FridgeColor(rawValue: fridgeColor) ?? .mint).tones, dark: colorScheme == .dark,
                                 cropping: cropping)
-        let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
-                                           bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+        let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottomLeading ?? bottom,
+                                           bottomTrailingRadius: bottomTrailing ?? bottom, topTrailingRadius: top,
+                                           style: .continuous)
         let stripRect = strip ?? CGRect(x: 18, y: max(16, top * 0.6), width: 11, height: min(120, (handleHeight ?? 70) * 1.4))
         ZStack(alignment: .topLeading) {
             // ① The side panel (the door's thickness), darker towards the bottom.
@@ -204,7 +209,25 @@ struct FridgeHandle: View {
     }
 }
 
-/// The seam between two doors (UI polish phase 2): a dark band instead of the wall showing through.
+/// The fridge's body behind its doors (round 3, P1-1): one dark block in the seam colours, 1.5 pt inside the doors'
+/// outline (so it never adds a dark fringe to their antialiased edges). The seams and the doors' inner rounded corners
+/// show the cabinet instead of the wall, and the iPad French doors' vertical seam runs cleanly from top to bottom.
+struct FridgeCabinet: View {
+    var radius: CGFloat = 40
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
+
+    var body: some View {
+        let finish = DoorFinish((FridgeColor(rawValue: fridgeColor) ?? .mint).tones, dark: colorScheme == .dark)
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(LinearGradient(colors: [finish.gapStart, finish.gapEnd], startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The seam between two doors (UI polish phase 2): a dark band instead of the wall showing through. Round 3: the
+/// fridges draw a FridgeCabinet behind the doors instead; kept for other callers.
 struct DoorGap: View {
     var axis: Axis = .horizontal
     @Environment(\.colorScheme) private var colorScheme
@@ -232,7 +255,7 @@ struct FridgeDoorShape: View {
     }
 }
 
-/// The two-door fridge: freezer (Bibi's face lives here) on top, main door below, a dark seam between them.
+/// The two-door fridge: freezer (Bibi's face lives here) on top, main door below, the cabinet showing in the seam.
 struct Fridge<Freezer: View, Main: View>: View {
     @ViewBuilder var freezer: Freezer
     @ViewBuilder var main: Main
@@ -245,14 +268,12 @@ struct Fridge<Freezer: View, Main: View>: View {
             freezer
                 .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 40, bottom: 12, handleHeight: 64, castsGapShadow: true))
-                .background(alignment: .bottom) {
-                    // Behind both doors, inset past their 12 pt corners; the freezer's side panel still shows over it.
-                    DoorGap().frame(height: Self.seam).padding(.horizontal, 14).offset(y: Self.seam)
-                }
             main
                 .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120))
         }
+        // Round 3: the cabinet behind both doors (the seam and the doors' 12 pt inner corners show it, not the wall).
+        .background { FridgeCabinet().padding(1.5) }
         .padding(.trailing, 10)
         .overlay(alignment: .topLeading) {
             Image("fridge-bow").resizable().scaledToFit().frame(width: 44).offset(x: 10, y: -12)
