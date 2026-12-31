@@ -116,7 +116,10 @@ struct SettingsView: View {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("兌換代碼")
-                                    Text("兌換後通常會自動解鎖；若沒有解鎖，請按「恢復購買」")
+                                    // Round 3 (T6): 「恢復購買」 never splits across the two lines.
+                                    let redeemHint = String(localized: "兌換後通常會自動解鎖；若沒有解鎖，請按「恢復購買」")
+                                    Text(verbatim: CJKType.bindQuoted(redeemHint))
+                                        .accessibilityLabel(Text(verbatim: redeemHint))
                                         .font(.fmCaption()).foregroundStyle(Palette.muted)
                                 }
                             } icon: {

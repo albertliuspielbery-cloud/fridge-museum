@@ -258,24 +258,6 @@ struct FridgeCabinet: View {
     }
 }
 
-/// The seam between two doors (UI polish phase 2): a dark band instead of the wall showing through. Round 3: the
-/// fridges draw a FridgeCabinet behind the doors instead; kept for other callers.
-struct DoorGap: View {
-    var axis: Axis = .horizontal
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
-
-    var body: some View {
-        let finish = DoorFinish((FridgeColor(rawValue: fridgeColor) ?? .mint).tones, dark: colorScheme == .dark)
-        Rectangle()
-            .fill(LinearGradient(colors: [finish.gapStart, finish.gapEnd],
-                                 startPoint: axis == .horizontal ? .top : .leading,
-                                 endPoint: axis == .horizontal ? .bottom : .trailing))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
 /// One fridge door (home, detail page, the 說明牌 sheet). The look is DoorSurface; the initializer stays as it was.
 struct FridgeDoorShape: View {
     var top: CGFloat

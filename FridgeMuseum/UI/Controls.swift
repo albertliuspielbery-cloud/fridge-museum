@@ -15,10 +15,6 @@ private extension Palette {
     /// Round 3 (T3): the soft band of light over the main capsule's top third (white .20 by day, .10 at night),
     /// fading out by 36 % of its height — above the text, whose top is at about 31 % (white text stays ≥ 4.5 : 1).
     static let sheenPrimary = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.20, darkAlpha: 0.10)
-    /// Round 3 (P1-4): the 1 pt edge of cream faces (unselected round knobs, the second capsule). By day the old
-    /// `line`; at night darker than the face's bottom (#272C4E) — `line`'s #3B426E was lighter and read as a faint
-    /// lilac ring, most at the bottom. (Theme.swift gets the same value as `Palette.controlEdge` in A.)
-    static let faceEdge = Color(0xEBD7BB, 0x14182E)
     static let glossPill = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.6, darkAlpha: 0.10)
     static let glossSwitch = Color(0xFFFFFF, 0xFFFFFF, alpha: 0.9, darkAlpha: 0.14)
     /// The shade over the lower part of every base, and its rim: the control's thickness reads on the cream wall by
@@ -169,7 +165,7 @@ struct SecondaryCapsuleStyle: ButtonStyle {
                 ZStack {
                     ControlBase(shape: Capsule(), fill: Palette.surfaceBase, cream: true).offset(y: pressed ? 1 : 3)
                     Capsule().fill(LinearGradient(colors: [top, Palette.surface], startPoint: .top, endPoint: .bottom))
-                        .overlay(Capsule().strokeBorder(Palette.faceEdge, lineWidth: Border.hairline))
+                        .overlay(Capsule().strokeBorder(Palette.controlEdge, lineWidth: Border.hairline))
                         .overlay(TopGloss(shape: Capsule(), color: Palette.glossCream, inset: Border.hairline))
                 }
                 .modifier(ControlLift())
@@ -355,7 +351,7 @@ struct RoundKnob: View {
                         .offset(y: depth)
                     Circle().fill(face)
                         .overlay {
-                            if !selected { Circle().strokeBorder(Palette.faceEdge, lineWidth: Border.hairline) }
+                            if !selected { Circle().strokeBorder(Palette.controlEdge, lineWidth: Border.hairline) }
                         }
                         .overlay(TopGloss(shape: Circle(), color: selected ? Palette.glossAccent : Palette.glossCream,
                                           inset: selected ? 0 : Border.hairline))

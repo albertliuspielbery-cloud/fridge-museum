@@ -160,7 +160,8 @@ enum Palette {
     static let highlighter = Color(0xF8C14A, 0xFFD45A, alpha: 0.42, darkAlpha: 0.22)
     /// The 1 pt edge of a raised cream control's face (round 3, P1-4): `line` by day; at night darker than the face
     /// (#14182E, an outline) instead of `line`'s #3B426E, which was brighter than the face's bottom and read as a
-    /// pale purple rim. Used by the counter's square keys (SideButton).
+    /// pale purple rim. Used by the counter's square keys (SideButton), unselected round knobs and the second capsule
+    /// (Controls.swift).
     static let controlEdge = Color(0xEBD7BB, 0x14182E)
     /// The dark 繼續 pill on the sticky note.
     static let noteAction = Color(0x2B2E4A, 0x1E2340)
