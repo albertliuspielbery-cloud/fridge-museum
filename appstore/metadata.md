@@ -4,9 +4,9 @@
 
 每個欄位的內容放在程式碼區塊裡，可以直接整段複製貼到 App Store Connect。區塊後面的數字是字元數（Apple 算的是字元，換行也算一個），已經對照 Apple 的上限。
 
-在地化對應：繁體中文（zh-Hant）用在 TW、HK；英文（en-US）用在 US、CA、GB、AU、SG。如果要另外加「英文（英國）／（澳洲）」，直接複製 en-US 的內容即可。
+在地化對應：繁體中文（zh-Hant）用在 TW、HK、MO；英文（en-US）用在 US、CA、GB、AU、SG、NZ、MY、PH、IN、ZA；日文（ja）用在 JP。如果要另外加「英文（英國）／（澳洲）」，直接複製 en-US 的內容即可。
 
-日文（ja，1.5 新增）：日本的 App Store 用。**日本（JP）目前不在銷售地區**，要在日本上架，得在 App Store Connect「價格與供應狀況」加上日本，內購「完整版」也要加日本並定日圓價格（擁有者決定）。日文截圖還沒拍時，App Store 會沿用主要語言（繁中）的截圖（`ci/ci_metadata.py` 的 `SHOTS_OPTIONAL`）。
+日文（ja，1.5 新增）：日本的 App Store 用。1.5.0 送審時已在 App Store Connect 加上日本等地區（共 14 區，App 和內購「完整版」都有）。日文截圖還沒拍時，App Store 會沿用主要語言（繁中）的截圖（`ci/ci_metadata.py` 的 `SHOTS_OPTIONAL`）。
 
 ---
 
@@ -339,33 +339,33 @@ ja
 
 zh-Hant
 ```
-・冰箱更有質感：門上有了光影和立體把手，作品像一張張真的紙貼在冰箱上，底部檯面的木邊和快門鍵也更立體
+・冰箱更有質感：門上多了光影，把手更立體，作品像一張張真的紙貼在冰箱上，底部檯面的木邊和快門鍵也更立體
 ・美術館更有展覽的感覺：牆面打上燈光，標題改成展覽式，作品說明牌像展覽標籤
 ・按鈕按下去更有手感，部分按鈕還有輕微震動回饋；深色模式和 iPad 版面也一起調整
 ・有超廣角相機的 iPhone，相機一打開就是「1」，分辨畫作和勞作更準，不用再自己切換；靠太近時會提醒，部分機型會自動切到「.5」
-・用「1」拍時，約 30 公分的紙箱從正上方拍也認得出是勞作；放在咖啡桌、兒童桌上的畫，比較不會被當成勞作
+・用「1」拍時，約 30 公分的紙箱從正上方拍也認得出是勞作；放在茶几上的畫，比較不會被當成勞作
 ・冰冰多了一些小動作，美術館的作品滿 10、50、100 件時，還會跟你一起慶祝
 ・設定頁和付費頁重新整理，更清楚好讀；也可以在設定頁直接給我們評分
 ```
 
 en-US
 ```
-• A nicer fridge: the door has light, shadow, and a 3D handle, artworks look like real paper hung on the fridge, and the wooden counter edge and shutter button have more depth
+• A nicer fridge: the door gets light and shadow, and a more 3D handle; artworks look like real paper hung on the fridge, and the wooden counter edge and shutter button have more depth
 • More of a gallery feel in the museum: lit walls, exhibition-style titles, and artwork labels that look like real gallery labels
 • Buttons feel more solid when pressed, and some give a light haptic tap. Dark Mode and iPad layouts are refined too
 • On iPhones with an Ultra Wide camera, the camera now opens at "1", which tells drawings from crafts more accurately, with no need to switch. Too close? You'll see a hint, and some models switch to ".5" on their own
-• At "1", a cardboard box about 30 cm (12 in) across is recognized as a craft even from straight above, and drawings on a coffee table or kids' table are less likely to be taken for crafts
+• At "1", a cardboard box about 30 cm (12 in) across is recognized as a craft even from straight above, and drawings on a coffee table are less likely to be taken for crafts
 • Bibi has a few new moves, and celebrates with you when your museum reaches 10, 50, and 100 artworks
 • Settings and the Full Version screen are cleaner and easier to read, and you can now rate the app right from Settings
 ```
 
 ja
 ```
-・冷蔵庫がより上質に：ドアに光と影、立体的な取っ手。作品は本物の紙のように冷蔵庫に飾られ、カウンターの木の縁やシャッターボタンも立体的になりました
+・冷蔵庫がより上質に：ドアに光と影が加わり、取っ手も立体的に。作品は本物の紙のように冷蔵庫に飾られ、カウンターの木の縁やシャッターボタンも立体的になりました
 ・美術館がもっと展覧会らしく：壁に照明があたり、タイトルは展覧会の題字のように。作品キャプションは美術館の展示ラベルのようなデザインに
 ・ボタンを押したときの手ごたえがアップ。一部のボタンは軽い振動でも応えます。ダークモードやiPadのレイアウトも整えました
 ・超広角カメラのあるiPhoneでは、カメラが「1」で起動します。切り替えなくても、絵か工作かをより正確に見分けます。近づきすぎるとお知らせし、一部の機種では自動で「.5」に切り替わります
-・「1」で撮ると、30cmほどの段ボール箱を真上から撮っても工作と判定します。ローテーブルや子ども用の机に置いた絵も、工作とまちがえにくくなりました
+・「1」で撮ると、30cmほどの段ボール箱を真上から撮っても工作と判定します。ローテーブルに置いた絵も、工作とまちがえにくくなりました
 ・ビビにちょっとした動きが加わりました。美術館の作品が10点、50点、100点になると、いっしょにお祝いします
 ・設定とフル版の画面を整理して、見やすくなりました。設定から直接、評価することもできます
 ```
@@ -470,9 +470,9 @@ No children's art needed: on a fresh install, the "看範例畫作 / 看範例�
 New in 1.6.0 (all free; no new data collected; no data model change):
 - Design: a more polished look (lit fridge door, paper-like prints, buttons that press down, a light haptic on some taps); features and flows unchanged.
 - Camera: iPhones with an Ultra Wide camera and depth at 1× now open at "1". If too close for the main lens, models whose Ultra Wide focuses closer switch to ".5" by themselves and say so; others only show a hint. Tap "1" to go back. iPad and single-lens iPhones unchanged.
-- Drawing or craft (since 1.5.0): switches by itself only when confident, which needs depth (camera at "1", or a Portrait photo), always shown with a one-tap undo; otherwise it may ask, e.g. "這張像是立體勞作嗎？ / Is this a 3D craft?". New: a box craft about 30 cm across shot from straight above switches to Craft; a drawing on a coffee or children's table is not switched by itself. To try: a small box on a table at "1", then a drawing.
+- Drawing or craft (since 1.5.0): switches by itself only when confident, which needs depth (camera at "1", or a Portrait photo), always shown with a one-tap undo; otherwise it may ask, e.g. "這張像是立體勞作嗎？ / Is this a 3D craft?". New: a box craft about 30 cm across shot from straight above switches to Craft; a drawing on a coffee table is no longer switched by itself. To try: a small box on a table at "1", then a drawing.
 - Ratings (Guideline 5.6.1): only Apple's AppStore.requestReview(in:); no custom prompt, no reward. Asked after a happy moment (hanging up or saving an artwork with 5+ in the museum, or sharing a share card); at most once per version, 120 days apart, not in an install's first 2 days, nor after an error or the paywall. Settings > "關於 / About" > "給冰箱美術館評分 / Rate My Fridge Museum" opens the App Store write-review page.
-- Bibi: short animations (under 1 s), never blocking anything; confetti and a line of text at the museum's 10th, 50th, and 100th artwork. None with Reduce Motion.
+- Bibi: short animations (under 1 s), never blocking anything; confetti and a line of text at the museum's 10th, 50th, and 100th artwork. No motion with Reduce Motion (the milestone text still shows).
 
 Test tools: tapping "版本 / Version" 7 times in Settings > "關於 / About" shows them in sandbox installs only (TestFlight, App Review), never in App Store downloads. New: the rating record and "重設評分紀錄（測試用）/ Reset Rating Record (Testing)", which clears only the app's own on-device record (not Apple's limits or any rating).
 
@@ -492,7 +492,7 @@ Privacy: all processing runs on the device; depth stays inside the original phot
 
 Contact: starlight.kids.app@gmail.com
 ```
-字元數：3966（上限 4000）
+字元數：3996（上限 4000）
 
 1.6.0 改了什麼（相對 1.5.0）：拿掉「New in 1.5.0」的日文、學期制度、深度去背、點畫面對焦那幾條（審查員用不到）；「判斷畫作／勞作」併成一條（1.5.0 起有），加上 1.6 的紙箱、咖啡桌；新增相機預設「1」與太近自動切「.5」、評分（只用 `AppStore.requestReview(in:)`、5.6.1）、設定頁評分連結、冰冰動畫、測試工具的評分紀錄和「重設評分紀錄（測試用）」；內購、完整版、權限、隱私各段縮短，意思不變。
 
