@@ -28,11 +28,12 @@ struct PaywallView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(title)
                         .font(.fmHero)
+                        .tracking(AppLanguage.isChinese ? 0.5 : 0)
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     bibi
-                    Text(subtitle)
+                    sentenceLines(subtitle)
                         .font(.fmCallout())
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -41,8 +42,8 @@ struct PaywallView: View {
                     if isUnavailable { unavailableNotice }
                     if let message {
                         Text(message)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(messageIsError ? Color.red : Color.secondary)
+                            .font(.fmFootnote(true))
+                            .foregroundStyle(messageIsError ? Palette.warn : Palette.muted)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.updatesFrequently)
@@ -50,7 +51,8 @@ struct PaywallView: View {
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 4)
-                .padding(.bottom, 12)
+                // Clears the 24 pt fade above the buttons when scrolled to the end (T8).
+                .padding(.bottom, 28)
                 .frame(maxWidth: 520)  // iPad: a readable column, centered
                 .frame(maxWidth: .infinity)
             }
@@ -59,14 +61,8 @@ struct PaywallView: View {
             .safeAreaInset(edge: .bottom) { buttons.frame(maxWidth: 520).frame(maxWidth: .infinity) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(Palette.surface2))
-                    }
-                    .accessibilityLabel(PaywallText.close)
+                    Button { dismiss() } label: { closeGlyph }
+                        .accessibilityLabel(PaywallText.close)
                 }
             }
             .toolbarBackground(Palette.surface, for: .navigationBar)
@@ -85,6 +81,82 @@ struct PaywallView: View {
 
     // MARK: Pieces
 
+    /// T8: one layer. iOS 26+ puts the bar button in a glass circle already (a cream disc inside it was a circle in a
+    /// circle); iOS 18 has no glass, so it keeps the `surface2` disc.
+    @ViewBuilder private var closeGlyph: some View {
+        let glyph = Image(systemName: "xmark")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Palette.ink)
+        if #available(iOS 26, *) {
+            glyph
+        } else {
+            glyph
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Palette.surface2))
+        }
+    }
+
+    /// T6: Bibi's line breaks after its first clause when it doesn't fit on one line (「有了完整版，」), and the rest
+    /// wraps into even lines (「一整個抽屜的畫」／「也能一次收完～」) instead of leaving two characters alone. English is
+    /// unchanged. VoiceOver reads the line as written.
+    @ViewBuilder private var bibiLine: some View {
+        let line = PaywallText.bibiSays
+        if AppLanguage.isCJK {
+            ViewThatFits(in: .horizontal) {
+                Text(line)
+                BalancedLines { Text(CJKType.breakAfterFirstClause(line)) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(line))
+        } else {
+            Text(line)
+        }
+    }
+
+    /// T6: a perk that doesn't fit on one line puts its name on the first (「全家共享：」) and the rest on the second, when
+    /// the rest then fits; otherwise it wraps as before. (The badge column made the line 12 pt shorter, which left 「用」
+    /// alone on a second line.) English is unchanged.
+    private func perkLine(_ text: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+            Text(CJKType.breakAfterFirstClause(text))
+            Text(text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+    }
+
+    /// T6: a Chinese / Japanese paragraph of two or three sentences breaks only between sentences (after ； or 。) when
+    /// it can — on the fewest lines where every line fits (iPhone SE: 「這張作品還在。」/「…存下或收進來；」/「也可以…」,
+    /// not 「收進」/「來」) — otherwise it wraps as usual. English is unchanged; VoiceOver reads the text as written.
+    private func sentenceLines(_ text: String) -> some View {
+        let variants = AppLanguage.isCJK ? Self.sentenceBreaks(text) : []
+        return ViewThatFits(in: .horizontal) {
+            Text(text)
+            ForEach(variants, id: \.self) { Text($0) }
+            Text(text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+    }
+
+    /// `text` with one line break after each inner ； / 。 in turn, then after all of them.
+    private static func sentenceBreaks(_ text: String) -> [String] {
+        let marks: Set<Character> = ["\u{FF1B}", "\u{3002}"]
+        let cuts = text.indices.filter { marks.contains(text[$0]) && text.index(after: $0) < text.endIndex }
+        func broken(at points: [String.Index]) -> String {
+            var out = ""
+            for i in text.indices {
+                out.append(text[i])
+                if points.contains(i) { out.append("\n") }
+            }
+            return out
+        }
+        var variants = cuts.map { broken(at: [$0]) }
+        if cuts.count > 1 { variants.append(broken(at: cuts)) }
+        return variants
+    }
+
     private var bibi: some View {
         HStack(alignment: .center, spacing: 10) {
             Group {
@@ -99,7 +171,7 @@ struct PaywallView: View {
             }
             .frame(width: 120, height: 120)
             .accessibilityHidden(true)
-            Text(PaywallText.bibiSays)
+            bibiLine
                 .font(.fmSubhead(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .fixedSize(horizontal: false, vertical: true)
@@ -110,24 +182,29 @@ struct PaywallView: View {
     }
 
     private var perks: some View {
-        let dots = [Palette.blue, Palette.red, Palette.teal, Palette.yellow, Palette.green]
-        let flat = PaywallText.perkFlat(QuotaTracker.freeFlatPerDay)
-        let craft = PaywallText.perkCraft(QuotaTracker.craftFreeTrial)
+        let flat = Perk(symbol: "scribble.variable", tint: Palette.accentBlue,
+                        text: PaywallText.perkFlat(QuotaTracker.freeFlatPerDay))
+        let craft = Perk(symbol: "cube.fill", tint: Palette.accentRed, text: PaywallText.perkCraft(QuotaTracker.craftFreeTrial))
         // The limit the person just hit comes first.
-        let items: [String] = (isCraft ? [craft, flat] : [flat, craft])
-            + [PaywallText.perkICloud, PaywallText.perkFamilyMuseum, PaywallText.perkFamily, PaywallText.perkUpdates]
-        return VStack(alignment: .leading, spacing: 12) {
+        let items: [Perk] = (isCraft ? [craft, flat] : [flat, craft]) + [
+            Perk(symbol: "icloud.fill", tint: Palette.accentTeal, text: PaywallText.perkICloud),
+            Perk(symbol: "house.fill", tint: Palette.accentGold, text: PaywallText.perkFamilyMuseum),
+            Perk(symbol: "person.2.fill", tint: Palette.accentGreen, text: PaywallText.perkFamily),
+            Perk(symbol: "sparkles", tint: Palette.accentPink, text: PaywallText.perkUpdates),
+        ]
+        return VStack(alignment: .leading, spacing: 14) {
             Text(PaywallText.perksTitle)
                 .font(.fmSubhead(true))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Array(items.enumerated()), id: \.offset) { i, perk in
+            ForEach(Array(items.enumerated()), id: \.offset) { _, perk in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Circle().fill(dots[i % dots.count]).frame(width: 18, height: 18)
-                        .elevation(.raised)
-                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 5 }
-                    Text(perk).font(.fmCallout()).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    PerkBadge(symbol: perk.symbol, tint: perk.tint)
+                    perkLine(perk.text)
+                        .font(.fmCallout())
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -164,6 +241,10 @@ struct PaywallView: View {
         .background(TicketShape().fill(Palette.card))
         .overlay(TicketShape().stroke(Palette.cardLine, lineWidth: Border.hairline))
         .environment(\.colorScheme, .light)
+        // T8: the ticket lifts off the sheet like the app's paper cards. Outside the light look, so it casts a night
+        // shadow at night; one composited layer, so only the ticket's outline casts it (not each line of text).
+        .compositingGroup()
+        .elevation(.card)
         .accessibilityElement(children: .combine)
     }
 
@@ -228,10 +309,11 @@ struct PaywallView: View {
                          : PrimaryCapsuleStyle())
             .disabled(store.displayPrice == nil || store.isPurchasing)
 
+            // T8: the app's second capsule (face, base, 1 pt edge, top light), the same family as 收進這次.
             Button { dismiss() } label: {
                 Text(isCraft ? PaywallText.laterCraft : PaywallText.laterFlat)
             }
-            .buttonStyle(LaterCapsuleStyle())
+            .buttonStyle(SecondaryCapsuleStyle(ink: Palette.ink))
 
             Button(action: restore) {
                 Text(PaywallText.restore).underline()
@@ -244,6 +326,14 @@ struct PaywallView: View {
         .padding(.top, 10)
         .padding(.bottom, 6)
         .background(Palette.surface.ignoresSafeArea(edges: .bottom))
+        .background(alignment: .top) {
+            // T8: what scrolls under the buttons fades out over 24 pt (the ticket used to be cut by a hard edge).
+            LinearGradient(colors: [Palette.surface.opacity(0), Palette.surface], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
+                .offset(y: -24)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     // MARK: Copy
@@ -325,21 +415,60 @@ private struct Line: Shape {
     }
 }
 
-/// 明天再收 / 先不要: a soft cream capsule on a base, built like the app's other capsules (UI polish 12/31).
-private struct LaterCapsuleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.fmBody(true))
-            .foregroundStyle(Palette.ink)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background {
-                ZStack {
-                    Capsule().fill(Palette.surfaceBase).offset(y: configuration.isPressed ? 1 : 3)
-                    Capsule().fill(Palette.surface2).offset(y: configuration.isPressed ? 2 : 0)
-                }
-            }
-            .offset(y: configuration.isPressed ? 2 : 0)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+/// One line of 完整版包含 (T8).
+private struct Perk {
+    let symbol: String
+    let tint: Color
+    let text: String
+}
+
+/// T8: a perk's icon badge (it used to be an 18 pt dot whose colour meant nothing): a 30 pt circle of the accent at
+/// 14 % (22 % at night) with the symbol in the accent, 15 pt semibold — every accent is ≥ 3 : 1 on its own tint.
+/// Scales with the perk's text; its centre sits on the first line's middle.
+private struct PerkBadge: View {
+    let symbol: String
+    let tint: Color
+    @ScaledMetric(relativeTo: .callout) private var size: CGFloat = 30
+    @ScaledMetric(relativeTo: .callout) private var glyph: CGFloat = 15
+    /// The middle of a 16 pt line is about 5.5 pt above its baseline.
+    @ScaledMetric(relativeTo: .callout) private var lift: CGFloat = 5.5
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let lift = lift
+        Image(systemName: symbol)
+            .font(.system(size: glyph, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(Circle().fill(tint.opacity(scheme == .dark ? 0.22 : 0.14)))
+            .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + lift }
+            .accessibilityHidden(true)
+    }
+}
+
+/// T6: wraps one text at the narrowest width that still takes as many lines as it would at the full width, so its
+/// lines come out about even. A text that fits on its lines as it is keeps its own width.
+private struct BalancedLines: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let width = balancedWidth(text, available: proposal.width)
+        return CGSize(width: width, height: text.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+
+    private func balancedWidth(_ text: LayoutSubview, available: CGFloat?) -> CGFloat {
+        let ideal = text.sizeThatFits(.unspecified).width
+        guard let available, available.isFinite, ideal > available else { return ideal }
+        let lines = text.sizeThatFits(ProposedViewSize(width: available, height: nil)).height
+        var lo: CGFloat = 0, hi = available
+        for _ in 0..<12 {
+            let mid = (lo + hi) / 2
+            if text.sizeThatFits(ProposedViewSize(width: mid, height: nil)).height <= lines + 0.5 { hi = mid } else { lo = mid }
+        }
+        return min(available, hi.rounded(.up))
     }
 }
 

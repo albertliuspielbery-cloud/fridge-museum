@@ -23,7 +23,8 @@ struct RecentlyDeletedView: View {
                     empty
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
+                        // P1-10: 22 pt sides, 24 pt between the note and the prints.
+                        VStack(alignment: .leading, spacing: 24) {
                             Text("作品會在這裡保留 30 天，之後自動永久刪除。點選作品可以只復原或刪除其中幾件。")
                                 .font(.fmFootnote()).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -32,7 +33,7 @@ struct RecentlyDeletedView: View {
                                 ForEach(alive) { artwork in tile(artwork) }
                             }
                         }
-                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.horizontal, 22)
                         .padding(.vertical, 12)
                         .frame(maxWidth: 1000)
                         .frame(maxWidth: .infinity)
@@ -48,10 +49,11 @@ struct RecentlyDeletedView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("完成") }
+                    SheetBarButton(title: Text("完成"), role: .confirm) { dismiss() }
                 }
             }
         }
+        .kitchenSheet()
     }
 
     private func tile(_ artwork: Artwork) -> some View {
@@ -113,7 +115,7 @@ struct RecentlyDeletedView: View {
         }
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, Metrics.gutter)
+        .padding(.horizontal, 22)
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(Palette.wall.opacity(0.95).ignoresSafeArea(edges: .bottom))

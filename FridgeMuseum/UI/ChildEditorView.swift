@@ -57,6 +57,7 @@ struct ChildEditorView: View {
                         DatePicker("生日", selection: $birthday, in: ...Date(), displayedComponents: .date)
                     }
                 }
+                .kitchenListRows()
                 Section {
                     PhotosPicker(selection: $photoItem, matching: .images) {
                         Label("從照片選", systemImage: "photo.on.rectangle")
@@ -70,14 +71,18 @@ struct ChildEditorView: View {
                     }
                     .disabled(avatarData == nil)
                 } header: {
-                    Text("頭像")
+                    Text("頭像").kitchenListHeader()
                 } footer: {
-                    if app.sync.isActive {
-                        Text("頭像只存在你的裝置和你自己的 iCloud。")
-                    } else {
-                        Text("頭像只存在這支手機裡。")
+                    Group {
+                        if app.sync.isActive {
+                            Text("頭像只存在你的裝置和你自己的 iCloud。")
+                        } else {
+                            Text("頭像只存在這支手機裡。")
+                        }
                     }
+                    .kitchenListFooter()
                 }
+                .kitchenListRows()
                 Section {
                     HStack(spacing: 8) {
                         ForEach(Palette.avatarHexes, id: \.self) { hex in
@@ -95,26 +100,32 @@ struct ChildEditorView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("代表色")
+                    Text("代表色").kitchenListHeader()
                 }
+                .kitchenListRows()
                 if child != nil {
                     Section {
                         Button("刪除這位小朋友", role: .destructive) { confirmDelete = true }
                     } footer: {
-                        Text("作品不會被刪除，會移到「未分類」。")
+                        Text("作品不會被刪除，會移到「未分類」。").kitchenListFooter()
                     }
+                    .kitchenListRows()
                 }
             }
             .font(.fmCallout())
             .tint(Palette.teal)
+            .labelStyle(KitchenListLabelStyle())
+            .listSectionSpacing(20)
             .scrollContentBackground(.hidden)
-            .background(Palette.wall)
+            .background(Wallpaper())   // the same lit wall as Settings, which opens this sheet
             .fmNavigationTitle(child == nil ? Text("新增小朋友") : Text("編輯小朋友"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    SheetBarButton(title: Text("取消"), role: .cancel) { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("儲存", action: save)
+                    SheetBarButton(title: Text("儲存"), role: .confirm, action: save)
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -129,9 +140,12 @@ struct ChildEditorView: View {
                         photoCrop = nil
                     }
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { photoCrop = nil } }
+                        ToolbarItem(placement: .cancellationAction) {
+                            SheetBarButton(title: Text("取消"), role: .cancel) { photoCrop = nil }
+                        }
                     }
                 }
+                .kitchenSheet()
             }
             .sheet(isPresented: $showArtworkPicker) {
                 AvatarArtworkPicker(artworks: keptArtworks) { data in setAvatar(data) }
@@ -149,6 +163,7 @@ struct ChildEditorView: View {
                 }
             }
         }
+        .kitchenSheet()
     }
 
     private func setAvatar(_ data: Data?) {
@@ -220,7 +235,9 @@ struct AvatarArtworkPicker: View {
             .fmNavigationTitle(Text("選一件作品"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    SheetBarButton(title: Text("取消"), role: .cancel) { dismiss() }
+                }
             }
             .navigationDestination(item: $picked) { a in
                 AvatarCropView(imageData: a.renderedImageData ?? a.thumbnailData) { data in
@@ -229,6 +246,7 @@ struct AvatarArtworkPicker: View {
                 }
             }
         }
+        .kitchenSheet()
     }
 
     /// VoiceOver: the title, or 作品 + its date so untitled artworks can be told apart.
@@ -313,7 +331,7 @@ struct AvatarCropView: View {
                 if saving {
                     ProgressView()
                 } else {
-                    Button("使用", action: save).disabled(preview == nil)
+                    SheetBarButton(title: Text("使用"), role: .confirm, action: save).disabled(preview == nil)
                 }
             }
         }

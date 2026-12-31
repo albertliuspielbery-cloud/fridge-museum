@@ -124,7 +124,8 @@ struct BatchTagSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                // P1-10: 22 pt sides, 24 pt between blocks.
+                VStack(alignment: .leading, spacing: 24) {
                     Text("會加到選取的 \(count) 件作品，原本的標籤會保留。")
                         .font(.fmFootnote()).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -141,7 +142,8 @@ struct BatchTagSheet: View {
                     }
                     TagEditor(tags: $tags)
                 }
-                .padding(20)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.surface)
@@ -149,23 +151,20 @@ struct BatchTagSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("取消") }
-                        .tint(Palette.tealInk)
+                    SheetBarButton(title: Text("取消"), role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
+                    SheetBarButton(title: Text("套用"), role: .confirm) {
                         onApply(tags)
                         dismiss()
-                    } label: {
-                        Text("套用").font(.fmBody(true))
                     }
-                    .tint(Palette.tealInk)
                     .disabled(tags.isEmpty)
                 }
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.surface)
+        .kitchenSheet()
     }
 }
 
@@ -186,7 +185,8 @@ struct BatchDateSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                // P1-10: 22 pt sides, 24 pt between blocks.
+                VStack(alignment: .leading, spacing: 24) {
                     DatePicker(selection: $date, in: ...Date(), displayedComponents: .date) {
                         Text("作品日期")
                     }
@@ -201,29 +201,27 @@ struct BatchDateSheet: View {
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.muted)
                 }
-                .padding(20)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
             }
             .background(Palette.surface)
             .fmNavigationTitle(Text("日期"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("取消") }
-                        .tint(Palette.tealInk)
+                    SheetBarButton(title: Text("取消"), role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
+                    SheetBarButton(title: Text("套用"), role: .confirm) {
                         onApply(date)
                         dismiss()
-                    } label: {
-                        Text("套用").font(.fmBody(true))
                     }
-                    .tint(Palette.tealInk)
                 }
             }
         }
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.surface)
+        .kitchenSheet()
     }
 }
 
