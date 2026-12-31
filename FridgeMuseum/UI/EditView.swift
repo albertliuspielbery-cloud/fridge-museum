@@ -457,6 +457,9 @@ struct EditView: View {
     /// 對比 turns on or off.
     static func stageBottomInset(canPickParts: Bool) -> CGFloat { canPickParts ? 48 : 36 }
 
+    /// The fade at the bottom of the scrolling 調整 panel (and the room after its last control).
+    static let adjustFade: CGFloat = 32
+
     private var stage: some View {
         GeometryReader { geo in
             let top = Self.stageTopInset
@@ -1208,12 +1211,13 @@ struct EditView: View {
         case .adjust:
             if model.recipe.kind == .flat {
                 // Four controls: scroll inside the card so the artwork keeps most of the screen on small phones.
-                // UI polish phase 2: the last 20 pt fade out, so the row cut off at the bottom reads as "more below"
-                // instead of half a line; 20 pt of room after the last control lets it scroll clear of the fade.
+                // UI polish phase 2: the last 32 pt fade out, so the row cut off at the bottom reads as "more below"
+                // instead of half a line (at 20 pt the top half of 色彩鮮豔 still showed at about half strength);
+                // 32 pt of room after the last control lets it scroll clear of the fade.
                 ScrollView {
                     AdjustPanel(model: model)
                         .padding(.trailing, 2)
-                        .padding(.bottom, 20)
+                        .padding(.bottom, Self.adjustFade)
                 }
                 .scrollIndicators(.visible)
                 .frame(maxHeight: 236)
@@ -1221,7 +1225,7 @@ struct EditView: View {
                     VStack(spacing: 0) {
                         Rectangle()
                         LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 20)
+                            .frame(height: Self.adjustFade)
                     }
                 }
             } else {
