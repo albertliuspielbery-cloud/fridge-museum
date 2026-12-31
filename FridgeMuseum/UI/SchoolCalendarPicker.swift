@@ -43,6 +43,7 @@ struct SchoolCalendarPicker: View {
         .font(.fmCallout())
         .listSectionSpacing(20)
         .tint(Palette.teal)
+        .padSheetBottomFade()
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
         .fmNavigationTitle(Text("學期制度"))
