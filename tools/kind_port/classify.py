@@ -904,9 +904,15 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
             r = unsure('onTable', r['s'])             # (as in the middle of the photo: never a flat verdict by it)
         if not trusted:
             r = box_or_table(r, table)
-        if r['kind'] is None:
-            # fix/round4-kind: is the whole table empty, not only the sheet the outline is on (a craft beside it)?
+    if r['kind'] is None:
+        # fix/round4-kind: no verdict because of a table: is anything tall on it, not only under the outline (a sheet with a
+        # craft beside it)? The outline's ring may have been the table itself: then the middle of the photo knows it.
+        if table is not None:
             r['s']['emptyTable'] = evaluate(m, None, base, focal=focal, table=table)['kind'] != 'craft'
+        elif r['reason'] == 'outlineDisagrees':
+            whole = middle(m, base, focal)
+            if whole['s'].get('tableHeight') is not None:
+                r['s']['emptyTable'] = whole['kind'] is None
     if V15_TABLE_RULE:
         r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)
     return r

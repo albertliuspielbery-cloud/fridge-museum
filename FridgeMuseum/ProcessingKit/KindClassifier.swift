@@ -232,7 +232,10 @@ struct KindScores: Sendable, Equatable, Encodable {
             if !fallback.isEmpty {
                 out.append("outline rejected (\(fallback)) → middle of photo" + (fallbackCapped ? ", ask only" : ""))
             }
-            if !crossCheck.isEmpty { out.append("middle of photo says \(crossCheck) → no flat verdict") }
+            if !crossCheck.isEmpty {
+                let table = emptyTable && tableHeight == nil ? " (a table, nothing tall on it)" : ""
+                out.append("middle of photo says \(crossCheck)\(table) → no flat verdict")
+            }
             if outlineOnObject {
                 let cm = objectTopHeight.map { String(format: " ~%.1fcm", $0 * 100) } ?? ""
                 out.append("outline floats above the table\(cm) → an object's top, not a sheet")
@@ -755,10 +758,17 @@ enum KindClassifier {
             // (As in the middle of the photo: never a flat verdict by it.)
             if result.kind == .flat { result = .unsure("onTable", basis: .depth, scores: result.scores) }
             if !outlineTrusted { result = boxOrTable(result, table) }
-            if result.kind == nil {
-                // fix/round4-kind: is the whole table empty, not only the sheet the outline is on (a craft beside it)?
+        }
+        if result.kind == nil {
+            // fix/round4-kind: no verdict because of a table: is anything tall on it, not only under the outline (a sheet
+            // with a craft beside it)? The outline's ring may have been the table itself: then the middle of the photo
+            // knows it.
+            if let table {
                 let all = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base, on: table, focal: focal)
                 result.scores.emptyTable = all.kind != .craft
+            } else if result.reason == "outlineDisagrees" {
+                let whole = middle(map, outline: nil, outlineTrusted: outlineTrusted, base: base, focal: focal)
+                if whole.scores.tableHeight != nil { result.scores.emptyTable = whole.kind == nil }
             }
         }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }

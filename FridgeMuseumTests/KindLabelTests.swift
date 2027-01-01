@@ -61,6 +61,14 @@ struct KindLabelTests {
         #expect(KindLabels(["toy": 0.009]).scores.isEmpty)
     }
 
+    /// Both lists were chosen and reviewed name by name (tools/kind_eval): a change here needs new numbers there. The
+    /// Python port has its own copy (`check_labels.py` compares it with this file's source).
+    @Test func theTwoListsOfLabels() {
+        #expect(KindLabels.craftNames == ["toy", "origami", "statue", "jack_o_lantern", "pumpkin", "easter_egg",
+                                          "christmas_decoration", "gingerbread", "snowman"])
+        #expect(KindLabels.flatNames == ["illustrations", "painting", "graffiti", "document"])
+    }
+
     @Test func thresholds() {
         #expect(KindLabels(["toy": 0.2]).showsObject && !KindLabels(["toy": 0.19]).showsObject)
         #expect(!KindLabels(["toy": 0.4, "illustrations": 0.4]).showsObject)          // as much a picture: no
