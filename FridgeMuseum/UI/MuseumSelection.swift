@@ -34,6 +34,8 @@ struct MuseumSelectionBar: View {
 
     /// The bar's own width, whatever is in it.
     @State private var width: CGFloat = 0
+    /// The symbols are not equally tall; the words under them stand on one line (also while 存到手機 shows its spinner).
+    @ScaledMetric(relativeTo: .title3) private var symbolHeight: CGFloat = 26
     private static let side: CGFloat = 8
 
     var body: some View {
@@ -83,7 +85,7 @@ struct MuseumSelectionBar: View {
         Button(action: onSave) {
             if saving {
                 VStack(spacing: 4) {
-                    ProgressView()
+                    ProgressView().frame(height: symbolHeight)
                     Text("存到手機").font(.fmCaption(true)).lineLimit(1)
                 }
                 .foregroundStyle(Palette.ink)
@@ -102,6 +104,7 @@ struct MuseumSelectionBar: View {
         VStack(spacing: 4) {
             Image(systemName: systemImage)
                 .font(.system(.title3, weight: .semibold))
+                .frame(height: symbolHeight)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.fmCaption(true))

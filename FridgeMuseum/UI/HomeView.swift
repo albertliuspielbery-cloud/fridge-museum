@@ -23,8 +23,9 @@ struct HomeView: View {
     private enum PadHome { case portrait, landscape }
 
     private var pad: PadHome? {
-        // Before the first measurement on an iPad, start with the portrait layout instead of flashing the phone one.
-        if homeSize == .zero { return horizontalSizeClass == .regular ? .portrait : nil }
+        // Before the first measurement on an iPad (or a first one without any height), start with the portrait layout
+        // instead of flashing the phone one.
+        if homeSize.height <= 0 { return horizontalSizeClass == .regular ? .portrait : nil }
         guard horizontalSizeClass == .regular, homeSize.width >= 700 else { return nil }
         return homeSize.width >= 1100 && homeSize.width > homeSize.height ? .landscape : .portrait
     }
@@ -38,8 +39,6 @@ struct HomeView: View {
     private var padSizes: PadSizes { .make(landscape: pad == .landscape, room: room ?? 0) }
     let open: (Route) -> Void
     let showSettings: () -> Void
-    /// Tells RootView where its celebration banner goes on this screen (`bannerSpot`).
-    @Binding var bannerTop: CGFloat?
 
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var modelContext
@@ -79,6 +78,11 @@ struct HomeView: View {
     /// line leaves with the first work, just when the banner comes). Something was kept, so that line is never there.
     private var bannerSpot: CGFloat? {
         pad == nil && !isScrolled ? Self.phoneTop + Self.titleRow + phoneGap : nil
+    }
+
+    /// Tells RootView, which draws the banner.
+    private func placeBanner() {
+        if app.homeBannerTop != bannerSpot { app.homeBannerTop = bannerSpot }
     }
 
     private var museum: [Artwork] {
@@ -160,9 +164,10 @@ struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0 }
         }
         .toolbar(.hidden, for: .navigationBar)
-        // Not onChange: of two changes in one frame (an iPad's first layout, a window that changes its size) it leaves out
-        // the second, and the iPad kept the phone's spot.
-        .task(id: bannerSpot) { bannerTop = bannerSpot }
+        // Again with every banner: of two changes in one frame (a window that changes its size) onChange leaves out the
+        // second, and an iPad once kept the phone's place.
+        .onChange(of: bannerSpot, initial: true) { placeBanner() }
+        .onChange(of: app.toast) { placeBanner() }
         .onChange(of: app.captureKind) { app.persistPreferences() }
         .onChange(of: app.cameraRequest) { showCamera = true }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems, maxSelectionCount: 10, matching: .images)

@@ -21,14 +21,12 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The toast banner's bottom edge, from the top of the window, for the fade behind it (P1-6).
     @State private var toastBottom: CGFloat = 0
-    /// Where the phone's home wants the celebration banner (HomeView.bannerSpot); nil: the usual place.
-    @State private var homeBannerTop: CGFloat?
 
     var body: some View {
         @Bindable var app = app
         @Bindable var family = app.family
         NavigationStack(path: $path) {
-            HomeView(open: open, showSettings: { showSettings = true }, bannerTop: $homeBannerTop)
+            HomeView(open: open, showSettings: { showSettings = true })
                 .inkBackButton()   // iOS 26+: the back chevron in ink, not black (Theme.swift)
                 .navigationDestination(for: Route.self) { route in
                     Group {
@@ -159,7 +157,7 @@ struct RootView: View {
     }
 
     /// The phone's home is showing, unscrolled: where its freezer door starts (HomeView.bannerSpot).
-    private var homeSpot: CGFloat? { path.isEmpty ? homeBannerTop : nil }
+    private var homeSpot: CGFloat? { path.isEmpty ? app.homeBannerTop : nil }
 
     /// Full Version and never asked: explain iCloud sync once, on the home screen with nothing else open.
     private func offerSyncIntroIfNeeded() {

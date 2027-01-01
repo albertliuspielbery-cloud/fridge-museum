@@ -54,6 +54,9 @@ final class AppModel {
     var sessionArtworkIDs: [UUID] = []
     var processingIDs: Set<UUID> = []
     var toast: ToastMessage?
+    /// Where the home wants 已掛上冰箱！, from the top of the safe area: on the phone's freezer door (HomeView.bannerSpot).
+    /// nil: the banner's usual place (an iPad, a scrolled home).
+    var homeBannerTop: CGFloat?
     /// The paywall RootView presents. Setting one also tells 1.6 評分提示 (no rating prompt for the rest of this
     /// launch) — here, so every way the paywall opens (keep / save gate, Settings, iCloud row) is covered once.
     var paywall: PaywallRequest? {
