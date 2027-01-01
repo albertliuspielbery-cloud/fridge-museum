@@ -178,11 +178,32 @@ def _cues(r, js, current):
         area=fg.get("area", 0), fill=fg.get("fill", 0), sides=fg.get("touchedSides", 0), n=fg.get("instances", 0),
         iou=fg.get("iouWithQuad"), mid=fg.get("centralShare"), doc=fg.get("iouWithDocument"),
         quadFit=fg.get("quadFit"), quadAspect=fg.get("quadAspect"))
-    cues = K.image_cues(current, pd, f)
+    # the app measures the foreground only where it can matter; its test tools export it always (`withAllCues`)
+    if not ((pd["guess"] or pd["method"] == "detector") if current == "flat" else not pd["guess"]):
+        f = None
+    cues = K.image_cues(current, pd, f, labels=labels_of(js))
     final = K.combine(r, cues)
     if final is cues:
         return dict(cues, s=r.get("s", {}), depth=f"{r['kind'] or 'unsure'} ({r['reason']})")
     return r
+
+
+def labels_of(js):
+    """Vision's labels in the export ({name: score}), or None (exported before fix/kind-labels, or none to be had)."""
+    listed = ((js or {}).get("scores") or {}).get("labels")
+    if not isinstance(listed, list):
+        return None
+    return {str(x.get("name")): float(x.get("score") or 0) for x in listed if isinstance(x, dict)}
+
+
+def labels_text(js, n=5):
+    """"勞作 0.88 畫作 0.03：toy 0.88、blocks 0.86…" for the table."""
+    labels = labels_of(js)
+    if labels is None:
+        return ""
+    craft, flat = K.label_evidence(labels)
+    top = sorted(labels.items(), key=lambda t: -t[1])[:n]
+    return f"勞作 {craft:.2f} 畫作 {flat:.2f}：" + "、".join(f"{k} {v:.2f}" for k, v in top)
 
 
 def outcome(r, current):
@@ -396,7 +417,7 @@ def _judge_file(folder, name, row, labels, current, out, want_preview, dump_xmp)
     row.update(結果=text, 信心=f"{r['conf']:.2f}", 理由=r["reason"], 依據=r.get("basis", "depth"),
                外框=("—" if info["quad"] is None else
                      f"{(js.get('paper') or {}).get('method', '?')} {quad_area(info['quad']) * 100:.0f}%"),
-               主要分數=scores_text(r), _final=final, _r=r)
+               主要分數=scores_text(r), 標籤=labels_text(js), _final=final, _r=r)
     if read is not None:
         row.update(深度=f"{read.disparity.shape[1]}x{read.disparity.shape[0]} {read.accuracy or ''}".strip(),
                    自檢=self_check(read, info, js), 方向=read.orientation_source)
@@ -427,9 +448,9 @@ def _judge_file(folder, name, row, labels, current, out, want_preview, dump_xmp)
             row["預覽"] = f"（失敗：{e}）"
 
 
-COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "依據", "深度", "外框", "主要分數", "App", "一致", "自檢", "方向",
+COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "依據", "深度", "外框", "主要分數", "標籤", "App", "一致", "自檢", "方向",
            "正確答案", "對錯", "預覽"]
-MD_COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "主要分數", "App", "一致", "自檢", "正確答案", "對錯"]
+MD_COLUMNS = ["檔名", "拍成", "結果", "信心", "理由", "主要分數", "標籤", "App", "一致", "自檢", "正確答案", "對錯"]
 
 
 def summary(rows, labels):

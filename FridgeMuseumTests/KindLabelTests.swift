@@ -184,7 +184,8 @@ struct KindLabelTests {
         let urls = try DiagnosticsExport.write(original: Data([0xFF, 0xD8, 0xFF, 0xE0]), artworkID: UUID(), kindNow: .flat,
                                                suggestion: s, capture: nil, detection: S.middle1.paper, device: "iPad16,1",
                                                app: "test", system: "iPadOS", directory: dir)
-        let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: urls[1])) as? [String: Any])
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: urls[1]))
+        let json = try #require(object as? [String: Any])
         let listed = try #require((json["scores"] as? [String: Any])?["labels"] as? [[String: Any]])
         #expect(listed.first?["name"] as? String == "toy" && listed.first?["score"] as? Double == 0.88)
     }
@@ -200,7 +201,8 @@ struct KindLabelProcessorTests {
         ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
         ctx.setFillColor(CGColor(srgbRed: 0.9, green: 0.2, blue: 0.2, alpha: 1))
         ctx.fillEllipse(in: CGRect(x: 300, y: 200, width: 200, height: 180))
-        return try #require(ImageEncoding.jpegData(try #require(ctx.makeImage()), quality: 0.9))
+        let image = try #require(ctx.makeImage())
+        return try #require(ImageEncoding.jpegData(image, quality: 0.9))
     }
 
     @Test func noLabelsInTheSimulator() async throws {
