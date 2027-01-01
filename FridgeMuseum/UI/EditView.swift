@@ -349,6 +349,11 @@ struct EditView: View {
         } else if diagnosticsOn, showsKindScores, kindDiagnostics == nil {
             kindDiagnostics = await model.fullKindSuggestion()
         }
+        // 測試工具: the card and the export get every cue, also those the answer didn't need.
+        if diagnosticsOn, showsKindScores, !Task.isCancelled, let known = kindDiagnostics {
+            let scores = await model.withAllCues(known.scores)
+            kindDiagnostics?.scores = scores
+        }
     }
 
     /// 測試工具: the original exactly as stored (with its depth map) + a JSON of how it was taken and what the check said.

@@ -159,6 +159,11 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// The brightness detector's own score (0…1), when it produced an outline.
     var paperScore: Double?
     var foreground: ForegroundCues?
+    /// fix/kind-labels: Vision's labels for the photo, best first (`KindLabels.exported`) — when the cues used them, and
+    /// always with the test tools on. Older exports don't have them.
+    var labels: [KindLabels.Label]?
+    /// …and how long Vision took for them (the first photo also loads its model).
+    var labelMilliseconds: Double?
 
     /// The diagnostics card's lines (plain ASCII-ish, no localization: owner's test tool).
     var lines: [String] {
@@ -242,6 +247,12 @@ struct KindScores: Sendable, Equatable, Encodable {
             if let fit = f.quadFit, let r = f.quadAspect { line += String(format: " quad %.2f %.2f:1", fit, r) }
             if let o = f.overlap(quadArea: paperArea) { line += String(format: " out %.2f unc %.2f", o.outside, o.uncovered) }
             out.append(line)
+        }
+        if let labels {
+            let l = KindLabels(Dictionary(labels.map { ($0.name, $0.score) }, uniquingKeysWith: max))
+            let top = labels.prefix(6).map { String(format: "%@ %.2f", $0.name, $0.score) }.joined(separator: ", ")
+            let time = labelMilliseconds.map { String(format: " · %.0f ms", $0) } ?? ""
+            out.append(String(format: "labels craft %.2f flat %.2f%@ · ", l.craft, l.flat, time) + (top.isEmpty ? "none" : top))
         }
         return out
     }
@@ -1128,37 +1139,72 @@ enum KindClassifier {
     /// is an object on it or beside it, not it (`looksLikeObjectOnTable`), or an object it only half covers
     /// (`looksLikeObjectAcrossOutline`). Craft capture: Vision's document outline found a sheet, and the foreground is
     /// that sheet.
+    ///
+    /// fix/kind-labels: with Vision's `labels` (nil: none to be had, then exactly the rules above) the same questions are
+    /// dropped when the photo is clearly a picture or a paper, and two more are asked about a flat capture no sheet was
+    /// found in by Vision: the photo shows a made thing (`objectLabels`), or nothing like a picture at all and one plain
+    /// object (`noPictureLabels`). A craft capture is also asked about when it is clearly a picture (`pictureLabels`), and
+    /// never when it shows a made thing.
     static func imageCues(current: ArtworkKind, paper: PaperDetection?, foreground: ForegroundCues?,
-                          scores: KindScores = KindScores()) -> KindSuggestion {
+                          labels: KindLabels? = nil, scores: KindScores = KindScores()) -> KindSuggestion {
         var s = scores
         s.foreground = foreground
+        if let labels {
+            s.labels = labels.exported
+            s.labelMilliseconds = labels.milliseconds
+        }
         if let paper {
             s.paper = paper.isGuess ? "guess" : paper.method.rawValue
             s.paperArea = paper.isGuess ? 0 : paper.quad.area
             if s.paperScore == nil { s.paperScore = paper.detectorScore }
         }
+        func ask(_ kind: ArtworkKind, _ reason: String) -> KindSuggestion {
+            KindSuggestion(kind: kind, confidence: 0.6, basis: .imageCues, reason: reason, scores: s)
+        }
         switch current {
         case .flat:
-            guard let paper, let f = foreground else { return .unsure("noCue", basis: .imageCues, scores: s) }
-            if paper.isGuess {
-                // (12/11 round 7: not a flat rectangular thing — `looksLikeASheet`.)
-                if f.area >= 0.03, f.area <= 0.6, f.touchedSides <= 1, f.fill < 0.62, f.instances <= 3, !f.looksLikeASheet {
-                    return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectNoSheet", scores: s)
-                }
-            } else if looksLikeObjectOnTable(paper: paper, foreground: f) {
-                return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectOnTable", scores: s)
-            } else if looksLikeObjectAcrossOutline(paper: paper, foreground: f) {
-                return KindSuggestion(kind: .craft, confidence: 0.6, basis: .imageCues, reason: "objectAcrossOutline", scores: s)
+            guard let paper else { return .unsure("noCue", basis: .imageCues, scores: s) }
+            if let shape = foreground.flatMap({ objectShape(paper: paper, foreground: $0) }) {
+                if let labels, labels.showsPicture { return .unsure("pictureLabels", basis: .imageCues, scores: s) }
+                return ask(.craft, shape)
+            }
+            if let labels, labelsMayAsk(current: .flat, paper: paper) {
+                if labels.showsObject { return ask(.craft, "objectLabels") }
+                if labels.showsNoPicture, let f = foreground, looksLikeOneThing(f) { return ask(.craft, "noPictureLabels") }
             }
         case .craft:
-            guard let paper, !paper.isGuess, paper.method == .vision, paper.quad.area >= 0.2 else {
-                return .unsure("noCue", basis: .imageCues, scores: s)
+            if let labels, labels.showsObject { break }
+            if let paper, !paper.isGuess, paper.method == .vision, paper.quad.area >= 0.2,
+               foreground == nil || (foreground?.iouWithQuad ?? 0) >= 0.8 {
+                return ask(.flat, "sheetOnly")
             }
-            if foreground == nil || (foreground?.iouWithQuad ?? 0) >= 0.8 {
-                return KindSuggestion(kind: .flat, confidence: 0.6, basis: .imageCues, reason: "sheetOnly", scores: s)
-            }
+            if let labels, labels.clearlyPicture { return ask(.flat, "pictureLabels") }
         }
         return .unsure("noCue", basis: .imageCues, scores: s)
+    }
+
+    /// The geometry's word for a thing (flat capture), or nil: `objectNoSheet`, `objectOnTable`, `objectAcrossOutline`.
+    private static func objectShape(paper: PaperDetection, foreground f: ForegroundCues) -> String? {
+        if paper.isGuess {
+            // (12/11 round 7: not a flat rectangular thing — `looksLikeASheet`.)
+            return f.area >= 0.03 && f.area <= 0.6 && f.touchedSides <= 1 && f.fill < 0.62 && f.instances <= 3
+                && !f.looksLikeASheet ? "objectNoSheet" : nil
+        }
+        if looksLikeObjectOnTable(paper: paper, foreground: f) { return "objectOnTable" }
+        return looksLikeObjectAcrossOutline(paper: paper, foreground: f) ? "objectAcrossOutline" : nil
+    }
+
+    /// fix/kind-labels: whether Vision's labels can change the answer — not for a flat capture whose sheet Vision found
+    /// (that is a sheet: the rule of every round so far; 5 in 100 public craft photos have such an outline).
+    static func labelsMayAsk(current: ArtworkKind, paper: PaperDetection) -> Bool {
+        current == .craft || paper.isGuess || paper.method != .vision
+    }
+
+    /// `noPictureLabels`: one plain thing in the photo — not a busy scene, not the whole frame, not a sheet.
+    static let oneThingMinArea = 0.02
+    static let oneThingMaxArea = 0.7
+    static func looksLikeOneThing(_ f: ForegroundCues) -> Bool {
+        f.area >= oneThingMinArea && f.area <= oneThingMaxArea && f.touchedSides <= 2 && f.instances <= 4 && !f.looksLikeASheet
     }
 
     /// `looksLikeObjectOnTable`: Vision's foreground is at least this share of the photo (a small box seen at 0.5×)…

@@ -1,0 +1,48 @@
+# 畫作／勞作「沒有深度」判斷的離線評估（tools/kind_eval，只用公開授權的照片）。開發用，平常不用按。
+# - 只能手動跑（Actions → Kind Eval → Run workflow），推送不會觸發。
+# - App 真正的 ProcessingKit 編成 macOS 命令列工具，在一般的 macOS 雲端電腦上用 Vision 跑，只輸出數字。
+# - 照片在執行時下載到暫存資料夾，跑完就丟；不進 repo、不進 artifact，log 只有編號、類別、數字。
+# - 擁有者的照片絕對不能放進來（公開 repo 的 log 和 artifact 任何人都看得到）。
+# 怎麼讀結果：HANDOFF 第 4 節「沒有深度時看 Vision 標籤」。
+name: Kind Eval
+on:
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: 'manifest.tsv 的組別，逗號分開。預設只有 Open Images 的照片，約 20 分鐘；清空＝全部 1,628 張，Commons 限流，要一個半小時以上'
+        default: 'childart,drawctx,drawnoctx,handwr,blocks,stuffed,jack,ginger,figure,origami,craft,doll'
+      mac:
+        description: 'macOS 機器（系統版本不同，Vision 的分數可能不同）'
+        default: 'macos-26'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kind-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    name: 跑判斷
+    runs-on: ${{ inputs.mac }}     # 只用一台：整個帳號同時只有 5 台 Mac
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - name: 編譯
+        run: tools/kind_eval/build.sh build/kind-eval
+      - name: 下載公開照片到暫存資料夾
+        env:
+          GROUPS_ONLY: ${{ inputs.groups }}
+        run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --groups "$GROUPS_ONLY"
+      - name: 合成「畫作放在桌上」的照片
+        run: |
+          python3 -m pip install -q --break-system-packages pillow numpy
+          python3 tools/kind_eval/compose.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv"
+      - name: 跑判斷（只印數字）
+        run: |
+          build/kind-eval info | grep -E '^#(os|classify)'
+          build/kind-eval run "$RUNNER_TEMP/photos.tsv"
+      - name: 丟掉照片
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv"
