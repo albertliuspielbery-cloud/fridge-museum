@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import Testing
 import UIKit
@@ -50,29 +51,71 @@ struct LayoutThreadRuleTests {
         #expect(sources.uses(of: ["Canvas", "List"]) == ["D.swift:3: Canvas in framed", "D.swift:3: List in lines"])
     }
 
-    /// The same with the real card: its lines break for the first time in the middle of an animation.
+    /// The same with the real card. Something moves (as the banner does when it comes in), so SwiftUI draws the frames on
+    /// its display link's own thread; the cards get narrower meanwhile, one step at a time, and their lines break for the
+    /// first time there.
     @MainActor
-    @Test func aPlacardMayGetNarrowerWhileItAnimates() async throws {
+    @Test func aPlacardMayGetNarrowerWhileSomethingMoves() async throws {
         struct Screen: View {
+            let passes: Passes
+            @State private var moved = false
             @State private var width: CGFloat = 340
 
             var body: some View {
                 VStack {
+                    Color.teal.frame(width: 12, height: 12).offset(x: moved ? 120 : -120)
                     ForEach(0..<8, id: \.self) { i in
-                        Placard(title: "氣球派對", lines: ["小明 · 5歲\(i)個月 · 彩色筆、紙"], compact: true)
-                            .frame(width: width - CGFloat(i) * 6)
+                        Watched(passes: passes) {
+                            Placard(title: "氣球派對", lines: ["小明 · 5歲\(i)個月 · 彩色筆、紙"], compact: true)
+                        }
+                        .frame(width: width - CGFloat(i) * 6)
                     }
                 }
-                .onAppear { withAnimation(.linear(duration: 0.5)) { width = 130 } }
+                .task {
+                    withAnimation(.linear(duration: 1.6)) { moved = true }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    while width > 120 {
+                        width -= 11
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
+                }
             }
         }
+        let passes = Passes()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Screen())
+        window.rootViewController = UIHostingController(rootView: Screen(passes: passes))
         window.isHidden = false
-        try await Task.sleep(for: .milliseconds(900))
+        try await Task.sleep(for: .milliseconds(1900))
         #expect(!window.isHidden)   // and the app is still here
         window.isHidden = true
+        print("Layout passes: \(passes.count(onMain: true)) on the main thread, \(passes.count(onMain: false)) on another")
+    }
+}
+
+/// Where a layout ran.
+private final class Passes: Sendable {
+    private let counts = OSAllocatedUnfairLock(initialState: [Bool: Int]())
+
+    func note() {
+        let main = pthread_main_np() == 1
+        counts.withLock { $0[main, default: 0] += 1 }
+    }
+
+    func count(onMain main: Bool) -> Int { counts.withLock { $0[main] ?? 0 } }
+}
+
+/// Its content, and a note of every pass.
+private struct Watched: Layout {
+    let passes: Passes
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        passes.note()
+        return subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
     }
 }
 
