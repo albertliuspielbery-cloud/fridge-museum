@@ -135,9 +135,9 @@ struct SharedRowLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let widths = widths(subviews, in: proposal.width)
-        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-        return CGSize(width: widths.reduce(0, +), height: heights.max() ?? 0)
+        let each = widths(subviews, in: proposal.width)
+        let heights = zip(subviews, each).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+        return CGSize(width: each.reduce(0, +), height: heights.max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

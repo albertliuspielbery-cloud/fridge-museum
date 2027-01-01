@@ -543,7 +543,7 @@ struct HomePageLayoutTests {
         var foot = false
         var seen = Seen()
 
-        private func seen(_ name: String, _ view: some View) -> some View {
+        private func watched(_ name: String, _ view: some View) -> some View {
             view.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("page")).minY } action: { seen.tops[name] = $0 }
         }
 
@@ -559,13 +559,13 @@ struct HomePageLayoutTests {
                         ForEach(0..<works, id: \.self) { i in
                             WorkCellLayout(aspect: 1 / 1.414, gap: 12) {
                                 Color.clear
-                                seen("placard \(i)", Color.clear.frame(height: 51))
+                                watched("placard \(i)", Color.clear.frame(height: 51))
                             }
                             .doorPiece(.work(aspect: 1 / 1.414))
                         }
                         if foot {
-                            seen("museum", Color.clear.frame(height: 57)).doorPiece(.museum)
-                            seen("tips", Color.clear.frame(height: 52)).doorPiece(.tips)
+                            watched("museum", Color.clear.frame(height: 57)).doorPiece(.museum)
+                            watched("tips", Color.clear.frame(height: 52)).doorPiece(.tips)
                         }
                     }
                 }

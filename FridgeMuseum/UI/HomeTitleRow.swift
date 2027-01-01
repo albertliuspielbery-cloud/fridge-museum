@@ -49,34 +49,38 @@ struct HomeTitleRow: View {
 /// The magnets on the leading side, the capsule (if there is one) on the trailing side, both centred on one line; as wide
 /// as it is offered, in one pass (TitleRowFit).
 struct TitleRowLayout: Layout {
-    /// The capsule's widths: its name fits any width but 0.
-    private func widths(_ capsule: LayoutSubview) -> (named: CGFloat, avatar: CGFloat) {
-        (capsule.sizeThatFits(.unspecified).width, capsule.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width)
+    private struct Row {
+        var magnets = CGSize.zero
+        var capsule = CGSize.zero
+        var gap: CGFloat = 0
     }
 
-    private func sizes(_ width: CGFloat?, _ subviews: Subviews) -> (magnets: CGSize, capsule: CGSize, gap: CGFloat) {
-        guard let magnets = subviews.first else { return (.zero, .zero, 0) }
+    /// A point to spare, so the look a width was made for always fits it.
+    private func offer(_ width: CGFloat) -> ProposedViewSize { ProposedViewSize(width: width + 1, height: nil) }
+
+    private func row(_ width: CGFloat?, _ subviews: Subviews) -> Row {
+        guard let magnets = subviews.first else { return Row() }
         guard subviews.count > 1 else {
-            return (magnets.sizeThatFits(ProposedViewSize(width: width, height: nil)), .zero, 0)
+            return Row(magnets: magnets.sizeThatFits(ProposedViewSize(width: width, height: nil)))
         }
-        let natural = magnets.sizeThatFits(.unspecified)
-        guard let width else { return (natural, subviews[1].sizeThatFits(.unspecified), TitleRowFit.gap) }
-        let capsule = widths(subviews[1])
-        let plan = TitleRowFit.make(width: width, magnets: natural.width, named: capsule.named, avatar: capsule.avatar)
-        return (magnets.sizeThatFits(ProposedViewSize(width: plan.magnets, height: nil)),
-                subviews[1].sizeThatFits(ProposedViewSize(width: plan.capsule, height: nil)), TitleRowFit.gap)
+        let capsule = subviews[1], natural = magnets.sizeThatFits(.unspecified), named = capsule.sizeThatFits(.unspecified)
+        guard let width else { return Row(magnets: natural, capsule: named, gap: TitleRowFit.gap) }
+        let avatar = capsule.sizeThatFits(ProposedViewSize(width: 0, height: nil))   // nothing fits: its last look
+        let plan = TitleRowFit.make(width: width, magnets: natural.width, named: named.width, avatar: avatar.width)
+        return Row(magnets: magnets.sizeThatFits(ProposedViewSize(width: plan.magnets, height: nil)),
+                   capsule: capsule.sizeThatFits(offer(plan.capsule)), gap: TitleRowFit.gap)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let row = sizes(proposal.width, subviews)
-        let least = row.magnets.width + row.gap + row.capsule.width
-        return CGSize(width: max(least, proposal.width ?? least), height: max(row.magnets.height, row.capsule.height))
+        let parts = row(proposal.width, subviews)
+        let least = parts.magnets.width + parts.gap + parts.capsule.width
+        return CGSize(width: max(least, proposal.width ?? least), height: max(parts.magnets.height, parts.capsule.height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let row = sizes(bounds.width, subviews)
-        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(row.magnets))
+        let parts = row(bounds.width, subviews)
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: offer(parts.magnets.width))
         guard subviews.count > 1 else { return }
-        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(row.capsule))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: offer(parts.capsule.width))
     }
 }
