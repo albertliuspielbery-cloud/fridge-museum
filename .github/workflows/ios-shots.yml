@@ -27,18 +27,18 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-shots
+  group: ios-shots-26-type-ipad
   cancel-in-progress: true
 
 jobs:
   shots:
     name: 模擬器截圖
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - name: 用 Xcode 27
-        run: ci/select_xcode.sh
+        run: XCODE_MAJOR=26 ci/select_xcode.sh
       - name: 產生 Xcode 專案（XcodeGen）
         run: |
           brew install xcodegen
@@ -114,7 +114,7 @@ jobs:
             for f in *.png; do echo "- [$f]($f)"; done
           } > README.md
           git init -q
-          OUT=ci-shots; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
+          OUT=ci-shots-26-type-ipad; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
           git checkout -q -b "$OUT"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
