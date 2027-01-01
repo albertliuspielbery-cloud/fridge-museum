@@ -8,8 +8,9 @@ Chiron GoRound TC is a variable font (wght 200–900); we instance it to static 
 
 Usage: python3 tools/subset_fonts.py <Huninn-Regular.ttf> <ChironGoRoundTC[wght].ttf> <out dir> <repo root>
        python3 tools/subset_fonts.py --punctuation <dir with the bundled .ttf files>
-       (only redoes `full_width_punctuation` on files this script already made, in place; nothing else changes)
+       (only redoes the punctuation on files this script already made, in place; nothing else changes)
 """
+import copy
 import glob
 import os
 import sys
@@ -18,16 +19,17 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 
-def full_width_punctuation(font, chars="，。、；：", advance=1000):
+MARKS = "，。、；："
+
+
+def full_width_punctuation(font, chars=MARKS, advance=1000):
     """Taiwan's ，。、；： : a full em wide, the mark in the middle. Both source fonts draw them like that (within about
     12 units); this makes it exact, so running this script again gives the files in the repo.
 
-    Up to 1.6 this step narrowed the five to 540 ("處理 ， 不會" looked loose in running UI text). It never worked
-    everywhere: when a text carries a Chinese language tag, Core Text lays these marks out on a full em again, whatever
-    the font's own advance is. SwiftUI's `Text("…")` (LocalizedStringKey) is tagged, `Text(verbatim:)` and
-    `Text(String)` are not — so one screen showed both widths, and every line moved to a String for its line breaks
-    (CJKType, ClauseText…) turned narrow. With the font at a full em, both agree (PunctuationWidthTests).
-    Don't narrow them here again; a line that gets too long is a line-break question (Theme.swift, CJKType)."""
+    Up to 1.6 this step narrowed them to 540, because running text looked loose ("處理 ， 不會"). That was the missing
+    half-width forms below, not the width: a text with a Chinese language (SwiftUI's `Text("…")`) came out at 540 + half
+    an em, about right, and every `Text(String)` at 540 — two widths on one screen. Don't narrow them again; a line that
+    gets too long is a line-break question (Theme.swift, CJKType)."""
     cmap = font.getBestCmap()
     glyf, hmtx = font["glyf"], font["hmtx"]
     for ch in chars:
@@ -44,12 +46,50 @@ def full_width_punctuation(font, chars="，。、；：", advance=1000):
         hmtx[name] = (advance, g.xMin)
 
 
+def half_width_forms(font, chars=MARKS + "！？"):
+    """The same marks in the middle of half an em, as the font's half-width forms (GSUB `hwid`).
+
+    How iOS sets a mark in a text that has a Chinese language (measured on 26.5 and 27.2): it takes the half-width form
+    from the font and puts a quarter of an em on each side — one em in all. A mark without a half-width form keeps its
+    own width and gets the two quarters as well: Chiron has none for ，。、 and Huninn none for ，；：！？, so those took an
+    em and a half. Forms that are there can be drawn differently (Chiron's ；： sit lower than the full-width ones), so all
+    of them get the full-width mark itself: with a language or without, the text looks the same (PunctuationWidthTests).
+    PingFang has these forms, which is why only the bundled fonts showed it."""
+    cmap = font.getBestCmap()
+    glyf, hmtx, vmtx, gsub = font["glyf"], font["hmtx"], font["vmtx"], font["GSUB"].table
+    lookups = {i for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "hwid" for i in r.Feature.LookupListIndex}
+    tables = [getattr(t, "ExtSubTable", t) for i in sorted(lookups) for t in gsub.LookupList.Lookup[i].SubTable]
+    forms = [t for t in tables if t.LookupType == 1]
+    assert forms, "no hwid substitutions to add to"
+    for ch in chars:
+        name = cmap.get(ord(ch))
+        if not name:
+            continue
+        em = hmtx[name][0]
+        half = copy.deepcopy(glyf[name])
+        half.coordinates.translate((-em // 4, 0))
+        half.recalcBounds(glyf)
+        assert half.xMin >= 0 and half.xMax <= em // 2, f"{ch} doesn't fit half an em"
+        now = next((t.mapping[name] for t in forms if name in t.mapping), None)
+        if now and hmtx[now][0] == em // 2 and glyf[now].coordinates == half.coordinates:
+            continue   # done by an earlier run
+        new = name + ".half"
+        font.setGlyphOrder(font.getGlyphOrder() + [new])
+        glyf[new] = half
+        hmtx[new] = (em // 2, half.xMin)
+        vmtx[new] = vmtx[name]
+        for t in forms:
+            t.mapping.pop(name, None)
+        forms[0].mapping[name] = new
+
+
 if sys.argv[1:2] == ["--punctuation"]:
     for path in sorted(glob.glob(os.path.join(sys.argv[2], "*.ttf"))):
         f = TTFont(path, recalcTimestamp=False)
         full_width_punctuation(f)
+        half_width_forms(f)
         f.save(path)
-        print(f"{os.path.basename(path)}: ，。、；： full width")
+        print(f"{os.path.basename(path)}: {MARKS} full width, with half-width forms")
     sys.exit()
 
 huninn, chiron, out, repo = sys.argv[1:5]
@@ -87,6 +127,7 @@ def run(font, dst):
     sub.populate(text=text)
     sub.subset(font)
     full_width_punctuation(font)
+    half_width_forms(font)
     font.save(dst)
     print(f"{os.path.basename(dst)}: {os.path.getsize(dst) / 1e6:.2f} MB")
 

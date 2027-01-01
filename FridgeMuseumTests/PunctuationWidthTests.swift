@@ -4,18 +4,21 @@ import Testing
 import UIKit
 @testable import FridgeMuseum
 
-/// UI round 4: Chinese punctuation is full width everywhere. ，。、；： used to be narrowed to 540 in the bundled fonts
-/// (tools/subset_fonts.py), but a text with a Chinese language tag — SwiftUI's `Text("…")` — was laid out with them on a
-/// full em all the same, and one without a tag — `Text(verbatim:)`, `Text(String)` — wasn't, so both widths showed on one
-/// screen. Now the fonts themselves have a full em with the mark in the middle.
+/// UI round 4: Chinese punctuation is a full em everywhere, the mark in the middle (tools/subset_fonts.py).
+/// SwiftUI's `Text("…")` carries its language and `Text(String)` doesn't. For a text with a Chinese language iOS takes the
+/// font's half-width form (`hwid`) of a mark and adds a quarter of an em on each side; without such a form the two
+/// quarters came on top of the mark's own width, so one screen showed two widths. The bundled fonts have the forms now.
 @MainActor
 struct PunctuationWidthTests {
     nonisolated static let fonts = ["Huninn-Regular", "ChironGoRoundTC-Regular", "ChironGoRoundTC-Bold"]
     /// ， 。 、 ； ：
     private static let marks: [Character] = ["\u{FF0C}", "\u{3002}", "\u{3001}", "\u{FF1B}", "\u{FF1A}"]
-    /// Only characters that are a full em wide: every mark between two characters, and marks next to quotes and brackets
-    /// (nothing may be squeezed there either).
-    private static let sentences = ["天，地。人、你；我：他們好", "按「收進這次」，作品就會掛在這裡。", "支援「家人共享」。", "（每天三張），「好」、「很好」。"]
+    private static let chinese = Locale.Language(identifier: "zh-Hant")
+
+    private func width(_ text: Text, _ font: String) -> CGFloat {
+        let view = text.font(.custom(font, fixedSize: 20)).fixedSize()
+        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 2000, height: 200)).width
+    }
 
     @Test(arguments: fonts)
     func marksAreAFullEmWithTheMarkInTheMiddle(_ name: String) throws {
@@ -34,43 +37,26 @@ struct PunctuationWidthTests {
         }
     }
 
-    /// Core Text: the same width with and without a Chinese language tag.
+    /// The same width with a language (as `Text("…")` has) and without one (as a String).
     @Test(arguments: fonts)
-    func aLanguageTagDoesNotChangeTheWidth(_ name: String) throws {
-        let font = try #require(UIFont(name: name, size: 20))
-        func width(_ sentence: String, _ language: String?) -> CGFloat {
-            var attributes: [NSAttributedString.Key: Any] = [.font: font]
-            if let language { attributes[NSAttributedString.Key(kCTLanguageAttributeName as String)] = language }
-            let text = NSAttributedString(string: sentence, attributes: attributes)
-            let line = CTLineCreateWithAttributedString(text as CFAttributedString)
-            return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    func aTextWithALanguageIsAsWideAsOneWithout(_ name: String) {
+        // ！ and ？ too: their full-width glyphs were never touched, their half-width forms are ours.
+        for mark in Self.marks + ["\u{FF01}", "\u{FF1F}"] {
+            let text = Text(verbatim: "我\(mark)我")
+            let plain = width(text, name)
+            let tagged = width(text.typesettingLanguage(Self.chinese), name)
+            #expect(abs(plain - 60) < 0.5, "\(name) \(mark) in a String: \(plain)")
+            #expect(abs(tagged - 60) < 0.5, "\(name) \(mark) with a language: \(tagged)")
         }
-        for sentence in Self.sentences {
-            for language in [nil, "zh-Hant", "zh-Hant-TW"] as [String?] {
-                let w = width(sentence, language)
-                #expect(abs(w - CGFloat(sentence.count) * 20) < 0.5, "\(name) \(language ?? "no language") \(sentence): \(w)")
-            }
-        }
+        let sentence = Text(verbatim: "照片只在這支手機上處理，不會上傳")
+        #expect(abs(width(sentence, name) - 320) < 0.5)
+        #expect(abs(width(sentence.typesettingLanguage(Self.chinese), name) - 320) < 0.5)
     }
 
-    /// SwiftUI: the same sentence from the catalog (`Text("…")`, tagged) and from a String (`Text(verbatim:)`) is as wide.
-    @Test(arguments: fonts)
-    func aKeyAndAStringAreAsWide(_ name: String) {
-        func width(_ text: Text) -> CGFloat {
-            let view = text.font(.custom(name, fixedSize: 20)).fixedSize()
-                .environment(\.locale, Locale(identifier: "zh-Hant"))
-            return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 2000, height: 200)).width
-        }
-        let samples: [(key: Text, string: String)] = [
-            (Text("照片只在這支手機上處理，不會上傳"), "照片只在這支手機上處理，不會上傳"),
-            (Text("一次買斷，不是訂閱。支援「家人共享」。"), "一次買斷，不是訂閱。支援「家人共享」。"),
-        ]
-        for sample in samples {
-            let key = width(sample.key).rounded()
-            let string = width(Text(verbatim: sample.string)).rounded()
-            let expected = CGFloat(sample.string.count) * 20
-            #expect(string == expected, "\(name): \(sample.string)")
-            #expect(key == string, "\(name): \(sample.string)")
-        }
+    /// The test above only means something while the language does something: iOS sets brackets tighter for Chinese.
+    @Test func theLanguageIsInEffect() {
+        let text = Text(verbatim: "同步（完整版）")
+        let name = "ChironGoRoundTC-Regular"
+        #expect(width(text.typesettingLanguage(Self.chinese), name) < width(text, name) - 1)
     }
 }

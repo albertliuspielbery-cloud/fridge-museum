@@ -98,4 +98,27 @@ struct UIRound4Tests {
         #expect(BackButtonTint.Controller.title(nil) == app)
         #expect(BackButtonTint.Controller.title("  ") == app)
     }
+
+    /// The title is there for the menu and VoiceOver, but not on the item itself: iPad would draw it.
+    @Test func thePageTitleStaysOffTheBar() throws {
+        guard #available(iOS 26, *) else { return }
+        let page = UIViewController()
+        page.title = "美術館"
+        let navigation = UINavigationController(rootViewController: page)
+        let controller = BackButtonTint.Controller()
+        page.addChild(controller)
+        controller.didMove(toParent: page)
+        let item = page.navigationItem
+        let back = try #require(item.backBarButtonItem)
+        #expect((back.title ?? "").isEmpty)
+        #expect(back.accessibilityLabel == "美術館")
+        #expect(item.backButtonTitle == "美術館")
+        #expect(item.backButtonDisplayMode == .minimal)
+        // Renamed later: the same item, the new name.
+        page.title = "我的美術館"
+        controller.apply()
+        #expect(item.backBarButtonItem === back)
+        #expect(item.backButtonTitle == "我的美術館" && back.accessibilityLabel == "我的美術館")
+        #expect(navigation.viewControllers == [page])
+    }
 }

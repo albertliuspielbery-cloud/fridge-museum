@@ -603,14 +603,15 @@ extension View {
     /// back chevron and draws it black / white; only a bar button item's own tint is honoured. So a screen that pushes
     /// another sets a tinted `backBarButtonItem` — the item the next screen shows as its back button (RootView puts this
     /// on the home and on every destination). iOS 18 keeps the bar tint (already `ink`) and is left alone.
-    /// Round 4: the item carries the screen's title, so the long-press menu on the back button lists the pages by name
-    /// (it was blank) and VoiceOver says where it goes; `backButtonDisplayMode = .minimal` keeps the title off the bar.
+    /// Round 4: the screen's title goes with it, so the long-press menu on the back button lists the pages by name (it was
+    /// blank) and VoiceOver says where it goes; `backButtonDisplayMode = .minimal` keeps the title off the bar.
     func inkBackButton() -> some View {
         background(BackButtonTint().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
 
-/// Sets the hosting screen's `backBarButtonItem`: tinted `ink`, named after the screen, drawn as the chevron alone.
+/// Sets how the next screen shows the way back to this one: a chevron in `ink`, and this screen's title for the
+/// long-press menu and VoiceOver.
 struct BackButtonTint: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) { controller.apply() }
@@ -643,15 +644,20 @@ struct BackButtonTint: UIViewControllerRepresentable {
             while let s = screen, !(s.parent is UINavigationController) { screen = s.parent }
             guard let screen else { return }
             let item = screen.navigationItem
-            let title = Self.title(item.title ?? screen.title)
-            if let back = item.backBarButtonItem, back.tag == Self.tag {
-                if back.title != title { back.title = title }
+            let back: UIBarButtonItem
+            if let ours = item.backBarButtonItem, ours.tag == Self.tag {
+                back = ours
             } else {
-                let back = UIBarButtonItem(title: title, style: .plain, target: nil, action: nil)
+                // The item itself has no title: `.minimal` hides the page's title but not an item's own (iPad drew
+                // 「冰箱美術館」 beside the chevron).
+                back = UIBarButtonItem()
                 back.tintColor = Self.ink
                 back.tag = Self.tag
                 item.backBarButtonItem = back
             }
+            let title = Self.title(item.title ?? screen.title)
+            if item.backButtonTitle != title { item.backButtonTitle = title }
+            if back.accessibilityLabel != title { back.accessibilityLabel = title }
             if item.backButtonDisplayMode != .minimal { item.backButtonDisplayMode = .minimal }
         }
 
