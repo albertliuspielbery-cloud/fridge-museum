@@ -128,8 +128,8 @@ extension View {
     func doorPiece(_ piece: DoorPiece) -> some View { layoutValue(key: DoorPieceKey.self, value: piece) }
 }
 
-/// The 看範例 tiles' photo strips (views are main-actor types; the plan is not, so their sizes live here).
-enum SamplePhotos {
+/// How tall the photo strips of the 看範例 tiles are (views are main-actor types; the plan is not, so it is here).
+enum SampleStrip {
     static let usual: CGFloat = 72
     static let pad: CGFloat = 120
     /// What an empty fridge on a phone tries, tallest first: the photos take the room that is left.
@@ -252,10 +252,10 @@ struct PhoneDoorPlan: Equatable {
             return y - rowGap
         }
 
-        /// The 看範例 tiles: their photos take the room that is left over (SamplePhotos.heights).
+        /// The 看範例 tiles: their photos take the room that is left over (SampleStrip.heights).
         func samplesOffer(_ i: Int, top: CGFloat) -> CGFloat {
             let least = measure(i, width, 0)
-            let usual = least + SamplePhotos.usual - SamplePhotos.least
+            let usual = least + SampleStrip.usual - SampleStrip.least
             guard let visible else { return usual }
             // With what follows on the first screen while the photos keep their usual height; otherwise the tiles alone.
             if let room = following(i).dropLast().map({ visible - top - $0 }).first(where: { $0 >= usual }) { return room }

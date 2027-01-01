@@ -120,9 +120,9 @@ struct HomeView: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                         }
                     } else {
-                        // Shorter than the usual freezer: its handle and strip end inside it.
                         Fridge(freezerHandle: freezerHeight - 46,
-                               freezerStrip: CGRect(x: 18, y: 24, width: 11, height: freezerHeight - 44)) {
+                               freezerStrip: CGRect(x: 7, y: 24, width: 6, height: freezerHeight - 44),
+                               mainStrip: CGRect(x: 7, y: 16, width: 6, height: 112)) {
                             freezer
                         } main: {
                             mainDoor
@@ -257,11 +257,18 @@ struct HomeView: View {
     private func privacyLine(font: Font) -> some View {
         Label {
             // With iCloud sync on this session, "never uploaded" would no longer be true.
-            if app.sync.isActive {
-                Text("照片只在手機上處理，作品存在你自己的 iCloud")
-            } else {
-                Text("照片只在這支手機上處理，不會上傳")
+            let line = app.sync.isActive ? String(localized: "照片只在手機上處理，作品存在你自己的 iCloud")
+                                         : String(localized: "照片只在這支手機上處理，不會上傳")
+            // One line: a point smaller if that does it (English on an iPhone SE left 「uploaded」 alone); otherwise after
+            // the first clause (Japanese), otherwise as it comes.
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: line).lineLimit(1)
+                Text(verbatim: line).font(.fmCaption2()).lineLimit(1)
+                Text(verbatim: CJKType.breakAfterFirstClause(line)).fixedSize()
+                Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: line))
         } icon: {
             Image(systemName: app.sync.isActive ? "icloud" : "lock")
         }
@@ -335,7 +342,7 @@ struct HomeView: View {
                 emptyHeadline.doorPiece(.headline)
                 // The photos take the room that is left above the counter.
                 ViewThatFits(in: .vertical) {
-                    ForEach(SamplePhotos.heights, id: \.self) { sampleTiles(photo: $0) }
+                    ForEach(SampleStrip.heights, id: \.self) { sampleTiles(photo: $0) }
                 }
                 .doorPiece(.samples)
                 howToRow.doorPiece(.howTo)
@@ -621,7 +628,7 @@ struct HomeView: View {
     private var emptyFridge: some View {
         VStack(spacing: 12) {
             emptyHeadline
-            sampleTiles(photo: SamplePhotos.pad)
+            sampleTiles(photo: SampleStrip.pad)
                 .padding(.top, 10)
             howToRow
                 .padding(.top, 4)
@@ -954,10 +961,10 @@ struct BackupCard: View {
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
 /// craft, approved for public use 10/28 — not new art), 120 pt on iPad, on iPhone what the first screen has room for
-/// (SamplePhotos.heights; 72 usually); decoded once at 480 px.
+/// (SampleStrip.heights; 72 usually); decoded once at 480 px.
 struct SampleTile: View {
     let kind: ArtworkKind
-    var photoHeight: CGFloat = SamplePhotos.usual
+    var photoHeight: CGFloat = SampleStrip.usual
     let action: () -> Void
 
     var body: some View {

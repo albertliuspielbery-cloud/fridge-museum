@@ -20,17 +20,6 @@ enum DemoMode {
     /// The detail screen shows a smaller print so the placard and 孩子說 fit above the bottom bar.
     static var compactDetail: Bool { scenario == "detail" }
 
-    // MARK: Home states (round 4): arguments of the screenshot variants (ScreenshotTests.variants), for UI review
-
-    /// `-FMDemoHome`: `nochild` (no child profile), `unassigned` (new works go to nobody), `out` (today's free drawings are
-    /// used up), `backup` (the 備份提醒 card, which demo runs otherwise never show).
-    private static var homeState: String? { value(after: "-FMDemoHome") }
-    static var showsBackupCard: Bool { homeState == "backup" }
-    /// `-FMDemoChild Charlotte`: the first child's name (long names in the title row and on the placards).
-    private static var childName: String? { value(after: "-FMDemoChild") }
-    /// `-FMDemoShapes mixed`: the works get other shapes (a wide banner, a square, a tall strip…).
-    private static var mixedShapes: Bool { value(after: "-FMDemoShapes") == "mixed" }
-
     /// `xcodebuild test` doesn't apply the scheme's StoreKit configuration, so the simulator's sandbox storefront (USA,
     /// $5.99) would show up in the screenshots. Demo launches show the base price (Taiwan, NT$190; StoreKit/API.md).
     static var storePrice: String? { isActive ? "NT$190" : nil }
@@ -117,6 +106,17 @@ enum DemoMode {
             break
         }
     }
+
+    // MARK: Home states (round 4): arguments of the screenshot variants (ScreenshotTests.variants), for UI review
+
+    /// `-FMDemoHome`: `nochild` (no child profile), `unassigned` (new works go to nobody), `out` (today's free drawings are
+    /// used up), `backup` (the 備份提醒 card, which demo runs otherwise never show).
+    private static var homeState: String? { value(after: "-FMDemoHome") }
+    static var showsBackupCard: Bool { homeState == "backup" }
+    /// `-FMDemoChild Charlotte`: the first child's name (long names in the title row and on the placards).
+    private static var childName: String? { value(after: "-FMDemoChild") }
+    /// `-FMDemoShapes mixed`: the works get other shapes (a wide banner, a square, a tall strip…).
+    private static var mixedShapes: Bool { value(after: "-FMDemoShapes") == "mixed" }
 
     // MARK: Seeding
 

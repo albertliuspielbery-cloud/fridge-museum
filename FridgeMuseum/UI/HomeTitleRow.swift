@@ -12,8 +12,8 @@ enum TitleRowFit {
         let name: Bool
     }
 
-    /// Between the magnets and the capsule.
-    static let gap: CGFloat = Space.s
+    /// The least between the magnets and the capsule.
+    static let gap: CGFloat = 10
 
     /// Widest first; the last one fits the narrowest phone with the largest text.
     static let steps: [Step] = {

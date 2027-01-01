@@ -271,10 +271,12 @@ struct FridgeDoorShape: View {
 
 /// The two-door fridge: freezer (Bibi's face lives here) on top, main door below, the cabinet showing in the seam.
 struct Fridge<Freezer: View, Main: View>: View {
-    /// The freezer door's handle and highlight strip, for a freezer shorter than about 110 pt (the phone's home, round
-    /// 4): the usual strip reaches further down than such a door and would make it draw past its own edges.
+    /// The phone's home (round 4) sets these: a freezer under about 110 pt needs a shorter handle and strip (the usual
+    /// strip reaches further down than such a door and makes it draw past its own edges), and both strips stand in the
+    /// doors' margin there, beside the face, the title and the prints instead of behind them.
     var freezerHandle: CGFloat = 64
     var freezerStrip: CGRect? = nil
+    var mainStrip: CGRect? = nil
     @ViewBuilder var freezer: Freezer
     @ViewBuilder var main: Main
 
@@ -289,7 +291,7 @@ struct Fridge<Freezer: View, Main: View>: View {
                                         strip: freezerStrip))
             main
                 .frame(maxWidth: .infinity)
-                .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120))
+                .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120, strip: mainStrip))
         }
         // Round 3: the cabinet behind both doors (the seam and the doors' 12 pt inner corners show it, not the wall).
         .background { FridgeCabinet().padding(1.5) }

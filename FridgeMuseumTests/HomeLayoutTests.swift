@@ -115,7 +115,7 @@ struct PhoneDoorPlanTests {
                 PrintFit.artwork(aspect: aspect, width: width - mats, cap: offer).height + mats + (placards[i] ?? label)
             case .headline: 41
             case .samples:
-                (SamplePhotos.heights.first { $0 + 113 <= offer ?? .infinity } ?? SamplePhotos.least) + 113
+                (SampleStrip.heights.first { $0 + 113 <= offer ?? .infinity } ?? SampleStrip.least) + 113
             case .howTo: 64
             case .museum: 54
             case .tips: tips
@@ -260,7 +260,7 @@ struct PhoneDoorPlanTests {
         let visible = phone.visible(empty: true)
         #expect(plan.places[1].frame.maxY <= visible - 8)
         // Their photos are never smaller than the smallest strip, and use the room a big phone has.
-        #expect(plan.places[1].frame.height >= SamplePhotos.least + 113)
+        #expect(plan.places[1].frame.height >= SampleStrip.least + 113)
         if phone.size.height > 800 { #expect(plan.places[2].frame.maxY <= visible) }   // the how-to too
     }
 
@@ -380,6 +380,7 @@ struct TitleRowFitTests {
         }
         let magnets = letters.reduce(0, +) + CGFloat(title.count - 1) * (cjk ? 4 : 6) * step.magnets
         let label = step.name ? 6 + width(name, "HiraginoSans-W6", 14 * scale) : 0
+        // Capsule: 5 · avatar 26 · (6 · name) · 6 · chevron · 10.
         return magnets + TitleRowFit.gap + 5 + 26 + label + 6 + 13 + 10
     }
 
