@@ -17,6 +17,9 @@ final class EditorFlowTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         if let dir = Bundle(for: EditorFlowTests.self).resourcePath { app.launchEnvironment["FM_SEED_DIR"] = dir }
         app.launch()
+        // The sample photos are developed first; on a busy CI Mac that takes as long as ScreenshotTests waits for it.
+        XCTAssert(app.descendants(matching: .any)["fm.ready"].firstMatch.waitForExistence(timeout: 90), "\(scenario): never ready")
+        settle()
         return app
     }
 
@@ -75,11 +78,21 @@ final class EditorFlowTests: XCTestCase {
         app.buttons["裁切"].firstMatch.tap()
         expectPanel(app, "調整 → 裁切")
         settle()
-        // Two quick taps on the open tool's knob: the second lands where 收進這次 comes back, and must not keep the work.
+        // Two quick taps on the open tool's knob: the second opens the panel again, or falls where 收進這次 comes back and
+        // must do nothing there. Either way the editor stays and nothing is kept.
         app.buttons["裁切"].firstMatch.doubleTap()
-        expectActions(app, "double tap on 裁切")
+        settle()
         XCTAssert(app.buttons["裁切"].exists, "double tap: the editor is gone")
         save("4-double-tap")
+        if app.buttons["完成"].exists { app.buttons["完成"].firstMatch.tap() }
+        expectActions(app, "after the double tap")
+        settle()
+        // Two quick taps that open 裁切: the second must not reach 整張, which comes up under the finger (the corners in the
+        // picture stay on the paper).
+        app.buttons["裁切"].firstMatch.doubleTap()
+        settle()
+        XCTAssert(app.buttons["裁切"].exists, "double tap to open: the editor is gone")
+        save("5-double-tap-open")
     }
 
     @MainActor func testSwitchingTheKindWithAPanelOpen() {
@@ -95,7 +108,7 @@ final class EditorFlowTests: XCTestCase {
         app.buttons["調整"].firstMatch.tap()
         expectPanel(app, "調整 (勞作)")
         settle()
-        save("5-craft-panel")
+        save("6-craft-panel")
         app.buttons["畫作"].firstMatch.tap()           // the panel stays, with the other kind's controls
         XCTAssert(app.sliders["紙張變白"].firstMatch.waitForExistence(timeout: 20), "the drawing's sliders")
         settle()
@@ -114,7 +127,7 @@ final class EditorFlowTests: XCTestCase {
         app.buttons["完成"].firstMatch.tap()
         XCTAssert(card.waitForExistence(timeout: 5), "the card is back with the buttons")
         settle()
-        save("6-kind-card")
+        save("7-kind-card")
         card.tap()
         expectActions(app, "card answered")
     }
@@ -127,7 +140,7 @@ final class EditorFlowTests: XCTestCase {
         settle()
         app.navigationBars.buttons.firstMatch.tap()    // back
         XCTAssert(app.buttons["拍一張作品"].firstMatch.waitForExistence(timeout: 10), "the fridge")
-        save("7-back-home")
+        save("8-back-home")
     }
 
     @MainActor func testThePaywallComesAndGoes() {
@@ -144,7 +157,7 @@ final class EditorFlowTests: XCTestCase {
         settle()
         app.buttons["收進這次"].firstMatch.tap()       // no quota left: the paywall again, nothing kept
         XCTAssert(close.waitForExistence(timeout: 20), "the paywall again")
-        save("8-paywall")
+        save("9-paywall")
         close.tap()
         expectActions(app, "still in the editor")
     }
