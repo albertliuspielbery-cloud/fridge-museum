@@ -441,6 +441,28 @@ enum PaperDecision {
         return r
     }
 
+    /// fix/paper-hand, the last step: is every side of the outline on an edge of the 360 px planes (`PaperSides`)?
+    /// A side of Vision's outline that is not — a corner on the hand that holds the sheet, a side through the drawing —
+    /// is refitted; the other candidates only offer lines to try. An outline that may be no sheet's at all (brightness
+    /// detector, foreground mask: often an object's top, and depth judges the object by it) keeps its corners and is only
+    /// marked. `isUnsure`: a side still lies on no edge.
+    static func checkSides(_ d: PaperDetection, candidates: [PaperCandidate], planes: PaperDetector.Planes) -> PaperDetection {
+        guard !d.isGuess else { return d }
+        var r = d
+        guard d.method == .vision else {
+            r.isUnsure = PaperSides.isUnsure(d.quad, planes: planes)
+            return r
+        }
+        let checked = PaperSides.refit(d.quad, planes: planes, hints: candidates.map(\.quad))
+        r.isUnsure = checked.isUnsure
+        if !checked.changed.isEmpty {
+            r.beforeRefit = d.quad
+            r.quad = checked.quad
+            r.refittedSides = checked.changed
+        }
+        return r
+    }
+
     /// 1.2.1 first; when it keeps the whole photo, `PaperCandidateScoring.rescue` over all candidates (a confident
     /// rescue crops; otherwise its outline only becomes the crop tool's suggestion).
     static func decide(document: VisionDocument?, detector: PaperDetector.Result, candidates: [PaperCandidate],

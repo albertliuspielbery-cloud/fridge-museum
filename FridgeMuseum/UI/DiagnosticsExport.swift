@@ -37,6 +37,11 @@ enum DiagnosticsExport {
         var area: Double
         var document: Quad?
         var detectorScore: Double?
+        /// fix/paper-hand: refitted sides (0 top, 1 right, 2 bottom, 3 left) with Vision's outline before that, and is a
+        /// side still on no edge.
+        var refittedSides: [Int]?
+        var beforeRefit: Quad?
+        var isUnsure: Bool?
     }
 
     /// The files to share, written to `directory` (created when missing): `<name>-original.<ext>` (the stored bytes)
@@ -63,7 +68,9 @@ enum DiagnosticsExport {
         }
         if let d = detection {
             payload.paper = Paper(method: d.method.rawValue, isGuess: d.isGuess, quad: d.quad, area: d.quad.area,
-                                  document: d.document, detectorScore: d.detectorScore)
+                                  document: d.document, detectorScore: d.detectorScore,
+                                  refittedSides: d.refittedSides.isEmpty ? nil : d.refittedSides,
+                                  beforeRefit: d.beforeRefit, isUnsure: d.isGuess ? nil : d.isUnsure)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -137,6 +137,13 @@ enum PaperSides {
         return result
     }
 
+    /// The check alone: does a side of the outline lie on no edge?
+    static func isUnsure(_ quad: Quad, planes: PaperDetector.Planes) -> Bool {
+        guard planes.w > 8, planes.h > 8, quad.isConvex else { return false }
+        let q = quad.points.map { P($0.x * Double(planes.w), $0.y * Double(planes.h)) }
+        return measure(q, planes).sides.contains { $0.isMeasured && $0.quality < bad }
+    }
+
     /// The four sides' evidence, and the colours of the paper and of what surrounds it.
     static func measure(_ q: [P], _ planes: PaperDetector.Planes) -> (sides: [Evidence], colours: Colours) {
         let c = q.reduce(P.zero, +) / 4
@@ -157,9 +164,12 @@ enum PaperSides {
         let reach: Int, i0: Int, width: Int
         var colour: [Colour]
         var inFrame: [Bool]
-        /// Mean of the two samples 2–3 px inside / outside a column, their difference, and where both lie in the frame.
-        var inner: [Colour], outer: [Colour], step: [Colour]
-        var ok: [Bool]
+        /// Outer − inner side of a column (0 where one of them lies outside the frame: `seen` = 0), and its size.
+        var step: [Colour], energy: [Double], seen: [Double]
+
+        /// Mean of the two samples 2–3 px inside / outside cell k.
+        @inline(__always) func inner(_ k: Int) -> Colour { (colour[k - 2] + colour[k - 3]) / 2 }
+        @inline(__always) func outer(_ k: Int) -> Colour { (colour[k + 2] + colour[k + 3]) / 2 }
 
         init(_ pl: PaperDetector.Planes, _ a: P, _ b: P, centre: P, reach: Int) {
             self.a = a
@@ -169,108 +179,117 @@ enum PaperSides {
             n = outwards
             length = PaperSides.dist(a, b)
             spacing = length * (PaperSides.high - PaperSides.low) / Double(PaperSides.scanlines)
-            let middle = reach + PaperSides.margin, W = 2 * middle + 1
+            let middle = reach + PaperSides.margin, W = 2 * middle + 1, N = PaperSides.scanlines
             i0 = middle
             width = W
-            let N = PaperSides.scanlines, w = pl.w, h = pl.h
-            var colour = [Colour](repeating: .zero, count: N * W), inFrame = [Bool](repeating: false, count: N * W)
-            let maxX = Double(w) - 1.001, maxY = Double(h) - 1.001
-            pl.R.withUnsafeBufferPointer { R in
-                pl.G.withUnsafeBufferPointer { G in
-                    pl.B.withUnsafeBufferPointer { B in
-                        for j in 0..<N {
-                            let p0 = a + (b - a) * PaperSides.along(j)
-                            for i in 0..<W {
-                                let p = p0 + outwards * Double(i - middle)
-                                inFrame[j * W + i] = p.x >= 0.5 && p.y >= 0.5 && p.x <= Double(w) - 1.5 && p.y <= Double(h) - 1.5
-                                let x = p.x.clamped(0, maxX), y = p.y.clamped(0, maxY)
-                                let xi = Int(x), yi = Int(y), fx = x - Double(xi), fy = y - Double(yi), k = yi * w + xi
-                                let c00 = Colour(Double(R[k]), Double(G[k]), Double(B[k]))
-                                let c10 = Colour(Double(R[k + 1]), Double(G[k + 1]), Double(B[k + 1]))
-                                let c01 = Colour(Double(R[k + w]), Double(G[k + w]), Double(B[k + w]))
-                                let c11 = Colour(Double(R[k + w + 1]), Double(G[k + w + 1]), Double(B[k + w + 1]))
-                                let top = c00 * (1 - fx) + c10 * fx
-                                let bottom = c01 * (1 - fx) + c11 * fx
-                                colour[j * W + i] = top * (1 - fy) + bottom * fy
+            let w = pl.w, h = pl.h
+            let maxX = Double(w) - 1.001, maxY = Double(h) - 1.001, right = Double(w) - 1.5, bottom = Double(h) - 1.5
+            var inFrame = [Bool](repeating: false, count: N * W)
+            colour = [Colour](unsafeUninitializedCapacity: N * W) { colour, count in
+                count = N * W
+                inFrame.withUnsafeMutableBufferPointer { inFrame in
+                    pl.R.withUnsafeBufferPointer { R in
+                        pl.G.withUnsafeBufferPointer { G in
+                            pl.B.withUnsafeBufferPointer { B in
+                                for j in 0..<N {
+                                    let p0 = a + (b - a) * PaperSides.along(j)
+                                    for i in 0..<W {
+                                        let p = p0 + outwards * Double(i - middle)
+                                        inFrame[j * W + i] = p.x >= 0.5 && p.y >= 0.5 && p.x <= right && p.y <= bottom
+                                        let x = min(maxX, max(0, p.x)), y = min(maxY, max(0, p.y))
+                                        let xi = Int(x), yi = Int(y), fx = x - Double(xi), fy = y - Double(yi), k = yi * w + xi
+                                        let c00 = Colour(Double(R[k]), Double(G[k]), Double(B[k]))
+                                        let c10 = Colour(Double(R[k + 1]), Double(G[k + 1]), Double(B[k + 1]))
+                                        let c01 = Colour(Double(R[k + w]), Double(G[k + w]), Double(B[k + w]))
+                                        let c11 = Colour(Double(R[k + w + 1]), Double(G[k + w + 1]), Double(B[k + w + 1]))
+                                        let above = c00 * (1 - fx) + c10 * fx
+                                        let below = c01 * (1 - fx) + c11 * fx
+                                        colour[j * W + i] = above * (1 - fy) + below * fy
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            var inner = [Colour](repeating: .zero, count: N * W), outer = inner, step = inner
-            var ok = [Bool](repeating: false, count: N * W)
+            self.inFrame = inFrame
+            step = [Colour](repeating: .zero, count: N * W)
+            energy = [Double](repeating: 0, count: N * W)
+            seen = energy
             for j in 0..<N {
-                for i in 3..<(W - 3) {
-                    let k = j * W + i
-                    inner[k] = (colour[k - 2] + colour[k - 3]) / 2
-                    outer[k] = (colour[k + 2] + colour[k + 3]) / 2
-                    if inFrame[k - 3] && inFrame[k + 3] {
-                        ok[k] = true
-                        step[k] = outer[k] - inner[k]
-                    }
+                for k in (j * W + 3)..<(j * W + W - 3) where inFrame[k - 3] && inFrame[k + 3] {
+                    let d = outer(k) - inner(k)
+                    step[k] = d
+                    energy[k] = PaperSides.size(d)
+                    seen[k] = 1
                 }
             }
-            self.colour = colour
-            self.inFrame = inFrame
-            self.inner = inner
-            self.outer = outer
-            self.step = step
-            self.ok = ok
         }
 
-        /// Edge pieces along `slope` (px / px against the side) in columns `columns` of every scanline: `strength` = size
-        /// of the mean signed step over ±3 scanlines, `isEdge` = a narrow, coherent local maximum of it.
+        /// Edge pieces along `slope` (px / px against the side) in some columns of every scanline: `strength` = size of the
+        /// mean signed step over ±3 scanlines, `isEdge` = a narrow, coherent local maximum of it.
         struct Pieces {
-            var first: Int, count: Int
+            /// First column of each scanline, and cells per scanline.
+            var first: [Int], count: Int
             var isEdge: [Bool]
             var strength: [Double]
-            @inline(__always) func edge(_ j: Int, _ i: Int) -> Bool { isEdge[j * count + i - first] }
-            @inline(__always) func at(_ j: Int, _ i: Int) -> Double { strength[j * count + i - first] }
+            @inline(__always) func edge(_ j: Int, _ i: Int) -> Bool { isEdge[j * count + i - first[j]] }
+            @inline(__always) func at(_ j: Int, _ i: Int) -> Double { strength[j * count + i - first[j]] }
         }
 
-        /// `columns`: per scanline, the first and last column wanted (clipped to the strip).
-        func pieces(slope: Double, columns: (Int) -> ClosedRange<Int>) -> Pieces {
+        /// `columns`: the first and last column wanted per scanline (inside the strip).
+        func pieces(slope: Double, columns: [ClosedRange<Int>]) -> Pieces {
             let N = PaperSides.scanlines, W = width, half = PaperSides.halfPiece
             let drift = (-half...half).map { PaperSides.iround(slope * Double($0) * spacing) }
-            var isEdge = [Bool](repeating: false, count: N * W), strength = [Double](repeating: 0, count: N * W)
-            var energy = [Double](repeating: 0, count: W), value = energy
-            step.withUnsafeBufferPointer { step in
-                ok.withUnsafeBufferPointer { ok in
-                    for j in 0..<N {
-                        let want = columns(j)
-                        let lo = max(0, want.lowerBound - 4), hi = min(W - 1, want.upperBound + 4)
-                        guard lo <= hi else { continue }
-                        for i in lo...hi {
-                            value[i] = 0
-                            guard ok[j * W + i] else { continue }
-                            var acc = Colour.zero, en = 0.0, cnt = 0.0
-                            for t in 0...(2 * half) {
-                                let jj = j + t - half, ii = i + drift[t]
-                                guard jj >= 0, jj < N, ii >= 0, ii < W else { continue }
-                                let k = jj * W + ii
-                                guard ok[k] else { continue }
-                                let s = step[k]
-                                acc += s
-                                en += PaperSides.size(s)
-                                cnt += 1
+            let C = columns.reduce(0) { max($0, $1.count) }
+            var isEdge = [Bool](repeating: false, count: N * C), strength = [Double](repeating: 0, count: N * C)
+            // one scanline at a time, 4 columns of padding for the comparisons beyond the strip's ends
+            withUnsafeTemporaryAllocation(of: Colour.self, capacity: W) { sum in
+                withUnsafeTemporaryAllocation(of: Double.self, capacity: 3 * W + 8) { buffer in
+                    let size = UnsafeMutableBufferPointer(rebasing: buffer[0..<W])
+                    let hits = UnsafeMutableBufferPointer(rebasing: buffer[W..<(2 * W)])
+                    let value = UnsafeMutableBufferPointer(rebasing: buffer[(2 * W)...])
+                    step.withUnsafeBufferPointer { step in
+                        energy.withUnsafeBufferPointer { energy in
+                            seen.withUnsafeBufferPointer { seen in
+                                for j in 0..<N {
+                                    let want = columns[j]
+                                    let lo = max(0, want.lowerBound - 4), hi = min(W - 1, want.upperBound + 4)
+                                    for i in lo...hi {
+                                        sum[i] = .zero
+                                        size[i] = 0
+                                        hits[i] = 0
+                                    }
+                                    for t in 0...(2 * half) where j + t >= half && j + t - half < N {
+                                        let d = drift[t], row = (j + t - half) * W + d
+                                        let from = max(lo, -d), to = min(hi, W - 1 - d)
+                                        guard from <= to else { continue }
+                                        for i in from...to {
+                                            sum[i] += step[row + i]
+                                            size[i] += energy[row + i]
+                                            hits[i] += seen[row + i]
+                                        }
+                                    }
+                                    for i in max(-4, want.lowerBound - 4)...min(W + 3, want.upperBound + 4) { value[i + 4] = 0 }
+                                    for i in lo...hi where hits[i] >= 4 && seen[j * W + i] > 0 {
+                                        value[i + 4] = PaperSides.size(sum[i] / hits[i])
+                                        size[i] /= hits[i]
+                                    }
+                                    let row = j * C - want.lowerBound
+                                    for i in want {
+                                        let m = value[i + 4]
+                                        strength[row + i] = m
+                                        isEdge[row + i] = m >= PaperSides.minStep && m >= PaperSides.coherent * size[i]
+                                            && m >= value[i + 3] && m >= value[i + 5] && m >= value[i + 2] && m >= value[i + 6]
+                                            && m >= PaperSides.peak * min(value[i], value[i + 8])
+                                    }
+                                }
                             }
-                            guard cnt >= 4 else { continue }
-                            value[i] = PaperSides.size(acc / cnt)
-                            energy[i] = en / cnt
-                        }
-                        for i in max(0, want.lowerBound)...min(W - 1, want.upperBound) {
-                            let m = value[i]
-                            strength[j * W + i] = m
-                            guard m >= PaperSides.minStep, m >= PaperSides.coherent * energy[i] else { continue }
-                            @inline(__always) func at(_ x: Int) -> Double { x >= 0 && x < W ? value[x] : 0 }
-                            guard m >= at(i - 1), m >= at(i + 1), m >= at(i - 2), m >= at(i + 2),
-                                  m >= PaperSides.peak * min(at(i - 4), at(i + 4)) else { continue }
-                            isEdge[j * W + i] = true
                         }
                     }
                 }
             }
-            return Pieces(first: 0, count: W, isEdge: isEdge, strength: strength)
+            return Pieces(first: columns.map(\.lowerBound), count: C, isEdge: isEdge, strength: strength)
         }
 
         /// Per scanline: an edge piece ≤ `shift` px from the line, its strength, and whether the scanline is visible.
@@ -283,8 +302,9 @@ enum PaperSides {
         func check() -> Check {
             let N = PaperSides.scanlines, sh = PaperSides.shift
             var on = [Bool](repeating: false, count: N), strength = [Double](repeating: 0, count: N)
+            let columns = [ClosedRange<Int>](repeating: (i0 - sh)...(i0 + sh), count: N)
             for slope in PaperSides.checkSlopes {
-                let p = pieces(slope: slope) { _ in (i0 - sh)...(i0 + sh) }
+                let p = pieces(slope: slope, columns: columns)
                 for j in 0..<N {
                     for i in (i0 - sh)...(i0 + sh) where p.edge(j, i) {
                         on[j] = true
@@ -292,7 +312,7 @@ enum PaperSides {
                     }
                 }
             }
-            let visible = (0..<N).map { ok[$0 * width + i0] }
+            let visible = (0..<N).map { self.seen[$0 * width + i0] > 0 }
             var seen = 0, hits = 0
             for j in 0..<N {
                 on[j] = on[j] && visible[j]
@@ -425,7 +445,7 @@ enum PaperSides {
                     continue
                 }
                 let k = j * s.width + s.i0
-                let fi = PaperSides.feature(s.inner[k]), fo = PaperSides.feature(s.outer[k])
+                let fi = PaperSides.feature(s.inner(k)), fo = PaperSides.feature(s.outer(k))
                 let di = min(paper.distance(fi), paper.distance(PaperSides.feature(s.colour[k - 5])),
                              paper.distance(PaperSides.feature(s.colour[k - 6])))
                 let dq = max(paper.distance(fo), paper.distance(PaperSides.feature(s.colour[k + 5])))
@@ -534,26 +554,26 @@ enum PaperSides {
 
     /// The pieces along one direction as votes, per scanline and column of the strip: full within ±1 px of a piece, 0.6 at
     /// ±2 px, each weighted by how well what lies inside of it fits the sheet (looked up once per cell: `known`, −1 = not
-    /// yet).
-    static func votes(_ s: Strip, slope: Double, _ paper: Palette, _ colours: Colours, known: inout [Double],
-                      columns: (Int) -> ClosedRange<Int>) -> [Double] {
+    /// yet). Valid in `columns`, except their outer two at the strip's inner side (the lines never ask for them).
+    static func votes(_ s: Strip, slope: Double, columns: [ClosedRange<Int>], _ paper: Palette, _ colours: Colours,
+                      known: inout [Double], into map: inout [Double]) {
         let W = s.width
         let p = s.pieces(slope: slope, columns: columns)
-        var map = [Double](repeating: 0, count: scanlines * W)
         for j in 0..<scanlines {
-            for i in columns(j) where p.edge(j, i) {
-                let k = j * W + i
+            let want = columns[j], row = j * W
+            for i in want { map[row + i] = 0 }
+            for i in want where p.edge(j, i) {
+                let k = row + i
                 if known[k] < 0 {
-                    let f = feature(s.inner[k]), deeper = i >= 5 ? feature(s.colour[k - 5]) : .zero
+                    let f = feature(s.inner(k)), deeper = i >= 5 ? feature(s.colour[k - 5]) : .zero
                     known[k] = colours.inside(f, min(paper.distance(f), paper.distance(deeper)))
                 }
                 let v = known[k]
-                for d in -2...2 where i + d >= 0 && i + d < W {
+                for d in max(-2, want.lowerBound - i)...min(2, want.upperBound - i) {
                     map[k + d] = max(map[k + d], abs(d) == 2 ? 0.6 * v : v)
                 }
             }
         }
-        return map
     }
 
     struct Line {
@@ -578,8 +598,10 @@ enum PaperSides {
     static func vote(_ s: Strip, _ paper: Palette, _ colours: Colours) -> [(Double, Double)] {
         let N = scanlines, R = s.reach, W = s.width, i0 = s.i0
         var known = [Double](repeating: -1, count: N * W)
-        let maps = (-voteSlopes...voteSlopes).map { t in
-            votes(s, slope: Double(t) * 0.1, paper, colours, known: &known) { _ in (i0 - R)...(i0 + R) }
+        let columns = [ClosedRange<Int>](repeating: (i0 - R)...(i0 + R), count: N)
+        var maps = [[Double]](repeating: [Double](repeating: 0, count: N * W), count: 2 * voteSlopes + 1)
+        for t in -voteSlopes...voteSlopes {
+            votes(s, slope: Double(t) * 0.1, columns: columns, paper, colours, known: &known, into: &maps[t + voteSlopes])
         }
         let u = (0..<N).map { along($0) }
         let stride = R > 30 ? 2 : 1, limit = tan(angle * Double.pi / 180)
@@ -589,16 +611,18 @@ enum PaperSides {
                 let k = Double(db - da) / s.length
                 guard abs(k) <= limit else { continue }
                 let t = iround(k / 0.1).clamped(-voteSlopes, voteSlopes) + voteSlopes
-                var sum = 0.0, seen = 0
+                var sum = 0.0, seen = 0.0
                 maps[t].withUnsafeBufferPointer { map in
-                    for j in 0..<N {
-                        let i = j * W + iround(Double(da) + Double(db - da) * u[j]) + i0
-                        sum += map[i]
-                        if s.ok[i] { seen += 1 }
+                    s.seen.withUnsafeBufferPointer { visible in
+                        for j in 0..<N {
+                            let i = j * W + iround(Double(da) + Double(db - da) * u[j]) + i0
+                            sum += map[i]
+                            seen += visible[i]
+                        }
                     }
                 }
-                guard Double(seen) >= 0.35 * Double(N) else { continue }
-                lines.append(Line(da: Double(da), db: Double(db), score: sum / max(Double(seen), 0.6 * Double(N))))
+                guard seen >= 0.35 * Double(N) else { continue }
+                lines.append(Line(da: Double(da), db: Double(db), score: sum / max(seen, 0.6 * Double(N))))
             }
         }
         return strongest(lines, 8)
@@ -609,26 +633,27 @@ enum PaperSides {
     static func turned(_ s: Strip, aboutEnd: Bool, _ paper: Palette, _ colours: Colours) -> [(Double, Double)] {
         let N = scanlines, W = s.width, i0 = s.i0
         let v = (0..<N).map { aboutEnd ? 1 - along($0) : along($0) }        // 0 at the good corner
-        var known = [Double](repeating: -1, count: N * W)
+        var known = [Double](repeating: -1, count: N * W), map = [Double](repeating: 0, count: N * W)
         var lines: [Line] = []
         for t in -turnSlopes...turnSlopes {
             let slopes = [-1.0, 0, 1].map { Double(t) * 0.1 + $0 / 30 }
-            let map = votes(s, slope: Double(aboutEnd ? -t : t) * 0.1, paper, colours, known: &known) { j in
+            let columns = (0..<N).map { j -> ClosedRange<Int> in
                 let lo = iround(Double(-hinge) + slopes[0] * s.length * v[j]) + i0 - 2
                 let hi = iround(Double(hinge) + slopes[2] * s.length * v[j]) + i0 + 2
-                return lo.clamped(0, W - 1)...hi.clamped(0, W - 1)
+                return min(W - 1, max(0, lo))...min(W - 1, max(0, hi))
             }
+            votes(s, slope: Double(aboutEnd ? -t : t) * 0.1, columns: columns, paper, colours, known: &known, into: &map)
             for k in slopes {
                 for d in Swift.stride(from: -hinge, through: hinge, by: 2) {
-                    var sum = 0.0, seen = 0
+                    var sum = 0.0, seen = 0.0
                     for j in 0..<N {
                         let i = iround(Double(d) + k * s.length * v[j]) + i0
                         guard i >= 3, i < W - 3 else { continue }
                         sum += map[j * W + i]
-                        if s.ok[j * W + i] { seen += 1 }
+                        seen += s.seen[j * W + i]
                     }
-                    guard Double(seen) >= 0.35 * Double(N) else { continue }
-                    lines.append(Line(da: Double(d), db: Double(d) + k * s.length, score: sum / max(Double(seen), 0.6 * Double(N))))
+                    guard seen >= 0.35 * Double(N) else { continue }
+                    lines.append(Line(da: Double(d), db: Double(d) + k * s.length, score: sum / max(seen, 0.6 * Double(N))))
                 }
             }
         }
@@ -659,11 +684,10 @@ enum PaperSides {
         var da = da0, db = db0, bend = 0.0
         for round in 0..<3 {
             let t = (0..<N).map { da + (db - da) * along($0) }
-            let p = s.pieces(slope: (db - da) / s.length) { j in
-                let c = iround(t[j]) + i0
-                let lo = (c - 4).clamped(0, W - 1)
-                return lo...max(lo, (c + 4).clamped(0, W - 1))
-            }
+            let p = s.pieces(slope: (db - da) / s.length, columns: t.map {
+                let c = iround($0) + i0
+                return min(W - 1, max(0, c - 4))...min(W - 1, max(0, c + 4))
+            })
             var xs: [Double] = [], ys: [Double] = []
             for j in 0..<N {
                 let c = iround(t[j]) + i0
