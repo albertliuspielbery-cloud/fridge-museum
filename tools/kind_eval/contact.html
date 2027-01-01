@@ -40,7 +40,13 @@ async function show() {
       action: 'query', format: 'json', formatversion: 2, origin: '*', prop: 'imageinfo', iiprop: 'url', iiurlwidth: 250,
       pageids: pages.slice(k, k + 50).join('|') })
     const d = await (await fetch(u)).json()
-    for (const p of d.query.pages) if (p.imageinfo) slots[p.pageid].src = p.imageinfo[0].thumburl
+    for (const p of d.query.pages) {
+      if (!p.imageinfo) continue
+      const i = slots[p.pageid], src = p.imageinfo[0].thumburl
+      i.onerror = () => setTimeout(() => { i.src = ''; i.src = src }, 4000 + Math.random() * 4000)   // HTTP 429: again later
+      i.src = src
+      await new Promise(r => setTimeout(r, 120))
+    }
   }
 }
 show()
