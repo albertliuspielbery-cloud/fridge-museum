@@ -451,11 +451,11 @@ struct PadDoorPlanTests {
         #expect(plain.places[1].frame.minY == plain.places[0].frame.maxY + 26)
         let note = Self.plan([.note, .works, .foot], height: 600)
         #expect(note.height == 600 && note.places[1].frame.height == 600 - 118 - 57 - 2 * 26)
-        // More than they can use: the door has the rest. Less than they need: the door gets longer.
-        #expect(Self.plan([.works, .foot], height: 900).height == 620 + 26 + 57)
-        #expect(Self.plan([.works, .foot], height: 200).height == 300 + 26 + 57)
+        // More than they can use (620): the door has the rest. Less than they need (300): the door gets longer.
+        #expect(Self.plan([.works, .foot], height: 900).height == 703)
+        #expect(Self.plan([.works, .foot], height: 200).height == 383)
         // Before the counter is measured: everything at its own height.
-        #expect(Self.plan([.works, .foot], height: nil).height == 620 + 26 + 57)
+        #expect(Self.plan([.works, .foot], height: nil).height == 703)
         #expect(Self.plan([], height: 100).height == 0)
     }
 
@@ -482,20 +482,66 @@ struct PadDoorPlanTests {
     }
 }
 
-/// StandsOnCounter with real views.
+/// The home's page with real views: what is left down to the counter reaches the door, in one pass.
 @MainActor
-struct StandsOnCounterTests {
-    private func height(_ counter: CGFloat?, least: CGFloat, ideal: CGFloat, most: CGFloat) -> CGFloat {
-        let view = StandsOnCounter(height: counter) {
+struct HomePageLayoutTests {
+    private func height(_ view: some View) -> CGFloat {
+        UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 402, height: 5000)).height
+    }
+
+    private func page(room: CGFloat?, least: CGFloat, ideal: CGFloat, most: CGFloat) -> CGFloat {
+        height(HomePageLayout(room: room, top: 8, gap: 26, floor: 24, bottom: 24) {
+            Color.clear.frame(height: 66)
             Color.clear.frame(minHeight: least, idealHeight: ideal, maxHeight: most)
-        }
-        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 5000)).height
+        })
     }
 
     @Test func theFridgeIsAsTallAsTheWayDownToTheCounter() {
-        #expect(height(500, least: 200, ideal: 800, most: .infinity) == 500)   // shrinks (it used to stay 800)
-        #expect(height(900, least: 200, ideal: 800, most: 850) == 900)          // fills
-        #expect(height(150, least: 200, ideal: 800, most: .infinity) == 200)   // never cut: the page scrolls
+        // 8 + 66 + 26 above it, 24 to the counter.
+        #expect(HomePageLayout.fridge(room: 1154, above: 100, floor: 24) == 1030)
+        #expect(HomePageLayout.fridge(room: nil, above: 100, floor: 24) == nil)
+        #expect(HomePageLayout.fridge(room: 300, above: 100, floor: 24) == nil)   // no room to speak of
+        #expect(page(room: 724, least: 200, ideal: 800, most: .infinity) == 724)  // shrinks: the page is as tall as the screen
+        #expect(page(room: 1124, least: 200, ideal: 800, most: 850) == 1124)      // fills
+        #expect(page(room: 424, least: 400, ideal: 800, most: .infinity) == 524)  // never cut: the page scrolls
+        #expect(page(room: nil, least: 200, ideal: 800, most: .infinity) == 924)  // before the counter is measured
+    }
+
+    /// Through the real fridge down to PhoneDoorLayout: its door learns how much of it shows.
+    @Test func thePhonesDoorGetsWhatIsLeft() {
+        func page(room: CGFloat?, works: Int) -> CGFloat {
+            height(HomePageLayout(room: room, top: 4, gap: 12, bottom: 24) {
+                Color.clear.frame(height: 44)
+                Fridge {
+                    Color.clear.frame(height: 100)
+                } main: {
+                    PhoneDoorLayout(below: 24) {
+                        Color.clear.frame(height: 25).doorPiece(.title)
+                        ForEach(0..<works, id: \.self) { _ in
+                            WorkCellLayout(aspect: 1 / 1.414, gap: 12) {
+                                Color.clear
+                                Color.clear.frame(height: 51)
+                            }
+                            .doorPiece(.work(aspect: 1 / 1.414))
+                        }
+                    }
+                    .padding(.leading, 16)
+                    .padding(.trailing, 40)
+                    .padding(.top, 20)
+                    .padding(.bottom, 24)
+                }
+                .padding(.horizontal, 16)
+            })
+        }
+        // Little on it: the door reaches the counter and its foot is behind it (24, and 24 under the page).
+        #expect(abs(page(room: 600, works: 0) - 648) < 1)
+        // Two works fit at their natural size; with less room they shrink until their row ends 10 pt above the counter.
+        let natural = 25 + 18 + 132 * 1.414 + 14 + 12 + 51
+        let above: CGFloat = 4 + 44 + 12 + 100 + 7 + 20
+        #expect(abs(page(room: above + natural + 60, works: 2) - (above + natural + 60 + 48)) < 1)
+        #expect(abs(page(room: above + natural - 15, works: 2) - (above + natural - 15 + 48)) < 1)
+        // Before anything is measured: everything at its own height.
+        #expect(abs(page(room: nil, works: 2) - (above + natural + 48)) < 1)
     }
 }
 
@@ -606,7 +652,7 @@ struct WorkCellPlanTests {
 @MainActor
 struct WorkCellLayoutTests {
     private func height(aspect: CGFloat, width: CGFloat, offered: CGFloat) -> CGFloat {
-        let cell = WorkCellLayout(aspect: aspect, gap: 12, placardLeast: 122) {
+        let cell = WorkCellLayout(aspect: aspect, gap: 12) {
             Color.clear
             Color.clear.frame(height: 51)
         }
@@ -617,5 +663,21 @@ struct WorkCellLayoutTests {
         #expect(abs(height(aspect: 1, width: 146, offered: 5000) - (132 + 14 + 12 + 51)) < 1)
         // The offered height is the artwork's limit.
         #expect(abs(height(aspect: 1 / 1.414, width: 146, offered: 150) - (150 + 14 + 12 + 51)) < 1)
+    }
+
+    /// Phone: a narrower print's placard gets narrower only as far as its words stay on their lines.
+    @Test func thePhonesPlacardNeverGetsTallerThanInTheWholeColumn() {
+        func cell(offered: CGFloat) -> some View {
+            WorkCellLayout(aspect: 1 / 1.414, gap: 12) {
+                Color.clear
+                Text(verbatim: "Mia · 5 yrs 10 mos").font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        func height(_ offered: CGFloat) -> CGFloat {
+            UIHostingController(rootView: cell(offered: offered)).sizeThatFits(in: CGSize(width: 132, height: offered)).height
+        }
+        // Everything but the artwork is the same at every size of the artwork.
+        let rest = height(0)
+        for artwork: CGFloat in [60, 110, 140, 160] { #expect(abs(height(artwork) - artwork - rest) < 1) }
     }
 }

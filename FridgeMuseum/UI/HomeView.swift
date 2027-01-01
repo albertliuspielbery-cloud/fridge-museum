@@ -10,10 +10,10 @@ struct HomeView: View {
     /// Repaints the fridge door when 冰箱顏色 changes in Settings.
     @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// Top of the fridge inside the scroll content and top of the scroll view on screen: both stay put while
-    /// scrolling, so stretching the fridge down to the counter on iPad never feeds back into the layout.
-    @State private var fridgeTop: CGFloat = 0
+    /// Top of the scroll view and of the counter on screen. They are all this screen measures for its layout: nothing on
+    /// the page can move them (HomePageLayout does the rest in one pass).
     @State private var scrollTop: CGFloat = 0
+    @State private var counterTop: CGFloat = 0
     /// The home's size: decides the iPad layouts below (iPhone and narrow Split View keep the phone layout).
     @State private var homeSize: CGSize = .zero
     @Query(sort: \Child.createdAt) private var children: [Child]
@@ -31,16 +31,11 @@ struct HomeView: View {
 
     private static let padSideMargin: CGFloat = 48
 
-    /// The iPad home's sizes: a smaller iPad gives up title row, freezer and margins for the works (PadSizes).
-    private var padSizes: PadSizes { .make(landscape: pad == .landscape, room: max(counterTop - scrollTop, 0)) }
+    /// From the top of the page to the counter; nil until both are measured.
+    private var room: CGFloat? { counterTop > scrollTop ? counterTop - scrollTop : nil }
 
-    /// iPad: the height from the fridge's top down to the counter (StandsOnCounter). nil on the phone, whose door is as
-    /// tall as what hangs on it.
-    private var fridgeHeight: CGFloat? {
-        let top = scrollTop + fridgeTop
-        guard horizontalSizeClass == .regular, fridgeTop > 0, counterTop > top + 200 else { return nil }
-        return counterTop - top - padSizes.floor
-    }
+    /// The iPad home's sizes: a smaller iPad gives up title row, freezer and margins for the works (PadSizes).
+    private var padSizes: PadSizes { .make(landscape: pad == .landscape, room: room ?? 0) }
     let open: (Route) -> Void
     let showSettings: () -> Void
     /// Tells RootView where its celebration banner goes on this screen (`bannerSpot`).
@@ -52,7 +47,7 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// iPad: 到美術館看全部 and the closed 拍照小技巧, growing with the text (PadDoorPlan).
     @ScaledMetric(relativeTo: .callout) private var closedFoot = PadDoorPlan.closedFoot
-    /// For the placards' least widths: 「小明 · 5歲10個月」 on one line takes 122 pt at the default text size.
+    /// iPad: for the placards' least widths. 「小明 · 5歲10個月」 on one line takes 122 pt at the default text size.
     @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
     @Query(sort: \Artwork.createdAt, order: .reverse) private var artworks: [Artwork]
 
@@ -61,32 +56,33 @@ struct HomeView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var openAfterCamera: UUID?
     @State private var confirmDiscardPending = false
-    @State private var counterTop: CGFloat = 0
-    /// Phone: where the main door's content starts (scroll content space). It depends only on what stands above it.
-    @State private var doorTop: CGFloat = 0
     /// The content is scrolled away from the top.
     @State private var isScrolled = false
 
-    /// Phone: how much of the main door's content shows above the counter before any scrolling (PhoneDoorLayout). Made of
-    /// positions that don't change while scrolling and don't depend on what hangs on the door. nil until measured.
-    private var visibleDoor: CGFloat? {
-        guard pad == nil, doorTop > 0, counterTop > scrollTop else { return nil }
-        let visible = counterTop - scrollTop - doorTop
-        return visible > 0 ? visible : nil
-    }
-
     /// A short phone (iPhone SE: 469 pt between the status bar and the counter; iPhone 13 mini has 550): the freezer and
     /// the gaps give a little room to the works.
-    private var isTight: Bool { pad == nil && counterTop > scrollTop && counterTop - scrollTop < 520 }
+    private var isTight: Bool { pad == nil && room.map { $0 < 520 } == true }
+
+    /// The phone's page: above the title row, the row itself (Settings' 44 pt; the capsule and the magnets are lower), and
+    /// between it and the fridge.
+    private static let phoneTop: CGFloat = Space.xxs
+    private static let titleRow: CGFloat = 44
+    private var phoneGap: CGFloat { isTight ? 10 : Space.s }
 
     /// The phone's freezer door. Bibi and the bubble (62 pt) keep their size.
     private var freezerHeight: CGFloat { isTight ? 84 : 100 }
 
+    /// The margin under what hangs on the phone's main door.
+    private static let doorFoot: CGFloat = Space.xl
+
     /// On the phone's home, not scrolled, the celebration banner (已掛上冰箱！) takes the freezer door's place — right above
     /// the work it is about — instead of covering the title row and half of Bibi's face: the freezer's top, from the top
     /// of the scroll view. nil anywhere else: the banner's usual place at the top of the screen.
+    /// Added up, not measured: a measured top moves while the page animates (the privacy line leaves with the first work,
+    /// just when the banner comes), and RootView animated on it — each frame started the next, until the app died.
+    /// (Something was kept, so the privacy line is never there.)
     private var bannerSpot: CGFloat? {
-        pad == nil && fridgeTop > 0 && !isScrolled ? fridgeTop : nil
+        pad == nil && !isScrolled ? Self.phoneTop + Self.titleRow + phoneGap : nil
     }
 
     private var museum: [Artwork] {
@@ -116,10 +112,12 @@ struct HomeView: View {
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         ScrollView {
-            VStack(alignment: .leading, spacing: pad == nil ? (isTight ? 10 : Space.s) : padSizes.headerGap) {
-                if pad == nil { header } else { padHeader }
-                // iPad: the fridge stands on the counter instead of ending halfway down the wall — or behind it.
-                StandsOnCounter(height: fridgeHeight) {
+            HomePageLayout(room: room, top: pad == nil ? Self.phoneTop : Space.xs, gap: pad == nil ? phoneGap : padSizes.headerGap,
+                           floor: pad == nil ? 0 : padSizes.floor, bottom: pad == nil ? Space.xl : padSizes.floor) {
+                Group {
+                    if pad == nil { header } else { padHeader }
+                }
+                Group {
                     if pad == .landscape {
                         padDoubleFridge
                     } else if pad == .portrait {
@@ -139,14 +137,10 @@ struct HomeView: View {
                         }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { fridgeTop = $0 }
                 .padding(.horizontal, pad == nil ? Metrics.gutter : Self.padSideMargin)
             }
-            .padding(.top, pad == nil ? Space.xxs : Space.xs)
-            .padding(.bottom, pad == nil ? Space.xl : padSizes.floor)
             .frame(maxWidth: pad == nil ? Metrics.readableWidth : .infinity)
             .frame(maxWidth: .infinity)
-            .coordinateSpace(.named("homeContent"))
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, scrolled in
             isScrolled = scrolled
@@ -220,7 +214,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .center, spacing: Space.xs) {
                 HomeTitleRow(children: children)
-                settingsButton(size: 44)
+                settingsButton(size: Self.titleRow)
             }
             if showsPrivacyLine { privacyLine(font: .fmCaption()) }
         }
@@ -295,9 +289,11 @@ struct HomeView: View {
     }
 
     private var freezer: some View {
-        // Accessibility text sizes: a smaller face, so the words get the room.
+        // Accessibility text sizes: a smaller face, so the words get the room, and they may break anywhere (kept together,
+        // 「1 張畫作喔！」 is wider than the bubble and fell apart letter by letter).
         let large = dynamicTypeSize.isAccessibilitySize
-        return HStack(spacing: Space.s) {
+        let words = app.store.bubbleText(for: app.captureKind)
+        return HStack(spacing: isTight ? Space.xs : Space.s) {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
@@ -308,13 +304,15 @@ struct HomeView: View {
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
             // 「今天還能再收／1 張畫作喔！」.
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
-                .font(.fmCallout(true))
+            // On a short phone a point smaller and 8 pt wider: English and Japanese took a third line there, which cost the
+            // works below 20 pt.
+            Text(verbatim: large ? words : CJKType.bindNumbers(words, leading: false))
+                .font(isTight ? .fmSubhead(true) : .fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 26)
-                .padding(.trailing, 16)
+                .padding(.trailing, isTight ? Space.s : Space.m)
                 .padding(.vertical, 12)
                 // On a phone the bubble reaches to the handle; in an iPad window it is as wide as its words, next to Bibi.
                 .frame(maxWidth: horizontalSizeClass == .regular ? nil : 220, alignment: .leading)
@@ -322,7 +320,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 36)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)  // beyond it a long word no longer fits its line
-                .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
+                .accessibilityLabel(Text(verbatim: words))
         }
         .padding(.vertical, 10)
         .frame(minHeight: freezerHeight)
@@ -333,7 +331,7 @@ struct HomeView: View {
     /// The phone's main door. PhoneDoorLayout places everything in one pass: the first row ends above the counter, the next
     /// one peeks over it, and nothing shows only its top edge there.
     private var mainDoor: some View {
-        PhoneDoorLayout(visible: visibleDoor, columns: phoneColumns, tight: isTight) {
+        PhoneDoorLayout(below: Self.doorFoot, columns: phoneColumns, tight: isTight) {
             // The oldest pending capture: 繼續 steps through them in the order they were taken (連拍).
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
@@ -364,12 +362,11 @@ struct HomeView: View {
             }
             TipsCard().doorPiece(.tips)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { doorTop = $0 }
         // 40 on the right clears the handle.
         .padding(.leading, Space.m)
         .padding(.trailing, Space.xxxl)
         .padding(.top, isTight ? Space.m : Space.l)
-        .padding(.bottom, Space.xl)
+        .padding(.bottom, Self.doorFoot)
     }
 
     /// Two prints to a row; one with accessibility text sizes (the placards need the width); four in a narrow iPad window.
@@ -385,7 +382,7 @@ struct HomeView: View {
             .doorPiece(.title)
         ForEach(items) { a in
             Button { open(.detail(a.id)) } label: {
-                FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), placardLeast: 122 * textScale)
+                FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -514,7 +511,7 @@ struct HomeView: View {
     private func padWall(title: String, items: [Artwork], count: Int?) -> some View {
         VStack(alignment: .leading, spacing: padSizes.titleGap) {
             CrayonHeader(title: title, count: count, size: padSizes.title)
-            PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 150 : 220) {
+            PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 120 : 220) {
                 ForEach(items.prefix(items.count > 2 ? 1 : 2)) { bigWork($0).wallPiece(.big(aspect: $0.aspectRatio)) }
                 if items.count < 2 { nextSlot.wallPiece(.slot) }
                 if items.count > 2 {
@@ -770,8 +767,8 @@ struct FridgeWork: View {
     var compactPlacard = true
     var showsPlacard = true
     var magnet: String? = nil
-    /// The placard is as wide as the print, but at least this (WorkCellPlan).
-    var placardLeast: CGFloat = 122
+    /// The placard is as wide as the print, but at least this; nil (phone): at least as wide as its words (WorkCellLayout).
+    var placardLeast: CGFloat? = nil
 
     /// Drawings hang by tape; a craft — a photo of a thing — by a face magnet, always the same one.
     private var holder: String? {
@@ -1199,18 +1196,14 @@ struct CounterDock: View {
             WoodEdge().frame(height: 12)
             VStack(spacing: 10) {
                 // The cat and the crayon cup live on the counter itself, beside the switch — never over the fridge
-                // door, so they can't cover artworks or placards.
-                HStack(alignment: .bottom, spacing: 0) {
-                    Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
-                        .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    propSpacer(regular)
+                // door, so they can't cover artworks or placards. Round 4: the switch's words come first. On a narrow
+                // phone (Japanese on an iPhone SE was cut to 「立体の…」) it takes its margins in; where even that is too
+                // wide (large text, Display Zoom) it stands alone.
+                ViewThatFits(in: .horizontal) {
+                    switchRow(regular)
+                    switchRow(regular, margin: 10)
                     KindSwitch(kind: $kind)
-                    propSpacer(regular)
-                    Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
-                        .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                        .padding(.trailing, 8)
+                    KindSwitch(kind: $kind, sidePadding: 10)
                 }
                 HStack(alignment: .center) {
                     SideButton(title: String(localized: "相簿"), action: onPhotos) {
@@ -1272,6 +1265,22 @@ struct CounterDock: View {
                 .offset(y: -10)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// The cat, the 平面畫作 / 立體勞作 switch, the crayon cup.
+    private func switchRow(_ regular: Bool, margin: CGFloat? = nil) -> some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
+                .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            propSpacer(regular)
+            KindSwitch(kind: $kind, sidePadding: margin)
+            propSpacer(regular)
+            Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
+                .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
+                .allowsHitTesting(false).accessibilityHidden(true)
+                .padding(.trailing, 8)
         }
     }
 

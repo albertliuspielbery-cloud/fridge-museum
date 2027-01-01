@@ -70,10 +70,13 @@ struct RootView: View {
                         .onTapGesture { app.toast = nil }
                 }
             }
+            // Round 4: between the freezer door and the top of the screen (the home scrolled, another page) the banner
+            // glides. Only the banner: animating the whole app on a value that comes from the page under it let the two
+            // drive each other.
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: homeSpot)
         }
         .animation(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                    ? .spring(duration: 0.35, bounce: 0.3) : .easeInOut(duration: 0.25), value: app.toast)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: homeSpot)
         .sensoryFeedback(trigger: app.toast) { _, new in
             guard let new else { return nil }
             switch new.style {

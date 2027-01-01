@@ -3,9 +3,10 @@ import SwiftUI
 // The home fridge's layout (round 4, 1.6.0): the works take the biggest place on the door, everything else steps back.
 //
 // The maths is plain functions (HomeLayoutTests); the `Layout`s only measure their subviews and place them, in one pass.
-// The one thing measured outside is how much of the door shows above the counter (`visible`). It depends on what stands
-// above the door's content and on the counter, never on the content itself — so no measured value comes back into the
-// layout (nothing jumps), and scrolling lays nothing out again.
+// The one thing measured outside is the height from the top of the page to the counter (`room`, HomePageLayout). Nothing
+// on the page can change it, and from there every height is offered from parent to child — so no value measured on the
+// page ever comes back into it (nothing jumps, nothing can loop, also while something animates), and scrolling lays
+// nothing out again.
 
 // MARK: A print that hugs its artwork
 
@@ -96,7 +97,14 @@ struct WorkCellLayout: Layout {
     var aspect: CGFloat
     /// Between the paper and the placard.
     var gap: CGFloat
-    var placardLeast: CGFloat
+    /// The placard's least width. nil (phone): what its words need to stay on one line each, so following a narrower
+    /// print never makes the placard taller than it is in the whole column (a line there is a line less of artwork).
+    var placardLeast: CGFloat?
+
+    private func least(_ subviews: Subviews) -> CGFloat {
+        if let placardLeast { return placardLeast }
+        return subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified).width.rounded(.up) + 1 : 0
+    }
 
     private func words(_ subviews: Subviews, _ width: CGFloat) -> CGFloat {
         subviews.count > 1 ? gap + subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height : 0
@@ -104,7 +112,7 @@ struct WorkCellLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.finiteWidth(or: 160)
-        let plan = WorkCellPlan.make(aspect: aspect, column: width, cap: proposal.height, placardLeast: placardLeast) {
+        let plan = WorkCellPlan.make(aspect: aspect, column: width, cap: proposal.height, placardLeast: least(subviews)) {
             words(subviews, $0)
         }
         return CGSize(width: width, height: plan.height)
@@ -113,7 +121,8 @@ struct WorkCellLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let print = subviews.first else { return }
         // From the height this cell got (not the proposal, which a view around it may have changed on the way).
-        let plan = WorkCellPlan.make(aspect: aspect, column: bounds.width, height: bounds.height, placardLeast: placardLeast) {
+        let plan = WorkCellPlan.make(aspect: aspect, column: bounds.width, height: bounds.height,
+                                     placardLeast: least(subviews)) {
             words(subviews, $0)
         }
         let mats = 2 * HungPrintMetrics.homeMat
@@ -130,6 +139,51 @@ private extension ProposedViewSize {
     func finiteWidth(or fallback: CGFloat) -> CGFloat {
         guard let width, width.isFinite else { return fallback }
         return width
+    }
+}
+
+// MARK: The page
+
+/// The home's page: the title row, then the fridge, which is offered exactly the height that is left down to the counter.
+/// On the phone that tells the door how much of it shows (PhoneDoorLayout); on iPad the prints grow or shrink to fill it
+/// (`frame(minHeight:)` asked for the natural height first: they never shrank, and on an 11-inch iPad the lower part of
+/// the door was behind the counter). The fridge gets taller only when it needs more; then the page scrolls.
+struct HomePageLayout: Layout {
+    /// From the top of the page to the counter; nil until it is measured: everything at its own height.
+    var room: CGFloat?
+    /// Above the title row, and between it and the fridge.
+    var top: CGFloat
+    var gap: CGFloat
+    /// Between the fridge and the counter (iPad).
+    var floor: CGFloat = 0
+    /// Under the fridge, at the end of the page.
+    var bottom: CGFloat
+
+    /// The height the fridge is offered under what stands `above` it. nil: unknown, or too little to go by.
+    static func fridge(room: CGFloat?, above: CGFloat, floor: CGFloat) -> CGFloat? {
+        guard let room, room - above - floor > 200 else { return nil }
+        return room - above - floor
+    }
+
+    private func fridge(_ subviews: Subviews, width: CGFloat) -> (top: CGFloat, offer: CGFloat?) {
+        let header = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        let above = top + header + gap
+        return (above, Self.fridge(room: room, above: above, floor: floor))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.finiteWidth(or: 375)
+        let (above, offer) = fridge(subviews, width: width)
+        let height = subviews.last?.sizeThatFits(ProposedViewSize(width: width, height: offer)).height ?? 0
+        return CGSize(width: width, height: above + max(height, offer ?? 0) + bottom)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (above, offer) = fridge(subviews, width: bounds.width)
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+        subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + above), anchor: .topLeading,
+                             proposal: ProposedViewSize(width: bounds.width, height: offer))
     }
 }
 
@@ -392,26 +446,27 @@ struct PhoneDoorPlan: Equatable {
 }
 
 /// The phone's main door: PhoneDoorPlan with the real views. Its children say what they are with `doorPiece(_:)`.
+/// The height it is offered ends at the counter (HomePageLayout), less the door's margin under its content — which may
+/// as well be behind the counter (`below`). So that offer says how much of it shows on the first screen.
 struct PhoneDoorLayout: Layout {
-    /// How much of the door's content shows above the counter on the first screen; nil until it is measured.
-    var visible: CGFloat?
+    var below: CGFloat = 0
     var columns = 2
     var tight = false
 
-    private func plan(_ width: CGFloat, _ subviews: Subviews) -> PhoneDoorPlan {
-        PhoneDoorPlan.make(subviews.map { $0[DoorPieceKey.self] }, width: width, visible: visible, columns: columns,
-                           tight: tight) { index, width, offer in
+    private func plan(_ width: CGFloat, offered: CGFloat?, _ subviews: Subviews) -> PhoneDoorPlan {
+        PhoneDoorPlan.make(subviews.map { $0[DoorPieceKey.self] }, width: width, visible: offered.map { $0 + below },
+                           columns: columns, tight: tight) { index, width, offer in
             subviews[index].sizeThatFits(ProposedViewSize(width: width, height: offer)).height
         }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.finiteWidth(or: 320)
-        return CGSize(width: width, height: plan(width, subviews).height)
+        return CGSize(width: width, height: plan(width, offered: proposal.height, subviews).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, place) in zip(subviews, plan(bounds.width, subviews).places) {
+        for (subview, place) in zip(subviews, plan(bounds.width, offered: proposal.height, subviews).places) {
             subview.place(at: CGPoint(x: bounds.minX + place.frame.minX, y: bounds.minY + place.frame.minY),
                           anchor: .topLeading, proposal: ProposedViewSize(width: place.frame.width, height: place.offer))
         }
@@ -458,25 +513,6 @@ struct PadSizes: Equatable {
                        doorGap: 22, title: 30, titleGap: 20, floor: 20)
             : PadSizes(wordmark: 1.4, headerTop: 10, headerGap: 26, face: 240, freezerMargin: 26, doorMargin: 30,
                        doorGap: 26, title: 32, titleGap: 24, floor: 24)
-    }
-}
-
-/// The iPad's fridge stands on the counter: it is offered exactly the height down to there, so its prints grow or shrink
-/// to fill it. (`frame(minHeight:)` asks for the natural height first: the prints never shrank, and on an 11-inch iPad the
-/// lower part of the door was behind the counter.) It gets taller only when even the smallest prints need more; then the
-/// page scrolls. nil (the phone): its own height.
-struct StandsOnCounter: Layout {
-    var height: CGFloat?
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let fridge = subviews.first else { return .zero }
-        let size = fridge.sizeThatFits(ProposedViewSize(width: proposal.width, height: height ?? proposal.height))
-        return CGSize(width: size.width, height: max(size.height, height ?? 0))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: height == nil ? proposal.height : bounds.height))
     }
 }
 

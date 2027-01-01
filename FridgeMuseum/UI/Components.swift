@@ -90,6 +90,7 @@ struct MagnetLetters: View {
             }
         }
         .fixedSize()
+        .dynamicTypeSize(.large)   // a sign: its magnets don't grow with the text, so neither do the letters on them
     }
 }
 
