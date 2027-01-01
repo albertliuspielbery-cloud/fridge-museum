@@ -83,8 +83,47 @@ struct DetailLayoutTests {
         for lines in 0..<20 {
             let art = DetailLayout.stackedArtwork(aspect: a4, width: phone.width, viewport: phone.viewport, head: head,
                                                   card: card + CGFloat(lines) * 21)
-            #expect(art.height >= biggest * DetailLayout.wholeCardShare - 1)
+            #expect(art.height >= biggest * DetailLayout.leastWholeCardShare - 1)
         }
+    }
+
+    /// The stacked page for a card: where its second line ends, where the words' box starts (12 pt further down) and ends.
+    private func page(aspect: CGFloat, width: CGFloat, viewport: CGFloat, head: CGFloat, box: CGFloat)
+        -> (artwork: CGFloat, head: CGFloat, boxTop: CGFloat, boxEnd: CGFloat) {
+        let c = DetailLayout.column(aspect: aspect, available: width, viewport: viewport) { _ in
+            DetailLayout.CardHeights(head: head, card: head + 12 + box + 14)
+        }
+        let top = DetailLayout.topInset + c.door + DetailLayout.cardGap
+        return (c.artwork.height, top + head, top + head + 12, top + head + 12 + box)
+    }
+
+    @Test func theButtonsNeverCutTheFirstLineOfTheWords() {
+        // iPhone SE, 375 × 812, 18 Pro, 440 pt: names of one to three lines, boxes of one to seven lines.
+        for (width, viewport) in [(CGFloat(343), CGFloat(523)), (343, 604), (370, 654), (408, 736)] {
+            for aspect: CGFloat in [0.5, 0.7071, 0.8, 1, 1.4142] {
+                for head: CGFloat in [65, 83, 111, 138] {
+                    for lines in 1...7 {
+                        let p = page(aspect: aspect, width: width, viewport: viewport, head: head, box: max(50, 16 + 22 * CGFloat(lines)))
+                        let whole = p.boxEnd + 14 <= viewport
+                        let hidden = p.boxTop >= viewport + 7
+                        // Else at least the first line and the buttons beside it are clear of the bar.
+                        #expect(whole || hidden || p.boxTop + 42 <= viewport - DetailLayout.fadeAbove,
+                                "\(width)×\(viewport) aspect \(aspect) head \(head) lines \(lines)")
+                        #expect(p.head <= viewport - DetailLayout.headClearance)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func aLittleRoomLeftGoesToTheDoor() {
+        // 375 × 812, a name of two lines and four lines of words: 12 pt are left under the biggest drawing.
+        let p = page(aspect: a4, width: 343, viewport: 604, head: 111, box: 104)
+        #expect(p.artwork >= 394)
+        #expect(p.head > 604 - DetailLayout.headClearance - 1 && p.head <= 604 - DetailLayout.headClearance)
+        // The same card under a square drawing shows whole: the door just hugs the paper.
+        let square = DetailLayout.column(aspect: 1, available: 343, viewport: 604) { _ in DetailLayout.CardHeights(head: 65, card: 141) }
+        #expect(square.door == DetailLayout.doorHeight(artwork: square.artwork.height, door: DetailLayout.stackedDoor(available: 343)))
     }
 
     @Test func aNoticeAboveTheCardTakesItsRoomFromTheDrawing() {

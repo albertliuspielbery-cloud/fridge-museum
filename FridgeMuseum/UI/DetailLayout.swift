@@ -70,15 +70,22 @@ enum DetailLayout {
     static let minShare: CGFloat = 0.45
     /// The whole card shows when that leaves the artwork at least this much of its biggest size…
     static let wholeCardShare: CGFloat = 0.80
+    /// …or this much, when the buttons would otherwise cut through the first lines of the child's words.
+    static let leastWholeCardShare: CGFloat = 0.72
+    /// With only the card's first lines above the buttons, a little room may be left: too little for the words' first line
+    /// and the buttons beside it (12 + 42 pt), just enough to cut them. The door takes it (more air around the paper), so
+    /// the words start behind the bar.
+    static let maxSlack: CGFloat = 54
 
     /// An iPad's column (door, card, rows) is never narrower than the buttons' row, nor wider than this.
     static let minColumn: CGFloat = 560
     static let maxColumn: CGFloat = 1000
 
-    /// The stacked page's column: how wide, and the artwork on its door.
+    /// The stacked page's column: how wide, the artwork, and the height of the door it hangs on.
     struct Column: Equatable, Sendable {
         var width: CGFloat
         var artwork: CGSize
+        var door: CGFloat
     }
 
     /// What the card (and a notice above it) takes at a width.
@@ -96,13 +103,26 @@ enum DetailLayout {
     static func column(aspect: CGFloat, available: CGFloat, viewport: CGFloat, measure: (CGFloat) -> CardHeights) -> Column {
         let door = stackedDoor(available: available)
         let widest = min(available, maxColumn), narrowest = min(widest, minColumn)
-        func artwork(_ width: CGFloat) -> CGSize {
+        func column(_ width: CGFloat) -> Column {
             let h = measure(width)
-            return stackedArtwork(aspect: aspect, width: width, door: door, viewport: viewport, head: h.head, card: h.card, extra: h.extra)
+            let artwork = stackedArtwork(aspect: aspect, width: width, door: door, viewport: viewport, head: h.head, card: h.card,
+                                         extra: h.extra)
+            return Column(width: width, artwork: artwork,
+                          door: stackedDoorHeight(artwork: artwork.height, door: door, viewport: viewport, card: h))
         }
-        let biggest = artwork(widest)
-        let width = min(widest, max(narrowest, (biggest.width + door.horizontal).rounded(.up)))
-        return Column(width: width, artwork: width == widest ? biggest : artwork(width))
+        let biggest = column(widest)
+        let width = min(widest, max(narrowest, (biggest.artwork.width + door.horizontal).rounded(.up)))
+        return width == widest ? biggest : column(width)
+    }
+
+    /// The door's height on the stacked page: around the artwork, plus what `maxSlack` says.
+    static func stackedDoorHeight(artwork: CGFloat, door: Door, viewport: CGFloat, card: CardHeights) -> CGFloat {
+        let height = doorHeight(artwork: artwork, door: door)
+        let top = topInset + height + cardGap + card.extra
+        let slack = viewport - headClearance - top - card.head
+        // Nothing to hide when the whole card shows.
+        guard top + card.card + cardClearance > viewport, slack > 0, slack <= maxSlack else { return height }
+        return height + slack.rounded(.down)
     }
 
     /// The artwork's size on the stacked page.
@@ -115,7 +135,8 @@ enum DetailLayout {
     ///
     /// The biggest artwork that keeps the whole card (the child's words too) above the buttons. When that would shrink it
     /// below 80 % of its biggest size (small phones, long words, big type), the card's title and second line show and the
-    /// words wait under the fold.
+    /// words wait under the fold — unless the biggest artwork leaves some of them showing anyway, cut by the buttons: then
+    /// the whole card may take the artwork down to 72 %.
     static func stackedArtwork(aspect: CGFloat, width: CGFloat, door: Door? = nil, viewport: CGFloat, head: CGFloat, card: CGFloat,
                                extra: CGFloat = 0) -> CGSize {
         let door = door ?? stackedDoor(available: width)
@@ -123,14 +144,9 @@ enum DetailLayout {
         let widest = max(1, width - door.horizontal)
         let biggest = min(widest / ratio, max(1, viewport * maxShare))
         let around = topInset + door.vertical + cardGap + extra
-        let withCard = viewport - around - card - cardClearance
-        let height: CGFloat
-        if withCard >= biggest * wholeCardShare {
-            height = min(biggest, withCard)
-        } else {
-            let withHead = viewport - around - head - headClearance
-            height = min(biggest, max(withHead, viewport * minShare))
-        }
+        let withCard = viewport - around - card - cardClearance, withHead = viewport - around - head - headClearance
+        let share = withHead - biggest > maxSlack ? leastWholeCardShare : wholeCardShare
+        let height = withCard >= biggest * share ? min(biggest, withCard) : min(biggest, max(withHead, viewport * minShare))
         let h = height.rounded(.down)
         return CGSize(width: min(widest, h * ratio), height: h)
     }
@@ -226,9 +242,8 @@ struct DetailColumn: Layout {
         let width = column.width, x = (available - width) / 2
         var y = DetailLayout.topInset
         for i in parts.indices where parts[i] == .door {
-            let h = DetailLayout.doorHeight(artwork: column.artwork.height, door: DetailLayout.stackedDoor(available: available))
-            frames[i] = CGRect(x: x, y: y, width: width, height: h)
-            y += h + DetailLayout.cardGap
+            frames[i] = CGRect(x: x, y: y, width: width, height: column.door)
+            y += column.door + DetailLayout.cardGap
         }
         for i in parts.indices where parts[i] == .notice {
             let h = height(i, width)

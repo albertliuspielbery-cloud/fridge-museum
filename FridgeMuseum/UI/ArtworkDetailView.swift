@@ -515,6 +515,34 @@ struct ArtworkFacts: View {
 
 // MARK: 孩子說的話
 
+/// The child's words and, at the trailing edge, ▶ and the microphone: centred on each other while there are two or three
+/// lines, the buttons beside the first line of a longer text — in the middle of it they could wait under the fold.
+private struct WordsRow: Layout {
+    /// The height of a line.
+    var line: CGFloat
+    var spacing: CGFloat = 10
+
+    private func sizes(width: CGFloat?, subviews: Subviews) -> (words: CGSize, buttons: CGSize) {
+        let buttons = subviews[1].sizeThatFits(.unspecified)
+        let words = subviews[0].sizeThatFits(ProposedViewSize(width: width.map { max(0, $0 - buttons.width - spacing) }, height: nil))
+        return (words, buttons)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let (words, buttons) = sizes(width: proposal.width, subviews: subviews)
+        return CGSize(width: proposal.width ?? words.width + spacing + buttons.width, height: max(words.height, buttons.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let (words, buttons) = sizes(width: bounds.width, subviews: subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY - words.height / 2), proposal: ProposedViewSize(words))
+        let y = words.height > 2 * max(buttons.height, line) ? max(0, (line - buttons.height) / 2) : (bounds.height - buttons.height) / 2
+        subviews[1].place(at: CGPoint(x: bounds.maxX - buttons.width, y: bounds.minY + y), proposal: ProposedViewSize(buttons))
+    }
+}
+
 /// The child's words on the card (round 4, B3): the note in quotes with ▶ (a recording is there) and the microphone beside
 /// it; what the recording was heard as, under the note with a small sound wave instead of quotes (so it doesn't read as a
 /// second sentence of the note); the recorder's message under both. With nothing yet, the whole box is 「錄下孩子的介紹」.
@@ -526,6 +554,8 @@ struct ChildWords: View {
     var onNewWords: () -> Void = {}
     @Environment(\.modelContext) private var modelContext
     @State private var confirmReplace = false
+    /// One line of the note (fmQuote), growing with Dynamic Type.
+    @ScaledMetric(relativeTo: .subheadline) private var quoteLine: CGFloat = 20
 
     private var note: String { artwork.note.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var heard: String { artwork.voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -576,7 +606,7 @@ struct ChildWords: View {
     }
 
     private var wordsBox: some View {
-        HStack(alignment: .center, spacing: 10) {
+        WordsRow(line: quoteLine) {
             VStack(alignment: .leading, spacing: 6) {
                 let main = note.isEmpty ? heard : note
                 if main.isEmpty {
@@ -605,17 +635,19 @@ struct ChildWords: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if recorder.isTranscribing { ProgressView().tint(Palette.cardMuted) }
-            if let data = artwork.voiceNoteData, !recorder.isRecording {
-                roundButton(recorder.isPlaying ? "pause.fill" : "play.fill", fill: Palette.teal, ink: Palette.onAccent,
-                            label: recorder.isPlaying ? Text("暫停") : Text("播放錄音")) {
-                    if recorder.isPlaying { recorder.stopPlaying() } else { recorder.play(data) }
+            HStack(spacing: 10) {
+                if recorder.isTranscribing { ProgressView().tint(Palette.cardMuted) }
+                if let data = artwork.voiceNoteData, !recorder.isRecording {
+                    roundButton(recorder.isPlaying ? "pause.fill" : "play.fill", fill: Palette.teal, ink: Palette.onAccent,
+                                label: recorder.isPlaying ? Text("暫停") : Text("播放錄音")) {
+                        if recorder.isPlaying { recorder.stopPlaying() } else { recorder.play(data) }
+                    }
                 }
+                roundButton(recorder.isRecording ? "stop.fill" : "mic.fill",
+                            fill: recorder.isRecording ? Palette.accentRed : Palette.surface2,
+                            ink: recorder.isRecording ? Palette.onAccent : Palette.cardInk,
+                            label: recorder.isRecording ? Text("停止錄音") : Text("錄下孩子的介紹"), action: toggleRecording)
             }
-            roundButton(recorder.isRecording ? "stop.fill" : "mic.fill",
-                        fill: recorder.isRecording ? Palette.accentRed : Palette.surface2,
-                        ink: recorder.isRecording ? Palette.onAccent : Palette.cardInk,
-                        label: recorder.isRecording ? Text("停止錄音") : Text("錄下孩子的介紹"), action: toggleRecording)
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
