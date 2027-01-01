@@ -7,7 +7,7 @@ the wrist (the side leaves the sheet) or a side cutting through the drawing — 
 1. Every side is unrolled (48 scanlines, the 360 px planes). An edge piece = a step that runs along the side over ±3
    scanlines with one sign, a narrow local maximum. `quality` of a side: the share of it with such a piece under it
    (paper inside, something else or a clear step outside), averaged with its longest unbroken run.
-2. A side with pieces under ≥ 80 % of its length is never touched.
+2. A side with pieces under ≥ 80 % of its length, or of quality ≥ 0.5, is never touched.
 3. Otherwise straight lines up to ±30 % / ±32° away are voted for by the pieces around it. Each candidate is scored by
    its own quality, the old side's, whether the area swept over is paper (moving out) or not (moving in), whether the
    neighbouring sides' edges run exactly to the new corners, how far it is and the sheet's proportions.
@@ -36,13 +36,16 @@ P = dict(
     shift=3,             # px from the line that still count as "under it" (sheets held in the air are bent)
     chroma=11.0, darker=0.55, brighter=0.35,      # same paint / paper
     keep=0.8,            # pieces under this much of a side: never touched
+    bad=0.5,             # … nor a side with this quality: only what is clearly not on an edge is replaced
+    gain=0.35,           # the new side's quality − the old one's, at least
+    veto=0.25,           # neighbours that agree less than this reject a line (unless the area swept over is clear, 0.7)
     teach=0.5,           # … under this much: its two sides teach the paper's and the background's colours
     range=0.3, angle=32.0,
     accept=0.0,          # score of an accepted candidate (see `score`)
     unsure=0.45,         # quality of a side below which the outline is marked unsure
 )
 # score = WEIGHTS · (1, new quality, old quality, swept, neighbours, distance, proportions)
-WEIGHTS = (-0.77, 0.70, -0.50, 0.48, 0.22, -0.33, 0.19)
+WEIGHTS = (-0.77, 0.76, -0.44, 0.50, 0.25, -0.44, 0.21)
 
 
 def feature(c):
@@ -351,6 +354,11 @@ def score(new, old, sw, nb, dist, prop):
     return sum(a * b for a, b in zip(WEIGHTS, f))
 
 
+def acceptable(c):
+    sw, nb = 0.5 if c["sw"] is None else c["sw"], 0.5 if c["nb"] is None else c["nb"]
+    return c["score"] >= P["accept"] and c["new"] - c["old"] >= P["gain"] and not (nb < P["veto"] and sw < 0.7)
+
+
 def proportions(q, w, h):
     n = D.normalize(q, w, h, 1)
     return KP.aspect_score(KP.sheet_aspect(n, w / h)) if D.is_convex(n) else 0.0
@@ -483,13 +491,13 @@ def refit(quad, pl, debug=None):
     while len(changed) < 4 and col.paper is not None:
         best = None
         for k in range(4):
-            if k in changed or not ev[k].measured or ev[k].share >= P["keep"]:
+            if k in changed or not ev[k].measured or ev[k].share >= P["keep"] or ev[k].quality >= P["bad"]:
                 continue
             found = candidates(pl, q, k, ev, col)
             border = frame_line(pl, q, k, ev, col)
             for cand in found + ([border] if border else []):
                 tried.append((k, cand))
-                if cand["score"] >= P["accept"] and (best is None or cand["score"] > best[1]["score"]):
+                if acceptable(cand) and (best is None or cand["score"] > best[1]["score"]):
                     nq = list(q)
                     nq[k], nq[(k + 1) % 4] = cand["corners"]
                     r = D.poly_area(nq) / max(1, area0)
