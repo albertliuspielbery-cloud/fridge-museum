@@ -611,8 +611,19 @@ struct PadWallPlan: Equatable {
         }
 
         let column = (width - gap) / 2
-        let fixed = bigs.map { measure($0, column, 0) }.max() ?? 0
-        let cap = min(max((height ?? .infinity) - fixed, shortest), tallest)
+        func artwork(_ i: Int, _ cap: CGFloat) -> CGSize {
+            PrintFit.artwork(aspect: pieces[i].bigAspect ?? 1, width: column - mats, cap: cap)
+        }
+        // The tallest limit for which the big prints, each with its placard, end at `height`. (A narrower print can make
+        // its placard a line taller, hence the rounds.)
+        var cap = tallest
+        if let height {
+            for _ in 0..<4 {
+                let over = (bigs.map { measure($0, column, cap) }.max() ?? 0) - height
+                guard over > 0.5, cap > shortest else { break }
+                cap = max((bigs.map { artwork($0, cap).height }.max() ?? cap) - over, shortest)
+            }
+        }
         var bottom: CGFloat = 0
         for (n, i) in bigs.enumerated() {
             let h = measure(i, column, cap)
@@ -621,10 +632,10 @@ struct PadWallPlan: Equatable {
         }
         for i in pieces.indices where pieces[i] == .slot {
             // The next sheet of paper: as big as the one beside it (beside a long strip, a page of that height).
-            let art = PrintFit.artwork(aspect: pieces[bigs[0]].bigAspect ?? 1, width: column - mats, cap: cap)
-            let height = art.height + mats
-            let width = min(max(art.width + mats, height / 1.414), column)
-            places[i] = Place(frame: CGRect(x: column + gap + (column - width) / 2, y: 0, width: width, height: height), offer: height)
+            let art = artwork(bigs[0], cap)
+            let sheet = CGSize(width: min(max(art.width + mats, (art.height + mats) / 1.414), column), height: art.height + mats)
+            places[i] = Place(frame: CGRect(origin: CGPoint(x: column + gap + (column - sheet.width) / 2, y: 0), size: sheet),
+                              offer: sheet.height)
         }
         if !smalls.isEmpty {
             let grid = GridPlan.make(count: smalls.count, columns: 2, width: column, height: bottom, gap: smallGap,

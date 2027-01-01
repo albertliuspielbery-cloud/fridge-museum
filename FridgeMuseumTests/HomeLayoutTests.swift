@@ -364,6 +364,23 @@ struct PadWallPlanTests {
         #expect(none.height == 220 + Self.mats + Self.bigLabel)
     }
 
+    /// A narrower print can make its placard a line taller. The wall still ends where it may, and placing it (from the
+    /// height it asked for) gives every print the size it was measured with.
+    @Test func placardsThatWrapDoNotChangeThePlan() {
+        for aspects: [CGFloat] in [[Self.a4, Self.a4], [Self.a4, 1.414], [1, 0.3], [2, 2]] {
+            let pieces = aspects.map { WallPiece.big(aspect: $0) }
+            let measure: (Int, CGFloat, CGFloat?) -> CGFloat = { i, width, offer in
+                WorkCellPlan.make(aspect: aspects[i], column: width, cap: offer, placardLeast: 200) { 16 + ($0 < 290 ? 88 : 68) }.height
+            }
+            for room in stride(from: CGFloat(200), through: 620, by: 7) {
+                let sized = PadWallPlan.make(pieces, width: 842, height: room, tallest: 480, shortest: 220, measure: measure)
+                #expect(sized.height <= max(room + 0.5, 220 + Self.mats + 16 + 88))
+                let placed = PadWallPlan.make(pieces, width: 842, height: sized.height, tallest: 480, shortest: 220, measure: measure)
+                #expect(abs(placed.height - sized.height) < 1, "\(aspects) \(room)")
+            }
+        }
+    }
+
     @Test func theSlotIsTheNextSheetOfPaper() {
         func slot(beside aspect: CGFloat) -> (slot: CGRect, paper: CGSize) {
             let pieces: [WallPiece] = [.big(aspect: aspect), .slot]
