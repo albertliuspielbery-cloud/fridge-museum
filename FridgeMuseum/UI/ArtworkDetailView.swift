@@ -1,12 +1,14 @@
 import SwiftData
 import SwiftUI
 
-/// The narrow layout's scroll content (round 3, P1-2: where the placard's bottom is measured). File-level, so the
-/// geometry closures (Sendable) can read it.
+/// The stacked page's scroll content (round 3, P1-2: where the card's title ends is measured). File-level, so the geometry
+/// closures (Sendable) can read it.
 private let detailScrollSpace = "detailScroll"
 
-/// One artwork in the museum: the print on the fridge door, its museum label (title, artist + age, medium, date),
-/// tags, the child's voice note, and edit / share / save / delete.
+/// One artwork in the museum: the print on the fridge door, its card (title, who and when, the child's words with the
+/// voice note), its term and tags, and edit / share / save / delete.
+/// UI round 4 (B3): the artwork is as big as the page lets it be (DetailLayout) with one card under it, everything of the
+/// card still above the buttons.
 struct ArtworkDetailView: View {
     @Bindable var artwork: Artwork
     let open: (Route) -> Void
@@ -22,10 +24,10 @@ struct ArtworkDetailView: View {
     /// The print, decoded once per render version (downsampled off the main actor), not on every body pass.
     @State private var display: UIImage?
     @State private var labelModel: EditModel?
-    /// The page's size: 700 pt and wider (iPad) puts the print on the left and the label column on the right.
+    /// The page's size: a landscape iPad puts the print on the left and the card in a column on the right.
     @State private var pageSize: CGSize = .zero
-    /// Round 3 (P1-2): the bar's title shows only once the placard (which already says the title) has scrolled up under
-    /// the bar. Narrow layout only; on the wide layout the placard never leaves the right column.
+    /// Round 3 (P1-2): the bar's title shows only once the card's title has scrolled up under the bar. Stacked page only;
+    /// side by side the card never leaves the right column.
     @State private var placardBottom: CGFloat = .infinity
     @State private var titleScrolledAway = false
     /// Round 3 (P2-3): the wide layout's right column — its height, and the height of the label column in it. When the
@@ -38,7 +40,7 @@ struct ArtworkDetailView: View {
     /// 學期制度 (Settings): read in `body`, so the placard's term line follows a change right away.
     @AppStorage(SchoolCalendar.storageKey) private var schoolCalendar = SchoolCalendar.taiwan.rawValue
 
-    private var isWide: Bool { pageSize.width >= 700 }
+    private var isWide: Bool { DetailLayout.isSideBySide(pageSize) }
 
     private var showsBarTitle: Bool { !isWide && titleScrolledAway }
 
@@ -52,11 +54,13 @@ struct ArtworkDetailView: View {
     /// The action buttons' height with the capsule's 3 pt base.
     private static let actionButtonsHeight: CGFloat = 57
 
+    private static let cardID = "detail-card"
 
     var body: some View {
         let _ = schoolCalendar
-        Group {
-            if isWide { wideLayout } else { narrowLayout }
+        // The size in the same pass (not from `pageSize`, which arrives after it): no first frame in the other layout.
+        GeometryReader { page in
+            if DetailLayout.isSideBySide(page.size) { wideLayout(page.size) } else { narrowLayout }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .ignoresSafeArea(.keyboard)
@@ -110,8 +114,10 @@ struct ArtworkDetailView: View {
         }
         .task(id: artwork.renderVersion) {
             guard let data = artwork.renderedImageData ?? artwork.thumbnailData else { return }
+            // iPad draws it up to 950 pt tall (round 4): the whole 2400 px render.
+            let pixels = UIDevice.current.userInterfaceIdiom == .pad ? 2400 : 1600
             let decoded = await Task.detached(priority: .userInitiated) {
-                ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 1600).map { RenderedImage(cgImage: $0) }
+                ImageMetadata.uprightThumbnail(of: data, maxPixelSize: pixels).map { RenderedImage(cgImage: $0) }
             }.value
             if let decoded { display = UIImage(cgImage: decoded.cgImage) }
         }
@@ -128,52 +134,87 @@ struct ArtworkDetailView: View {
             if let labelModel { LabelSheet(artwork: artwork, model: labelModel) }
         }
         .overlay(alignment: .topLeading) {
-            if DemoMode.scene("detail"), artwork.thumbnailData != nil { ReadyMarker() }
+            if DemoMode.isDetailScene, artwork.thumbnailData != nil { ReadyMarker() }
         }
         .modifier(ShareCardDemoScene(artwork: artwork))
     }
 
-    /// iPhone and narrow iPad windows: one column, actions pinned at the bottom.
+    /// iPhone, an upright iPad and narrow iPad windows: the door, the card, the rest, with the buttons pinned at the
+    /// bottom. DetailColumn sizes the artwork for the page and the card in one pass.
     private var narrowLayout: some View {
         let threshold = placardBottom - 8
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                printPanel(maxPrintHeight: DemoMode.compactDetail ? 250 : 420)
-                labelColumn
+        return GeometryReader { geo in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    DetailColumn(aspect: printAspect, viewport: geo.size.height) {
+                        // The same width as the column's own (the frame and padding below), so its door has the same insets.
+                        printOnDoor(DetailLayout.stackedDoor(width: min(geo.size.width - 2 * Metrics.gutter, Metrics.readableWidth)),
+                                    handle: false)
+                            .detailPart(.door)
+                        if artwork.isTrashed {
+                            trashNotice.detailPart(.notice)
+                        }
+                        infoCard(onNewWords: {
+                            // After a recording: the words grew the card; on a small phone they may sit under the bar.
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                                scroll.scrollTo(Self.cardID, anchor: .bottom)
+                            }
+                        })
+                        .id(Self.cardID)
+                        .detailPart(.card)
+                        cardTitle
+                            .padding(.horizontal, Self.cardPadding)
+                            .padding(.top, Self.cardTop)
+                            .hidden()
+                            .accessibilityHidden(true)
+                            .detailPart(.cardHead)
+                        termLine.detailPart(.extra)
+                        if hasTags {
+                            tagFlow.detailPart(.extra)
+                        }
+                    }
+                    .frame(maxWidth: Metrics.readableWidth)
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity)
+                    .coordinateSpace(.named(detailScrollSpace))
+                }
+                .scrollIndicators(.hidden)
+                // How far the content has scrolled up under the bar (0 at rest), against where the card's title ends in
+                // the content: the bar's title shows once that is within 8 pt of the bar.
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top > threshold
+                } action: { _, away in
+                    titleScrolledAway = away
+                }
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
-            .frame(maxWidth: Metrics.readableWidth)
-            .frame(maxWidth: .infinity)
-            .coordinateSpace(.named(detailScrollSpace))
-        }
-        .scrollIndicators(.hidden)
-        // How far the content has scrolled up under the bar (0 at rest), against the placard's bottom in the
-        // content: the title shows once the placard's bottom is within 8 pt of the bar.
-        .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > threshold
-        } action: { _, away in
-            titleScrolledAway = away
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
     }
 
-    /// iPad: the print fills the left; the label, tags, the child's words and the actions sit in a column on the right.
-    /// Round 3 (P2-3): the column is 380 pt (was 360), and when the label, tags, 孩子說 and the buttons fit its height (most
-    /// artworks), the buttons sit 24 pt under the content instead of at the bottom of the page with a gap between.
-    /// When they don't (long words from the child, large type) the column scrolls with the buttons pinned below, as
-    /// before. The label column keeps its place in both, so nothing in it (the voice note row) is rebuilt when the
-    /// buttons move — they move once, without animation, e.g. when a transcript arrives.
-    private var wideLayout: some View {
-        HStack(alignment: .top, spacing: 24) {
-            printPanel(maxPrintHeight: max(300, pageSize.height * 0.72))
-                .frame(maxWidth: .infinity)
+    /// A landscape iPad: the print fills the left; its card, term and tags and the actions sit in a column on the right.
+    /// Round 3 (P2-3): the column is 380 pt, and when everything fits its height (most artworks) the buttons sit 24 pt
+    /// under the content instead of at the bottom of the page with a gap between. When it doesn't (long words from the
+    /// child, large type) the column scrolls with the buttons pinned below. The label column keeps its place in both, so
+    /// nothing in it (the voice note) is rebuilt when the buttons move — they move once, without animation.
+    private func wideLayout(_ page: CGSize) -> some View {
+        let artworkHeight = DetailLayout.sideArtwork(aspect: printAspect, page: page).height
+        let door = DetailLayout.sideDoor
+        return HStack(alignment: .top, spacing: DetailLayout.columnGap) {
+            printOnDoor(door, handle: true)
+                .frame(height: DetailLayout.doorHeight(artwork: artworkHeight, door: door))
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        VStack(alignment: .leading, spacing: 22) { labelColumn }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { labelColumnHeight = $0 }
+                        VStack(alignment: .leading, spacing: DetailLayout.cardGap) {
+                            if artwork.isTrashed { trashNotice }
+                            infoCard()
+                            VStack(alignment: .leading, spacing: DetailLayout.extrasSpacing) {
+                                termLine
+                                if hasTags { tagFlow }
+                            }
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { labelColumnHeight = $0 }
                         if buttonsFollowContent {
                             actionButtons
                                 .padding(.top, 24)
@@ -185,99 +226,153 @@ struct ArtworkDetailView: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
-                .padding(.horizontal, -8)      // …without moving the content
+                .padding(.horizontal, -8)      // …without moving the content (round 4: nor its top, level with the door)
+                .padding(.top, -8)
                 if !buttonsFollowContent {
                     actionBar
                 }
             }
-            .frame(width: 380)
+            .frame(width: DetailLayout.columnWidth)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnHeight = $0 }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, DetailLayout.sidePadding)
         .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    @ViewBuilder private var labelColumn: some View {
-        // Opened from a stale widget link, or trashed on another device while open.
-        if artwork.isTrashed {
-            HStack(spacing: 12) {
-                Image(systemName: "trash").foregroundStyle(Palette.muted)
-                Text("這件作品在「最近刪除」裡").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 0)
-                Button { app.restore([artwork], context: modelContext) } label: { Text("復原") }
-                    .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
-            }
-            .padding(14)
-            .surfaceCard()
+    /// Opened from a stale widget link, or trashed on another device while open.
+    private var trashNotice: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "trash").foregroundStyle(Palette.muted)
+            Text("這件作品在「最近刪除」裡").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
+            Spacer(minLength: 0)
+            Button { app.restore([artwork], context: modelContext) } label: { Text("復原") }
+                .buttonStyle(CardPillStyle(look: .filled(Palette.teal)))
         }
-        // UI polish phase 2: the placard's left edge lines up with the tags and 孩子說 below (16 pt; it used to sit
-        // 6 pt further in). The pencil sits 12 pt in, inside the placard's inner frame (4 pt).
-        Placard(title: artwork.placardTitle, lines: [artwork.placardArtist, artwork.placardMedium, artwork.placardTerm])
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: { placardBottom = $0 }
-            .overlay(alignment: .topTrailing) {
+        .padding(14)
+        .surfaceCard()
+    }
+
+    // MARK: The card
+
+    private static let cardPadding: CGFloat = 16
+    private static let cardTop: CGFloat = 12
+
+    /// One card (it used to be a label and a 孩子說 card with everything else between): the title with the pencil, who, when
+    /// and what it is made of, and the child's words. Cream paper at night too, like every label.
+    private func infoCard(onNewWords: @escaping () -> Void = {}) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            cardTitle
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: { placardBottom = $0 }
+            ChildWords(artwork: artwork, onNewWords: onNewWords)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Self.cardPadding)
+        .padding(.top, Self.cardTop)
+        .padding(.bottom, 14)
+        .background(shape.fill(LinearGradient(colors: [Palette.card, Palette.card.mix(with: Color(0xF3E6CF, 0xF3E6CF), by: 0.35)],
+                                              startPoint: .top, endPoint: .bottom)))
+        .paperCard()
+    }
+
+    /// The card's first lines: 氣球派對 (＋ pencil) / 小明 · 5歲10個月 · 彩色筆、紙 · 2026/03/14.
+    private var cardTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(verbatim: artwork.placardTitle)
+                    .font(.fmTitle)
+                    .foregroundStyle(Palette.placardRed)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(minHeight: 34)   // one line sits at the pencil's middle; the pencil stays by the first of several
+                Spacer(minLength: 0)
                 Button { showLabel = true } label: {
                     Image(systemName: "pencil")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Palette.tealInk)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(Palette.tealSoft))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .padding(-5)   // 44 pt for the finger, 34 in the layout
                 }
-                .buttonStyle(.plain)
-                .padding(12)
-                .environment(\.colorScheme, .light)
+                .buttonStyle(KnobPressStyle())
                 .hoverEffect(.lift)
                 .accessibilityLabel(Text("編輯說明牌"))
             }
-        let autoNames = showAutoTags ? artwork.autoTagNames.filter { !artwork.tags.contains($0) } : []
-        if !artwork.tags.isEmpty || !autoNames.isEmpty {
-            FlowLayout(spacing: 6) {
-                ForEach(artwork.tags, id: \.self) { t in
-                    ChipLabel(title: "#\(t)", selected: false)
-                }
-                // 自動標籤: a dashed outline and muted text, so they read as suggestions the app added (not as disabled).
-                ForEach(autoNames, id: \.self) { t in
-                    ChipLabel(title: "#\(t)", selected: false, suggested: true)
-                        .accessibilityLabel(Text("自動標籤 \(t)"))
-                }
-            }
-        }
-        if !artwork.note.isEmpty || artwork.voiceNoteData != nil || !artwork.voiceTranscript.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("孩子說", systemImage: "quote.bubble")
-                    .font(.fmSubhead(true)).foregroundStyle(Palette.muted)
-                if !artwork.note.isEmpty {
-                    Text(verbatim: artwork.note).font(.fmCallout()).foregroundStyle(Palette.ink)
-                }
-                VoiceNoteRow(artwork: artwork)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .surfaceCard()
-        } else {
-            VoiceNoteRow(artwork: artwork)
+            ArtworkFacts(artist: artwork.placardArtist, medium: artwork.placardMedium)
         }
     }
 
-    private func printPanel(maxPrintHeight: CGFloat) -> some View {
-        HungPrint(id: artwork.id, tilt: 1.2, tape: .stripe, padding: 10) {
+    // MARK: Under the card
+
+    /// 「114學年 下學期 · 大班」.
+    private var termLine: some View {
+        DotLine(line: artwork.placardTerm)
+            .font(.fmSubhead())
+            .foregroundStyle(Palette.muted)
+            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var autoNames: [String] {
+        showAutoTags ? artwork.autoTagNames.filter { !artwork.tags.contains($0) } : []
+    }
+
+    private var hasTags: Bool { !artwork.tags.isEmpty || !autoNames.isEmpty }
+
+    private var tagFlow: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(artwork.tags, id: \.self) { t in
+                ChipLabel(title: "#\(t)", selected: false)
+            }
+            // 自動標籤: a dashed outline and muted text, so they read as suggestions the app added (not as disabled).
+            ForEach(autoNames, id: \.self) { t in
+                ChipLabel(title: "#\(t)", selected: false, suggested: true)
+                    .accessibilityLabel(Text("自動標籤 \(t)"))
+            }
+        }
+    }
+
+    // MARK: The print
+
+    /// The print on its door, filling the size it is given (DetailColumn, `wideLayout`): the paper hugs the artwork, so a
+    /// wide drawing gets a low door instead of an empty one.
+    private func printOnDoor(_ door: DetailLayout.Door, handle: Bool) -> some View {
+        HungPrint(id: artwork.id, tilt: 1.2, tape: .stripe, padding: door.mat) {
             Group {
                 if let display {
-                    Image(uiImage: display).resizable().scaledToFit()
+                    Image(uiImage: display).resizable()
                 } else {
                     ArtworkImage(artwork: artwork)
                 }
             }
-            // The paper hugs the artwork: without a width cap a wide page stretched the print into a banner.
-            .frame(maxWidth: maxPrintHeight * printAspect, maxHeight: maxPrintHeight)
+            .aspectRatio(printAspect, contentMode: .fit)
         }
-        // Round 3 (P1-13): on the wide layout a big print reached over the door handle (18–28 pt in from the door's
-        // right edge); 56 pt keeps the paper's right edge left of it. iPhone: unchanged (the paper never got there).
-        .padding(.leading, 30)
-        .padding(.trailing, isWide ? 56 : 30)
-        .padding(.top, 34)
-        .padding(.bottom, 30)
-        .frame(maxWidth: .infinity)
-        .background(FridgeDoorShape(top: 30, bottom: 30, handleHeight: 90).padding(.trailing, 10))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(artwork.placardTitle), \(artwork.kind.title)"))
+        .accessibilityAddTraits(.isImage)
+        .padding(.top, door.top)
+        .padding(.bottom, door.bottom)
+        .padding(.leading, door.leading)
+        .padding(.trailing, door.trailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            Group {
+                if handle {
+                    FridgeDoorShape(top: 30, bottom: 30, handleHeight: 90)
+                } else {
+                    // The highlight strip is narrow and close to the edge: it shows beside the paper, not under it.
+                    GeometryReader { geo in
+                        DoorSurface(top: 30, bottom: 30, handleHeight: nil,
+                                    strip: CGRect(x: 7, y: 26, width: 6, height: min(190, geo.size.height * 0.4)))
+                    }
+                }
+            }
+            .padding(.trailing, DetailLayout.doorSide)
+        }
     }
 
     /// 編輯 · 分享 · 存到手機.
@@ -315,15 +410,16 @@ struct ArtworkDetailView: View {
         .padding(.top, 10)
         .padding(.bottom, 6)
         .background {
-            // UI polish phase 2: the scrolling content fades out over 20 pt above the bar instead of being cut along
-            // a line. Bar and fade are the lit wall at this height (WallBand, 94 %): a flat wall colour read as a
-            // lighter band against the wall's light, which darkens a little toward the bottom. The band lets taps
-            // through; the clear shape under it keeps the bar itself taking them (as before), so a tap between the
-            // buttons never reaches the content underneath. iPad: only in the label column.
+            // The scrolling content fades out just above the buttons and is gone behind them (round 4, B3: nothing shows
+            // through any more, and the fade is 14 pt — DetailColumn keeps whole rows out of it at rest). Bar and fade are
+            // the lit wall at this height (WallBand): a flat wall colour read as a lighter band against the wall's light,
+            // which darkens a little toward the bottom. The band lets taps through; the clear shape under it keeps the
+            // bar itself taking them, so a tap between the buttons never reaches the content underneath. iPad landscape:
+            // only in the label column.
             ZStack {
                 Rectangle().fill(.clear).contentShape(Rectangle())
-                WallBand(opacity: 0.94, fade: 20)
-                    .padding(.top, -20)
+                WallBand(opacity: 1, fade: DetailLayout.fadeAbove + DetailLayout.fadeBelow)
+                    .padding(.top, -DetailLayout.fadeAbove)
                     .allowsHitTesting(false)
             }
             .ignoresSafeArea(edges: .bottom)
@@ -345,5 +441,210 @@ struct ArtworkDetailView: View {
     private var shareImage: Image {
         if let display { return Image(uiImage: display) }
         return Image("bibi-proud")
+    }
+}
+
+// MARK: The card's lines
+
+/// A label line with “ · ” in it: whole when it fits on one line, else each part on a line of its own, without the dot.
+/// VoiceOver reads the whole line either way.
+struct DotLine: View {
+    var line: String
+    var spacing: CGFloat = 2
+
+    var body: some View {
+        let parts = Placard.parts(of: line)
+        if parts.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: line).lineLimit(1)
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        Text(verbatim: part).lineLimit(2)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: line))
+        } else {
+            Text(verbatim: line).lineLimit(2)
+        }
+    }
+}
+
+/// The card's second line: who (bold), then what it is made of and when — 「小明 · 5歲10個月 · 彩色筆、紙 · 2026/03/14」 on one
+/// line when it fits, else who / what and when, each breaking at its dots.
+struct ArtworkFacts: View {
+    var artist: String
+    var medium: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            (Text(verbatim: artist).font(.fmFootnote(true)).foregroundStyle(Palette.cardInk)
+                + Text(verbatim: " · \(medium)").font(.fmFootnote()).foregroundStyle(Palette.cardMuted))
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                DotLine(line: artist)
+                    .font(.fmFootnote(true))
+                    .foregroundStyle(Palette.cardInk)
+                DotLine(line: medium)
+                    .font(.fmFootnote())
+                    .foregroundStyle(Palette.cardMuted)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(artist) · \(medium)"))
+    }
+}
+
+// MARK: 孩子說的話
+
+/// The child's words on the card (round 4, B3): the note in quotes with ▶ (a recording is there) and the microphone beside
+/// it; what the recording was heard as, under the note; the recorder's message under both. With nothing yet, the whole
+/// box is 「錄下孩子的介紹」. The box keeps its height while recording, playing and transcribing.
+struct ChildWords: View {
+    @Bindable var artwork: Artwork
+    /// A new recording was turned into words.
+    var onNewWords: () -> Void = {}
+    @Environment(\.modelContext) private var modelContext
+    @State private var recorder = VoiceNoteRecorder()
+    @State private var confirmReplace = false
+
+    private var note: String { artwork.note.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var heard: String { artwork.voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var hasVoice: Bool { artwork.voiceNoteData != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if note.isEmpty && heard.isEmpty && !hasVoice {
+                recordBox
+            } else {
+                wordsBox
+            }
+            if let message = recorder.message {
+                Text(verbatim: message)
+                    .font(.fmCaption())
+                    .foregroundStyle(Palette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+            }
+        }
+        .confirmationDialog(Text("要重新錄音嗎？"), isPresented: $confirmReplace, titleVisibility: .visible) {
+            Button(role: .destructive) { Task { await recorder.start() } } label: { Text("重新錄音") }
+            Button(role: .cancel) {} label: { Text("取消") }
+        } message: {
+            Text("新的錄音會取代原本的。")
+        }
+    }
+
+    /// Nothing yet: one big button.
+    private var recordBox: some View {
+        let recording = recorder.isRecording
+        return Button(action: toggleRecording) {
+            HStack(spacing: 10) {
+                disc(recording ? "stop.fill" : "mic.fill", fill: recording ? Palette.accentRed : Palette.surface2,
+                     ink: recording ? Palette.onAccent : Palette.cardInk)
+                Text(recording ? "停止錄音" as LocalizedStringKey : "錄下孩子的介紹")
+                    .font(.fmSubhead(true))
+                    .foregroundStyle(recording ? Palette.accentRed : Palette.cardInk)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+            .background(box(edge: recording ? Palette.accentRed.opacity(0.5) : Palette.cardLine))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+    }
+
+    private var wordsBox: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                let main = note.isEmpty ? heard : note
+                if main.isEmpty {
+                    // Only the sound: say what ▶ does.
+                    Text(recorder.isPlaying ? "暫停" as LocalizedStringKey : "播放錄音")
+                        .font(.fmSubhead(true))
+                        .foregroundStyle(Palette.cardInk)
+                        .accessibilityHidden(true)   // ▶ says it
+                } else {
+                    Text(verbatim: Self.quoted(main))
+                        .font(.fmQuote)
+                        .foregroundStyle(Palette.cardInk)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(Text("孩子說：「\(main)」"))
+                }
+                if !note.isEmpty, !heard.isEmpty, heard != note {
+                    Text(verbatim: Self.quoted(heard))
+                        .font(.fmFootnote())
+                        .foregroundStyle(Palette.cardMuted)
+                        .lineSpacing(FMFont.relaxedLineSpacing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if recorder.isTranscribing { ProgressView().tint(Palette.cardMuted) }
+            if let data = artwork.voiceNoteData, !recorder.isRecording {
+                roundButton(recorder.isPlaying ? "pause.fill" : "play.fill", fill: Palette.teal, ink: Palette.onAccent,
+                            label: recorder.isPlaying ? Text("暫停") : Text("播放錄音")) {
+                    if recorder.isPlaying { recorder.stopPlaying() } else { recorder.play(data) }
+                }
+            }
+            roundButton(recorder.isRecording ? "stop.fill" : "mic.fill",
+                        fill: recorder.isRecording ? Palette.accentRed : Palette.surface2,
+                        ink: recorder.isRecording ? Palette.onAccent : Palette.cardInk,
+                        label: recorder.isRecording ? Text("停止錄音") : Text("錄下孩子的介紹"), action: toggleRecording)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .background(box(edge: Palette.cardLine))
+    }
+
+    /// A recording that is there is only replaced after a question: the microphone is a small button next to ▶ now.
+    private func toggleRecording() {
+        if recorder.isRecording {
+            recorder.finish(for: artwork, context: modelContext, onWords: onNewWords)
+        } else if hasVoice {
+            recorder.stopPlaying()
+            confirmReplace = true
+        } else {
+            Task { await recorder.start() }
+        }
+    }
+
+    private func box(edge: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
+        return shape.fill(Color.white.opacity(0.72))
+            .overlay(shape.strokeBorder(edge, lineWidth: Border.hairline))
+    }
+
+    private func disc(_ symbol: String, fill: Color, ink: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(ink)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(fill))
+            .accessibilityHidden(true)   // the button says it
+    }
+
+    private func roundButton(_ symbol: String, fill: Color, ink: Color, label: Text, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            disc(symbol, fill: fill, ink: ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .padding(-5)   // 44 pt for the finger, 34 in the layout (10 pt apart: the areas meet, they don't overlap)
+        }
+        .buttonStyle(KnobPressStyle())
+        .hoverEffect(.lift)
+        .accessibilityLabel(label)
+    }
+
+    /// 「…」 in Chinese and Japanese, “…” in English — unless the parent already typed the quotes.
+    static func quoted(_ words: String, cjk: Bool = AppLanguage.isCJK) -> String {
+        if let first = words.first, let last = words.last, "\u{300C}\u{300E}\u{201C}\"".contains(first),
+           "\u{300D}\u{300F}\u{201D}\"".contains(last) { return words }
+        return cjk ? "\u{300C}\(words)\u{300D}" : "\u{201C}\(words)\u{201D}"
     }
 }

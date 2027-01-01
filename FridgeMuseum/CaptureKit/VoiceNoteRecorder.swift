@@ -66,6 +66,13 @@ final class VoiceNoteRecorder {
             let p = try AVAudioPlayer(data: data)
             player = p
             isPlaying = p.play()
+            // ❚❚ turns back into ▶ when the sound is over (it stayed until it was tapped).
+            let length = p.duration
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(length + 0.15))
+                guard let self, self.player === p else { return }
+                self.stopPlaying()
+            }
         } catch {
             message = String(localized: "無法播放")
         }

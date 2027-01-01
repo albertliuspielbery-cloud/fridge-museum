@@ -377,6 +377,8 @@ extension Font {
     static var fmHeadlineD: Font { .fmDisplay(18, relativeTo: .headline) }
     /// Artwork tile titles, the compact placard title.
     static var fmCardTitle: Font { .fmDisplay(16, relativeTo: .headline) }
+    /// The child's words on 作品頁's card.
+    static var fmQuote: Font { .fmDisplay(15, relativeTo: .subheadline) }
 
     // Chiron GoRound (regular / bold)
     /// The onboarding pages' message.

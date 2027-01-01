@@ -9,7 +9,8 @@ final class ScreenshotTests: XCTestCase {
     /// The default set. More scenes are only taken when the workflow's `only` names them: pending, duplicates, trash,
     /// and for the 1.5 UI review kind-switched, kind-ask (the editor's 畫作／勞作 card) and school-calendar (學期制度);
     /// 1.6: settings-about (Settings scrolled down to 關於, with 給冰箱美術館評分) and milestone (the 已掛上冰箱！ banner
-    /// at the museum's 10th artwork, with 「美術館第 10 件作品！」).
+    /// at the museum's 10th artwork, with 「美術館第 10 件作品！」). UI round 4: crop, brush, adjust-craft (the editor's
+    /// panels), detail-wide / -voice / -empty / -long, museum-long (long names, four children) and the *-ax5 variants.
     static let allScenarios = [
         "home-empty", "home-full", "success", "edit-flat", "edit-craft", "crop-loupe", "adjust", "brush-craft",
         "label", "paywall", "museum", "museum-filter", "museum-small", "museum-large", "detail",
@@ -25,7 +26,11 @@ final class ScreenshotTests: XCTestCase {
         "home-five": ("home-full", ["-FMDemoSessionCount", "5"]),
         // 1.6: Settings scrolled to 關於 (給冰箱美術館評分). Only when `only` names it.
         "settings-about": ("settings", []),
+        // UI round 4: the biggest accessibility text size (AX5). Only when `only` names them.
+        "adjust-ax5": ("adjust", ax5), "crop-ax5": ("crop", ax5), "detail-ax5": ("detail", ax5), "museum-ax5": ("museum", ax5),
     ]
+
+    private static let ax5 = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
     private static var suffix: String {
         ProcessInfo.processInfo.environment["SHOTS_ORIENTATION"] == "landscape" ? "-landscape" : ""
