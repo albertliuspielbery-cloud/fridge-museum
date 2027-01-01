@@ -496,7 +496,7 @@ struct SettingsView: View {
                     }
                 }
                 if let detail = status.detail {
-                    ClauseText(detail, japaneseClauses: false)
+                    ClauseText(detail, japanese: .wraps)
                         .font(.fmCaption())
                         .foregroundStyle(Palette.muted)
                 }

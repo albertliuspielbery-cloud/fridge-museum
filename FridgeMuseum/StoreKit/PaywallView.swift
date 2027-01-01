@@ -41,7 +41,7 @@ struct PaywallView: View {
                     ticket
                     if isUnavailable { unavailableNotice }
                     if let message {
-                        ClauseText(message, japaneseClauses: false)
+                        ClauseText(message, japanese: .wraps)
                             .font(.fmFootnote(true))
                             .foregroundStyle(messageIsError ? Palette.warn : Palette.muted)
                             .multilineTextAlignment(.center)
@@ -273,7 +273,7 @@ struct PaywallView: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Palette.warn)
-            ClauseText(PaywallText.priceUnavailable, japaneseClauses: false)
+            ClauseText(PaywallText.priceUnavailable, japanese: .wraps)
                 .font(.fmSubhead())
                 .foregroundStyle(Palette.ink)
             Spacer(minLength: 4)

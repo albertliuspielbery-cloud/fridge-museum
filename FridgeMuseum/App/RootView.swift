@@ -279,16 +279,16 @@ struct ToastBanner: View {
                             .foregroundStyle(Palette.tealInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    ClauseText(toast.text, japaneseClauses: false)
+                    ClauseText(toast.text, japanese: .wraps)
                         .font(.fmFootnote())
                         .foregroundStyle(Palette.muted)
                 }
             case .problem:
                 Image("bibi-oops").resizable().scaledToFit().frame(width: 52, height: 52)
-                ClauseText(toast.text, japaneseClauses: false).font(.fmCallout()).foregroundStyle(Palette.ink)
+                ClauseText(toast.text, japanese: .wraps).font(.fmCallout()).foregroundStyle(Palette.ink)
             case .info:
                 Image("bibi-head").resizable().scaledToFit().frame(width: 34, height: 26)
-                ClauseText(toast.text, japaneseClauses: false).font(.fmCallout()).foregroundStyle(Palette.ink)
+                ClauseText(toast.text, japanese: .wraps).font(.fmCallout()).foregroundStyle(Palette.ink)
             }
             Spacer(minLength: 0)
         }

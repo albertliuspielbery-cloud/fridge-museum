@@ -675,8 +675,8 @@ struct HomeView: View {
                     .resizable().scaledToFit().frame(height: 64)
                     .accessibilityHidden(true)
                 // Round 4: a line per clause on phones (with full-width punctuation the second of its two lines was 2 pt
-                // too long and left 「裡。」 alone; three lines still fit beside Bibi). Japanese wraps as before.
-                ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japaneseClauses: false)
+                // too long and left 「裡。」 alone; three lines still fit beside Bibi). Japanese: as in round 3 (T6).
+                ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japanese: .wrapsKeepingQuotes)
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.doorMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -966,14 +966,13 @@ struct BackupCard: View {
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
 /// craft, approved for public use 10/28 — not new art), 120 pt on iPad, 72 on iPhone; decoded once at 480 px.
-/// Round 4: decoded off the main thread (SamplePhotos); the strip shows its base colour until the photo is in.
 struct SampleTile: View {
     let kind: ArtworkKind
     let action: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        let photos = SamplePhotos.shared
+        let photos = SamplePhotos.shared   // round 4: decoded off the main thread; until then the strip is surface2
         let missing = photos.isMissing(kind)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
@@ -1010,9 +1009,9 @@ struct SampleTile: View {
                     .environment(\.colorScheme, .light)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                // 8 on the trailing side (round 4): on a 375 pt phone 「AI 去掉桌面，換上」 then still fits its line, as it
-                // did before the comma was full width.
-                .padding(EdgeInsets(top: missing ? 20 : 12, leading: 12, bottom: 12, trailing: 8))
+                // Chinese: 8 on the trailing side (round 4), so on a 375 pt phone 「AI 去掉桌面，換上」 still fits its line,
+                // as it did before the comma was full width.
+                .padding(EdgeInsets(top: missing ? 20 : 12, leading: 12, bottom: 12, trailing: AppLanguage.isChinese ? 8 : 12))
             }
             .paperCard()
             .overlay(alignment: .topTrailing) {
@@ -1064,21 +1063,30 @@ final class SamplePhotos {
 /// A Chinese / Japanese text that may need a second line (round 3, T6): one line when it fits; otherwise broken between
 /// its clauses when every line then fits; otherwise wrapped. English: one line or wrapped, as usual. VoiceOver reads the
 /// text once, as written.
-/// Round 4: Chinese tries every way to break between clauses, the fewest and most even lines first
+/// Round 4, Chinese only: every way to break between clauses is tried, the fewest and most even lines first
 /// (`CJKType.clauseBreaks`), and a text that still has to wrap keeps its numbers, names, words and last characters
-/// together (`CJKType.wrapping`), so nothing is left alone on the last line. Japanese breaks after the first clause only.
+/// together (`CJKType.wrapping`), so nothing is left alone on the last line.
 struct ClauseText: View {
+    /// What Japanese does with a text that needs a second line: what it did before round 4, text by text.
+    enum Japanese {
+        /// Breaks after its first clause when both halves fit, else wraps.
+        case firstClause
+        /// Wraps.
+        case wraps
+        /// Wraps, but never inside a short quoted name (`CJKType.bindQuoted`).
+        case wrapsKeepingQuotes
+    }
+
     let text: String
-    /// false: Japanese wraps as usual — for the texts that got clause breaks in round 4, whose Japanese was fine.
-    private var japaneseClauses = false
+    private var japanese = Japanese.firstClause
     /// The most lines the wrapped text may take (nil: as many as it needs).
     private var maxLines: Int?
     /// `init(key:)`: what Japanese and English draw.
     private var plain: Text?
 
-    init(_ text: String, japaneseClauses: Bool = true, maxLines: Int? = nil) {
+    init(_ text: String, japanese: Japanese = .firstClause, maxLines: Int? = nil) {
         self.text = text
-        self.japaneseClauses = japaneseClauses
+        self.japanese = japanese
         self.maxLines = maxLines
     }
 
@@ -1091,7 +1099,7 @@ struct ClauseText: View {
 
     private var breaks: [String] {
         if AppLanguage.isChinese { return CJKType.clauseBreaks(text, maxLines: maxLines ?? 4) }
-        return japaneseClauses ? [CJKType.breakAfterFirstClause(text)] : []
+        return japanese == .firstClause ? [CJKType.breakAfterFirstClause(text)] : []
     }
 
     var body: some View {
@@ -1101,7 +1109,7 @@ struct ClauseText: View {
             ViewThatFits(in: .horizontal) {
                 Text(verbatim: text).lineLimit(1)
                 ForEach(breaks, id: \.self) { Text(verbatim: $0).fixedSize() }
-                Wrapped(text: text)
+                Wrapped(text: text, japanese: japanese)
                     .lineLimit(maxLines)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1113,9 +1121,14 @@ struct ClauseText: View {
     /// The last choice, worked out only when it is measured.
     private struct Wrapped: View {
         let text: String
+        let japanese: Japanese
 
         var body: some View {
-            Text(verbatim: AppLanguage.isChinese ? CJKType.wrapping(text) : CJKType.bindQuoted(text))
+            if AppLanguage.isChinese {
+                Text(verbatim: CJKType.wrapping(text))
+            } else {
+                Text(verbatim: japanese == .wrapsKeepingQuotes ? CJKType.bindQuoted(text) : text)
+            }
         }
     }
 }

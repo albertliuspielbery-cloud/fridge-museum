@@ -10,8 +10,6 @@ final class ScreenshotTests: XCTestCase {
     /// and for the 1.5 UI review kind-switched, kind-ask (the editor's 畫作／勞作 card) and school-calendar (學期制度);
     /// 1.6: settings-about (Settings scrolled down to 關於, with 給冰箱美術館評分) and milestone (the 已掛上冰箱！ banner
     /// at the museum's 10th artwork, with 「美術館第 10 件作品！」).
-    /// UI round 4: back-menu (an artwork opened from 美術館, the back button held down: its menu names the pages; what
-    /// VoiceOver says for the button is written next to the picture as .txt) and license (a licence's full text).
     static let allScenarios = [
         "home-empty", "home-full", "success", "edit-flat", "edit-craft", "crop-loupe", "adjust", "brush-craft",
         "label", "paywall", "museum", "museum-filter", "museum-small", "museum-large", "detail",
@@ -90,7 +88,8 @@ final class ScreenshotTests: XCTestCase {
             let list = app.collectionViews.firstMatch
             for _ in 0..<6 { list.swipeUp() }
         }
-        // back-menu (round 4): hold the back button until its menu opens.
+        // UI round 4, only when `only` names it: back-menu, an artwork opened from 美術館 with the back button held down —
+        // its menu names the pages; what VoiceOver says for the button goes next to the picture as .txt.
         var spoken: String?
         if ok && scenario == "back-menu" {
             let back = app.navigationBars.buttons.element(boundBy: 0)
