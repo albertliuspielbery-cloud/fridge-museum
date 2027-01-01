@@ -301,6 +301,8 @@ struct SettingsView: View {
             .tint(Palette.teal)
             .labelStyle(KitchenListLabelStyle())
             .listSectionSpacing(20)
+            // Round 4 (B5): Bibi sits about 16 pt under the title bar (the list's own top margin left 58).
+            .contentMargins(.top, 0, for: .scrollContent)
             .padSheetBottomFade()
             .scrollContentBackground(.hidden)
             .background(Wallpaper())
@@ -548,7 +550,7 @@ struct SettingsView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 8)
+        .padding(.bottom, 8)   // the picture has its own air at the top
     }
 
     private func linkRow(_ title: LocalizedStringKey, systemImage: String) -> some View {
