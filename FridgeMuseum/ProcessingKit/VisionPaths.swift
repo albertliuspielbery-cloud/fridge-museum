@@ -86,6 +86,22 @@ enum VisionPaths {
         return ForegroundInstances(alpha: alpha, labels: labels ?? [], labelWidth: labels == nil ? 0 : lw,
                                    labelHeight: labels == nil ? 0 : lh, instanceCount: obs.allInstances.count)
     }
+
+    /// fix/kind-labels: Vision's image classifier (1 303 labels) on an upright CGImage. The revision is pinned: the names
+    /// and thresholds of `KindLabels` were chosen on it, a newer default could score differently. nil = no labels, and the
+    /// check goes on without them: the request failed, or the Simulator (it makes its labels up).
+    static func imageLabels(cgImage: CGImage) -> KindLabels? {
+        #if targetEnvironment(simulator)
+        return nil
+        #else
+        let request = VNClassifyImageRequest()
+        request.revision = VNClassifyImageRequestRevision2
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
+        do { try handler.perform([request]) } catch { return nil }
+        guard let results = request.results, !results.isEmpty else { return nil }
+        return KindLabels(Dictionary(results.map { ($0.identifier, Double($0.confidence)) }, uniquingKeysWith: max))
+        #endif
+    }
 }
 
 struct ForegroundInstances: Sendable {

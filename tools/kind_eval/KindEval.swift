@@ -34,7 +34,7 @@ enum KindEval {
     /// What the app's pieces say about one photo (everything the no-depth rules can use, plus the classifier's labels).
     struct Row: Encodable {
         var id: String
-        /// Upright working copy.
+        /// The upright 640 px copy.
         var size: [Int]
         /// "vision" / "detector" / "foreground" / "guess" (`PaperDetection`), the outline's share of the photo, the
         /// brightness detector's score, the outline and Vision's own document outline (x, y × 4, top-left origin).
@@ -48,22 +48,23 @@ enum KindEval {
         /// The mask's bounding box (x0, y0, x1, y1) and each Vision instance's share of the mask, biggest first.
         var box: [Double]?
         var parts: [Double]?
-        /// The app's answer for a 畫作 / 勞作 capture: "keep" or "ask", and the reason.
+        /// The app's answer for a 畫作 / 勞作 capture: "keep" or "ask", and the reason — and the same rules without labels.
         var flat: String
         var craft: String
-        /// Classifier labels ≥ `minLabel`: the whole photo (640 px), the foreground's box cut from the 640 px copy, and
-        /// the same box cut from the 1600 px copy.
+        var flatNoLabels: String
+        var craftNoLabels: String
+        /// The file brought a depth map (a Portrait photo): its answers above are depth's, not the cues'.
+        var depth: Bool?
+        /// Vision's labels as the app reads them (`ImageProcessor.imageLabels`: the whole photo, 640 px), and for the
+        /// foreground's box cut out of that copy (not used by the app).
         var whole: [String: Double]
         var crop: [String: Double]?
-        var cropHi: [String: Double]?
         /// Vision's feature print of the whole photo (768 numbers as signed bytes, base64): only to see what another
         /// method could do, the app doesn't use it.
         var fp: String?
         /// Milliseconds: the app's check (flat), the foreground, one classification.
         var ms: [Double]
     }
-
-    static let minLabel = 0.005
 
     static func run(list: String) async {
         guard let text = try? String(contentsOfFile: list, encoding: .utf8) else {
@@ -97,28 +98,35 @@ enum KindEval {
         let t1 = Date()
         let craft = await processor.suggestKind(id: key, originalData: data, current: .craft, imageCues: true)
         guard let paper = await processor.cachedDetection(id: key),
-              let small = try? await processor.sourcePreview(id: key, originalData: data, maxEdge: 640),
-              let large = try? await processor.sourcePreview(id: key, originalData: data) else { return nil }
+              let small = try? await processor.sourcePreview(id: key, originalData: data, maxEdge: 640) else { return nil }
+        let whole = await processor.imageLabels(id: key, originalData: data)
+        let hasDepth = await processor.hasDepth(id: key, originalData: data)
         let t2 = Date()
         let fg = VisionPaths.foregroundInstances(cgImage: small.cgImage, width: small.width, height: small.height)
         let t3 = Date()
-        let whole = labels(small.cgImage)
+        _ = VisionPaths.imageLabels(cgImage: small.cgImage)
         let t4 = Date()
         let features = featurePrint(small.cgImage)
-        var row = Row(id: id, size: [large.width, large.height], paper: paper.isGuess ? "guess" : paper.method.rawValue,
+        let cues = fg.flatMap {
+            ForegroundCues.measure(alpha: $0.alpha, width: small.width, height: small.height, instances: $0.instanceCount,
+                                   quad: paper.isGuess ? nil : paper.quad, document: paper.document)
+        }
+        // the app measures the foreground only where it can matter (`ImageProcessor.foregroundCues`)
+        let old = [(ArtworkKind.flat, paper.isGuess || paper.method == .detector), (.craft, !paper.isGuess)].map {
+            answer(KindClassifier.imageCues(current: $0.0, paper: paper, foreground: $0.1 ? cues : nil), $0.0)
+        }
+        var row = Row(id: id, size: [small.width, small.height], paper: paper.isGuess ? "guess" : paper.method.rawValue,
                       area: round4(paper.isGuess ? 0 : paper.quad.area), det: paper.detectorScore.map(round4),
                       quad: paper.isGuess ? nil : corners(paper.quad), doc: paper.document.map(corners),
-                      flat: answer(flat, .flat), craft: answer(craft, .craft), whole: whole ?? [:], fp: features,
+                      flat: answer(flat, .flat), craft: answer(craft, .craft), flatNoLabels: old[0], craftNoLabels: old[1],
+                      depth: hasDepth ? true : nil, whole: rounded(whole), fp: features,
                       ms: [t1.timeIntervalSince(t0), t3.timeIntervalSince(t2), t4.timeIntervalSince(t3)].map { ($0 * 1000).rounded() })
         if let fg {
-            row.fg = ForegroundCues.measure(alpha: fg.alpha, width: small.width, height: small.height,
-                                            instances: fg.instanceCount, quad: paper.isGuess ? nil : paper.quad,
-                                            document: paper.document).map(rounded)
+            row.fg = cues.map(rounded)
             row.parts = shares(fg)
             if let b = bounds(fg.alpha, small.width, small.height) {
                 row.box = b.map(round4)
-                row.crop = cut(small.cgImage, b).flatMap(labels)
-                row.cropHi = cut(large.cgImage, b).flatMap(labels)
+                row.crop = cut(small.cgImage, b).map { rounded(VisionPaths.imageLabels(cgImage: $0)) }
             }
         }
         await processor.evict(id: key)
@@ -135,15 +143,7 @@ enum KindEval {
         return "\(what) \(s.reason)"
     }
 
-    static func labels(_ cg: CGImage) -> [String: Double]? {
-        let request = VNClassifyImageRequest()
-        request.revision = VNClassifyImageRequestRevision2
-        do { try VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([request]) } catch { return nil }
-        guard let results = request.results else { return nil }
-        var out: [String: Double] = [:]
-        for r in results where Double(r.confidence) >= minLabel { out[r.identifier] = round4(Double(r.confidence)) }
-        return out
-    }
+    static func rounded(_ l: KindLabels?) -> [String: Double] { (l?.scores ?? [:]).mapValues(round4) }
 
     static func featurePrint(_ cg: CGImage) -> String? {
         let request = VNGenerateImageFeaturePrintRequest()

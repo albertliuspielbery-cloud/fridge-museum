@@ -111,6 +111,12 @@ final class EditModel {
         await processor.suggestKind(id: artworkID, originalData: originalData, current: recipe.kind, imageCues: true)
     }
 
+    /// 測試工具: the check's numbers with the cues it didn't need filled in (Vision's foreground and labels), for the scores
+    /// card and the export.
+    func withAllCues(_ scores: KindScores) async -> KindScores {
+        await processor.withAllCues(scores, id: artworkID, originalData: originalData)
+    }
+
     func setKind(_ kind: ArtworkKind) async {
         guard recipe.kind != kind else { return }
         recipe.kind = kind

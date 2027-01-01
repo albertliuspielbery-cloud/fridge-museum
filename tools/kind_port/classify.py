@@ -667,32 +667,95 @@ def looks_like_object_across_outline(paper, fg):
 
 SHEET_FIT, SHEET_MAX_ASPECT = 0.88, 2.0
 
+# ---- fix/kind-labels: Vision's labels (KindLabels.swift; labels = {name: score 0..1}) ----
+CRAFT_LABELS = ("toy", "origami", "statue", "jack_o_lantern", "pumpkin", "easter_egg", "christmas_decoration",
+                "gingerbread", "snowman")
+FLAT_LABELS = ("illustrations", "painting", "graffiti", "document")
+LABEL_FLOOR = 0.01
+OBJECT_SCORE, PICTURE_SCORE, SURE_FLAT_SCORE, NO_PICTURE_SCORE = 0.2, 0.25, 0.5, 0.05
+ONE_THING_MIN_AREA, ONE_THING_MAX_AREA = 0.02, 0.7
+
+
+def label_evidence(labels):
+    """(KindLabels.craft, KindLabels.flat): the best made-thing label, the best picture / paper label."""
+    def best(names):
+        return max([v for n, v in labels.items() if n in names and v >= LABEL_FLOOR], default=0.0)
+    return best(CRAFT_LABELS), best(FLAT_LABELS)
+
+
+def shows_object(labels):
+    craft, flat = label_evidence(labels)
+    return craft >= OBJECT_SCORE and craft > flat
+
+
+def shows_picture(labels):
+    craft, flat = label_evidence(labels)
+    return flat >= PICTURE_SCORE and flat > craft
+
+
+def clearly_picture(labels):
+    craft, flat = label_evidence(labels)
+    return flat >= SURE_FLAT_SCORE and flat > 2 * craft
+
+
+def shows_no_picture(labels):
+    return label_evidence(labels)[1] < NO_PICTURE_SCORE
+
+
+def labels_may_ask(current, paper):
+    return current == 'craft' or paper['guess'] or paper['method'] != 'vision'
+
+
+def looks_like_one_thing(fg):
+    return ONE_THING_MIN_AREA <= fg['area'] <= ONE_THING_MAX_AREA and fg['sides'] <= 2 and fg['n'] <= 4 \
+        and not looks_like_a_sheet(fg)
+
 
 def looks_like_a_sheet(fg):
     """ForegroundCues.looksLikeASheet: the mask's main piece fills its quadrilateral and isn't a strip."""
     return (fg.get('quadFit') or 0) >= SHEET_FIT and (fg.get('quadAspect') if fg.get('quadAspect') is not None else math.inf) <= SHEET_MAX_ASPECT
 
 
-def image_cues(current, paper, fg):
-    no = dict(kind=None, conf=0.0, reason='noCue', basis='imageCues')
+def object_shape(paper, fg):
+    """KindClassifier.objectShape: the geometry's word for a thing (flat capture), or None."""
+    if paper['guess']:
+        # 12/11 round 7: not a flat rectangular thing (ForegroundCues.looksLikeASheet)
+        if 0.03 <= fg['area'] <= 0.6 and fg['sides'] <= 1 and fg['fill'] < 0.62 and fg['n'] <= 3 and not looks_like_a_sheet(fg):
+            return 'objectNoSheet'
+        return None
+    if looks_like_object_on_table(paper, fg):
+        return 'objectOnTable'
+    return 'objectAcrossOutline' if looks_like_object_across_outline(paper, fg) else None
+
+
+def image_cues(current, paper, fg, labels=None):
+    """KindClassifier.imageCues. `labels` None: Vision's labels aren't to be had (or the rules up to 1.6)."""
+    def no(reason='noCue'):
+        return dict(kind=None, conf=0.0, reason=reason, basis='imageCues')
+
+    def ask(kind, reason):
+        return dict(kind=kind, conf=0.6, reason=reason, basis='imageCues')
+
     if current == 'flat':
-        if paper is None or fg is None:
-            return no
-        if paper['guess']:
-            # 12/11 round 7: not a flat rectangular thing (ForegroundCues.looksLikeASheet)
-            if 0.03 <= fg['area'] <= 0.6 and fg['sides'] <= 1 and fg['fill'] < 0.62 and fg['n'] <= 3 \
-                    and not looks_like_a_sheet(fg):
-                return dict(kind='craft', conf=0.6, reason='objectNoSheet', basis='imageCues')
-        elif looks_like_object_on_table(paper, fg):
-            return dict(kind='craft', conf=0.6, reason='objectOnTable', basis='imageCues')
-        elif looks_like_object_across_outline(paper, fg):
-            return dict(kind='craft', conf=0.6, reason='objectAcrossOutline', basis='imageCues')
-        return no
-    if paper is None or paper['guess'] or paper['method'] != 'vision' or paper['area'] < 0.2:
-        return no
-    if fg is None or (fg.get('iou') or 0) >= 0.8:
-        return dict(kind='flat', conf=0.6, reason='sheetOnly', basis='imageCues')
-    return no
+        if paper is None:
+            return no()
+        shape = object_shape(paper, fg) if fg is not None else None
+        if shape is not None:
+            return no('pictureLabels') if labels is not None and shows_picture(labels) else ask('craft', shape)
+        if labels is not None and labels_may_ask('flat', paper):
+            if shows_object(labels):
+                return ask('craft', 'objectLabels')
+            if shows_no_picture(labels) and fg is not None and looks_like_one_thing(fg):
+                return ask('craft', 'noPictureLabels')
+        return no()
+    if labels is not None and shows_object(labels):
+        return no()
+    if paper is not None and not paper['guess'] and paper['method'] == 'vision' and paper['area'] >= 0.2 \
+            and (fg is None or (fg.get('iou') or 0) >= 0.8):
+        return ask('flat', 'sheetOnly')
+    if labels is not None and clearly_picture(labels):
+        return ask('flat', 'pictureLabels')
+    return no()
 
 
 def needs_image_cues(d):

@@ -141,6 +141,8 @@ actor ImageProcessor {
     /// Vision's foreground mask on a 640 px copy, per artwork (`.some(nil)`: Vision found nothing) — 12/11 round 7:
     /// the paper detection may look for a sheet in it, the kind check's cues measure it.
     private var foregroundCache: [String: ForegroundMask?] = [:]
+    /// fix/kind-labels: Vision's labels for the photo (`.some(nil)`: there are none to be had).
+    private var labelCache: [String: KindLabels?] = [:]
 
     init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -260,6 +262,7 @@ actor ImageProcessor {
         renderCache = renderCache.filter { !$0.key.hasPrefix(prefix) }
         candidateCache = candidateCache.filter { !$0.key.hasPrefix(prefix) }
         foregroundCache = foregroundCache.filter { !$0.key.hasPrefix(prefix) }
+        labelCache = labelCache.filter { !$0.key.hasPrefix(prefix) }
     }
 
     // MARK: - 1.5 Depth: 自動判斷畫作／勞作, depth-assisted cut-out
@@ -282,8 +285,8 @@ actor ImageProcessor {
 
     /// The automatic flat-vs-craft check (`KindClassifier`). With depth: the table plane and what stands on it, inside
     /// the paper outline when one was found (the same detection the flat render uses, cached). `imageCues`: when depth
-    /// has no opinion (or there is none), also look at the photo — paper outline and Vision's foreground mask —
-    /// which is slower and only ever yields a suggestion. Cached per artwork, current kind and `imageCues`.
+    /// has no opinion (or there is none), also look at the photo — paper outline, Vision's foreground mask and its labels
+    /// — which is slower and only ever yields a suggestion. Cached per artwork, current kind and `imageCues`.
     func suggestKind(id: UUID, originalData: Data, current: ArtworkKind, imageCues: Bool) -> KindSuggestion {
         let key = "\(id.uuidString)|kind|\(current.rawValue)|\(imageCues)"
         if let cached = kindCache[key] { return cached }
@@ -298,7 +301,10 @@ actor ImageProcessor {
         // Depth with no (usable) signal still lets the photo's own cues ask.
         if imageCues, KindClassifier.needsImageCues(result) {
             let cues = foregroundCues(id: id, data: originalData, current: current, detection: detection)
-            let fallback = KindClassifier.imageCues(current: current, paper: detection, foreground: cues, scores: result.scores)
+            let labels = KindClassifier.labelsMayAsk(current: current, paper: detection)
+                ? imageLabels(id: id, originalData: originalData) : nil
+            let fallback = KindClassifier.imageCues(current: current, paper: detection, foreground: cues, labels: labels,
+                                                    scores: result.scores)
             result = KindClassifier.combine(depth: result, cues: fallback)
         }
         result.scores.paper = detection.isGuess ? "guess" : detection.method.rawValue
@@ -340,15 +346,44 @@ actor ImageProcessor {
         let prefix = id.uuidString
         if let cached = foregroundCache[prefix] { return cached }
         var mask: ForegroundMask?
-        if let src = try? source(id: id, data: data, maxEdge: 640), let cg = context.createCGImage(src, from: src.extent) {
-            let W = Int(src.extent.width), H = Int(src.extent.height)
-            mask = VisionPaths.foregroundInstances(cgImage: cg, width: W, height: H).map {
-                ForegroundMask(alpha: $0.alpha, width: W, height: H, instances: $0.instanceCount)
+        if let cg = visionImage(id: id, data: data) {
+            mask = VisionPaths.foregroundInstances(cgImage: cg, width: cg.width, height: cg.height).map {
+                ForegroundMask(alpha: $0.alpha, width: cg.width, height: cg.height, instances: $0.instanceCount)
             }
         }
         if foregroundCache.count >= 6 { foregroundCache.removeAll() }
         foregroundCache[prefix] = .some(mask)
         return mask
+    }
+
+    /// The upright 640 px copy the kind check's Vision requests look at.
+    private func visionImage(id: UUID, data: Data) -> CGImage? {
+        guard let src = try? source(id: id, data: data, maxEdge: 640) else { return nil }
+        return context.createCGImage(src, from: src.extent)
+    }
+
+    /// fix/kind-labels: what Vision's image classifier says is in the photo (640 px copy; once per artwork). nil: none to be
+    /// had (`VisionPaths.imageLabels`), the check goes on without.
+    func imageLabels(id: UUID, originalData: Data) -> KindLabels? {
+        let key = id.uuidString
+        if let cached = labelCache[key] { return cached }
+        let labels = visionImage(id: id, data: originalData).flatMap { VisionPaths.imageLabels(cgImage: $0) }
+        if labelCache.count >= 24 { labelCache.removeAll() }
+        labelCache[key] = .some(labels)
+        return labels
+    }
+
+    /// 測試工具: the check's numbers with the photo cues it didn't need for its answer (foreground, labels) filled in, for
+    /// the scores card and the JSON export — so an exported photo can be judged again offline, as either kind.
+    func withAllCues(_ scores: KindScores, id: UUID, originalData: Data) -> KindScores {
+        var s = scores
+        if s.labels == nil { s.labels = imageLabels(id: id, originalData: originalData)?.exported }
+        if s.foreground == nil, let fg = foregroundMask(id: id, data: originalData) {
+            let detection = detectPaperSync(id: id, data: originalData)
+            s.foreground = ForegroundCues.measure(alpha: fg.alpha, width: fg.width, height: fg.height, instances: fg.instances,
+                                                  quad: detection.isGuess ? nil : detection.quad, document: detection.document)
+        }
+        return s
     }
 
     struct ForegroundMask {
