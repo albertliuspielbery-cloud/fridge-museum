@@ -65,7 +65,7 @@ struct KindLabelTests {
         #expect(KindLabels(["toy": 0.2]).showsObject && !KindLabels(["toy": 0.19]).showsObject)
         #expect(!KindLabels(["toy": 0.4, "illustrations": 0.4]).showsObject)          // as much a picture: no
         #expect(KindLabels(["jack_o_lantern": 0.98, "document": 0.71]).showsObject)     // on a newspaper: yes
-        #expect(KindLabels(["document": 0.25]).showsPicture && !KindLabels(["document": 0.24]).showsPicture)
+        #expect(KindLabels(["document": 0.1]).showsPicture && !KindLabels(["document": 0.09]).showsPicture)
         #expect(!KindLabels(["document": 0.4, "origami": 0.4]).showsPicture)
         #expect(KindLabels(["painting": 0.5, "toy": 0.2]).clearlyPicture)
         #expect(!KindLabels(["painting": 0.49]).clearlyPicture && !KindLabels(["painting": 0.5, "toy": 0.25]).clearlyPicture)
@@ -103,7 +103,7 @@ struct KindLabelTests {
     /// Geometry's own questions stay — bricks on a table, whatever Vision calls them — unless it is clearly a picture or a
     /// paper and no made thing in sight.
     @Test func picturesDropTheGeometrysQuestion() {
-        for labels in [nil, S.toy, S.unknown, KindLabels(["document": 0.24]), KindLabels(["document": 0.8, "toy": 0.85])] {
+        for labels in [nil, S.toy, S.unknown, KindLabels(["document": 0.09]), KindLabels(["document": 0.8, "toy": 0.85])] {
             let s = S.cues(.flat, S.bricks, labels)
             #expect(s.reason == "objectOnTable" && s.action(current: .flat) == .suggest(.craft))
         }

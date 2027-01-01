@@ -45,8 +45,8 @@ struct KindLabels: Sendable, Equatable {
     static let objectScore = 0.2
     var showsObject: Bool { craft >= Self.objectScore && craft > flat }
 
-    /// A picture or a paper: enough to drop a question the geometry would ask…
-    static let pictureScore = 0.25
+    /// A picture or a paper: enough to drop a question the geometry would ask (made things hardly ever get this much)…
+    static let pictureScore = 0.1
     var showsPicture: Bool { flat >= Self.pictureScore && flat > craft }
 
     /// …and enough to ask about a capture taken as 勞作 by itself.

@@ -48,7 +48,7 @@ expect("art, wood, textile, furniture say nothing",
        K.label_evidence(dict(art=0.9, wood_processed=0.9, structure=0.9, textile=0.8, furniture=0.7)) == (0.0, 0.0))
 expect("object from 0.2 and above the picture", K.shows_object(dict(toy=0.2)) and not K.shows_object(dict(toy=0.19))
        and not K.shows_object(dict(toy=0.4, illustrations=0.4)) and K.shows_object(dict(jack_o_lantern=0.98, document=0.71)))
-expect("picture from 0.25 and above the object", K.shows_picture(dict(document=0.25)) and not K.shows_picture(dict(document=0.24))
+expect("picture from 0.1 and above the object", K.shows_picture(dict(document=0.1)) and not K.shows_picture(dict(document=0.09))
        and not K.shows_picture(dict(document=0.4, origami=0.4)))
 expect("clearly a picture from 0.5 and twice the object", K.clearly_picture(dict(painting=0.5, toy=0.2))
        and not K.clearly_picture(dict(painting=0.49)) and not K.clearly_picture(dict(painting=0.5, toy=0.25)))
@@ -68,7 +68,7 @@ expect("no question on a sheet Vision found", all(K.image_cues('flat', paper(0.3
 expect("a sheet from the foreground mask is less sure", K.image_cues('flat', paper(0.3, 'foreground'), None, labels=TOY)['reason'] == 'objectLabels')
 expect("bricks on a table: geometry's question stays",
        all(cues('flat', BRICKS, l)['reason'] == 'objectOnTable'
-           for l in (None, TOY, UNKNOWN, dict(document=0.24), dict(document=0.8, toy=0.85))))
+           for l in (None, TOY, UNKNOWN, dict(document=0.09), dict(document=0.8, toy=0.85))))
 expect("…and is dropped for a picture", cues('flat', BRICKS, DRAWING) == dict(kind=None, conf=0.0, reason='pictureLabels', basis='imageCues'))
 expect("a photo-filling drawing: asked by geometry, not with labels",
        cues('flat', FIGURE, None)['reason'] == 'objectNoSheet' and cues('flat', FIGURE, DRAWING)['kind'] is None)

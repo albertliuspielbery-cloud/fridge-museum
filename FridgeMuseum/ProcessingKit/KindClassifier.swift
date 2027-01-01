@@ -1195,7 +1195,7 @@ enum KindClassifier {
     }
 
     /// fix/kind-labels: whether Vision's labels can change the answer — not for a flat capture whose sheet Vision found
-    /// (that is a sheet: the rule of every round so far; 3 in 100 public craft photos have such an outline).
+    /// (that is a sheet: the rule of every round so far; 5 in 100 public craft photos have such an outline).
     static func labelsMayAsk(current: ArtworkKind, paper: PaperDetection) -> Bool {
         current == .craft || paper.isGuess || paper.method != .vision
     }

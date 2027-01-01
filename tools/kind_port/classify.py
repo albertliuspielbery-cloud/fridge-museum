@@ -672,7 +672,7 @@ CRAFT_LABELS = ("toy", "origami", "statue", "jack_o_lantern", "pumpkin", "easter
                 "gingerbread", "snowman")
 FLAT_LABELS = ("illustrations", "painting", "graffiti", "document")
 LABEL_FLOOR = 0.01
-OBJECT_SCORE, PICTURE_SCORE, SURE_FLAT_SCORE, NO_PICTURE_SCORE = 0.2, 0.25, 0.5, 0.05
+OBJECT_SCORE, PICTURE_SCORE, SURE_FLAT_SCORE, NO_PICTURE_SCORE = 0.2, 0.1, 0.5, 0.05
 ONE_THING_MIN_AREA, ONE_THING_MAX_AREA = 0.02, 0.7
 
 
