@@ -1,0 +1,28 @@
+# Screenshots
+
+- commit: ffb868b9897a42643ffecf20394b71cf372401d7 (tmp/shots26-pages-h)
+- run: https://github.com/albertliuspielbery-cloud/fridge-museum/actions/runs/53111469276
+- simulator: iPhone 17 Pro (8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F) (Booted) 
+
+- [zh-dark-adjust.png](zh-dark-adjust.png)
+- [zh-dark-brush.png](zh-dark-brush.png)
+- [zh-dark-crop.png](zh-dark-crop.png)
+- [zh-dark-detail.png](zh-dark-detail.png)
+- [zh-dark-edit-craft.png](zh-dark-edit-craft.png)
+- [zh-dark-edit-flat.png](zh-dark-edit-flat.png)
+- [zh-dark-museum-filter.png](zh-dark-museum-filter.png)
+- [zh-dark-museum-large.png](zh-dark-museum-large.png)
+- [zh-dark-museum-small.png](zh-dark-museum-small.png)
+- [zh-dark-museum.png](zh-dark-museum.png)
+- [zh-dark-settings.png](zh-dark-settings.png)
+- [zh-light-adjust.png](zh-light-adjust.png)
+- [zh-light-brush.png](zh-light-brush.png)
+- [zh-light-crop.png](zh-light-crop.png)
+- [zh-light-detail.png](zh-light-detail.png)
+- [zh-light-edit-craft.png](zh-light-edit-craft.png)
+- [zh-light-edit-flat.png](zh-light-edit-flat.png)
+- [zh-light-museum-filter.png](zh-light-museum-filter.png)
+- [zh-light-museum-large.png](zh-light-museum-large.png)
+- [zh-light-museum-small.png](zh-light-museum-small.png)
+- [zh-light-museum.png](zh-light-museum.png)
+- [zh-light-settings.png](zh-light-settings.png)
