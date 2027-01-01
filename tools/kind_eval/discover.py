@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -58,16 +59,23 @@ SEEDS_CRAFT = ["Origami", "Paper craft", "Papercraft", "Paper models", "Paper fl
                "Paper hats", "Paper dolls", "Scale models made of matchsticks", "Yarn crafts", "Rag dolls"]
 
 
-def get(url, tries=4):
+def get(url, tries=8):
     for k in range(tries):
+        wait = 3 * (k + 1)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            if k == tries - 1 or e.code not in (429, 500, 502, 503, 504):
+                raise
+            after = e.headers.get("Retry-After", "")
+            wait = max(wait, 20 * (k + 1), int(after) if after.isdigit() else 0) if e.code == 429 else wait
+            print(f"#retry {k} HTTP {e.code}, waiting {wait} s")
         except Exception as e:  # noqa: BLE001
             if k == tries - 1:
                 raise
-            print(f"#retry {k} {type(e).__name__} {str(e)[:80]}", file=sys.stderr)
-            time.sleep(3 * (k + 1))
+            print(f"#retry {k} {type(e).__name__} {str(e)[:80]}")
+        time.sleep(wait)
 
 
 def clean(s):
@@ -124,6 +132,7 @@ def api(**q):
     q.update(format="json", formatversion="2", maxlag="5")
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(q)
     for k in range(5):
+        time.sleep(0.8)
         d = json.loads(get(url))
         if d.get("error", {}).get("code") == "maxlag":
             time.sleep(5)
@@ -157,7 +166,6 @@ def files(category, limit=400):
         cont = d.get("continue") or {}
         if not cont:
             return
-        time.sleep(0.2)
 
 
 def commons(out):

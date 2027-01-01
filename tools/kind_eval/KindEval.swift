@@ -12,6 +12,9 @@ import Vision
 //   kind-eval info                     what Vision can do on this machine, and the classifier's label names
 //   kind-eval probe <image>...         each Vision request the check needs: works? how long?
 
+/// ProcessingKit's only dependency on the app (the upright check's reading language; not used here).
+enum AppLanguage { static let isJapanese = false }
+
 @main
 enum KindEval {
     static func main() async {
