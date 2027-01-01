@@ -716,17 +716,7 @@ expect("heart with a non-metric disparity: object top by the relative 10 %, only
        r['s']['objectTop'] and r['s'].get('objectTopHeight') is None and r['conf'] <= K.UNCERTAIN and K.action(r, 'flat') == 'suggest')
 
 
-def skips_outline(r):
-    """KindClassifier.flatRenderSkipsOutline (12/10 round 5; was outlineIsObjectTop): the flat preview doesn't warp to
-    the outline (whole photo instead) — a craft verdict (switch or question) on a rejected or floating outline; not
-    tallAtEdge (about something reaching in from the photo's edge, not the outline: review of 814b49b)."""
-    sc = r['s']
-    if r['kind'] != 'craft' or r['reason'] == 'tallAtEdge' or r['conf'] < 0.55:
-        return False
-    rejected = any(sc.get('fallback', '').startswith(x) for x in K.FALLBACK_REASONS)
-    if r.get('basis', 'depth') != 'depth':
-        return rejected                                   # 12/10 round 6: the photo's cues count on a rejected outline
-    return bool(rejected or sc.get('objectTop') or (sc.get('objectTopHeight') or 0) >= K.FLOAT_MIN)
+skips_outline = K.skips_outline            # KindClassifier.flatRenderSkipsOutline
 
 
 held = smap(columns=120, rows=160, table=lambda x, y: 1 / 0.3 + 2.0 * (y - 0.5),

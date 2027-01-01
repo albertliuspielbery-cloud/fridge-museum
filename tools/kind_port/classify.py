@@ -788,6 +788,7 @@ def middle(m, base, focal, outline=None, trusted=True):
     if r['kind'] == 'craft':
         return r
     r = unsure('onTable', r['s'])
+    r['s']['emptyTable'] = True                               # fix/round4-kind: nothing tall on it
     return r if sheet and trusted else box_or_table(r, t)
 
 
@@ -854,6 +855,7 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
             for k in ('outlineLong', 'outlineShort', 'tableTopBySize'):
                 if k in r['s']:
                     t['s'][k] = r['s'][k]
+            t['s']['emptyTable'] = t['kind'] == 'flat'        # fix/round4-kind
             r = t
         elif found and r['kind'] == 'craft':
             # fix/kind-tables: a craft -- or the table under the outline, standing on the ring's floor: judged on that table
@@ -902,6 +904,9 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
             r = unsure('onTable', r['s'])             # (as in the middle of the photo: never a flat verdict by it)
         if not trusted:
             r = box_or_table(r, table)
+        if r['kind'] is None:
+            # fix/round4-kind: is the whole table empty, not only the sheet the outline is on (a craft beside it)?
+            r['s']['emptyTable'] = evaluate(m, None, base, focal=focal, table=table)['kind'] != 'craft'
     if V15_TABLE_RULE:
         r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)
     return r
@@ -995,7 +1000,7 @@ def shows_object(labels):
 
 def shows_picture(labels):
     craft, flat = label_evidence(labels)
-    return flat >= PICTURE_SCORE and flat > craft
+    return flat >= PICTURE_SCORE and flat > craft and craft < OBJECT_SCORE   # fix/round4-kind: not with a made thing on it
 
 
 def clearly_picture(labels):
@@ -1033,8 +1038,14 @@ def object_shape(paper, fg):
     return 'objectAcrossOutline' if looks_like_object_across_outline(paper, fg) else None
 
 
-def image_cues(current, paper, fg, labels=None):
-    """KindClassifier.imageCues. `labels` None: Vision's labels aren't to be had (or the rules up to 1.6)."""
+def looks_like_a_thing(paper, fg):
+    """KindClassifier.looksLikeAThing: geometry alone, whatever the labels or depth say (for the flat render)."""
+    return fg is not None and object_shape(paper, fg) is not None
+
+
+def image_cues(current, paper, fg, labels=None, empty_table=False):
+    """KindClassifier.imageCues. `labels` None: Vision's labels aren't to be had (or the rules up to 1.6). `empty_table`:
+    KindScores.emptyTable (classify's s['emptyTable']: depth saw a table and nothing tall on it) -- shapes don't ask then."""
     def no(reason='noCue'):
         return dict(kind=None, conf=0.0, reason=reason, basis='imageCues')
 
@@ -1044,15 +1055,16 @@ def image_cues(current, paper, fg, labels=None):
     if current == 'flat':
         if paper is None:
             return no()
-        shape = object_shape(paper, fg) if fg is not None else None
+        shapes = None if empty_table else fg
+        shape = object_shape(paper, shapes) if shapes is not None else None
         if shape is not None:
             return no('pictureLabels') if labels is not None and shows_picture(labels) else ask('craft', shape)
         if labels is not None and labels_may_ask('flat', paper):
             if shows_object(labels):
                 return ask('craft', 'objectLabels')
-            if shows_no_picture(labels) and fg is not None and looks_like_one_thing(fg):
+            if shows_no_picture(labels) and shapes is not None and looks_like_one_thing(shapes):
                 return ask('craft', 'noPictureLabels')
-        return no()
+        return no('emptyTable') if empty_table else no()
     if labels is not None and shows_object(labels):
         return no()
     if paper is not None and not paper['guess'] and paper['method'] == 'vision' and paper['area'] >= 0.2 \
@@ -1061,6 +1073,32 @@ def image_cues(current, paper, fg, labels=None):
     if labels is not None and clearly_picture(labels):
         return ask('flat', 'pictureLabels')
     return no()
+
+
+def outline_rejected(s):
+    """KindClassifier.outlineRejected (`s`: a result's scores)."""
+    return any((s.get('fallback') or '').startswith(x) for x in FALLBACK_REASONS)
+
+
+def skips_outline(r):
+    """KindClassifier.flatRenderSkipsOutline (12/10 round 5; was outlineIsObjectTop): the flat preview doesn't warp to
+    the outline (whole photo instead) — a craft verdict (switch or question) on a rejected or floating outline; not
+    tallAtEdge (about something reaching in from the photo's edge, not the outline: review of 814b49b)."""
+    sc = r['s']
+    if r['kind'] != 'craft' or r['reason'] == 'tallAtEdge' or r['conf'] < SUGGEST:
+        return False
+    rejected = outline_rejected(sc)
+    if r.get('basis', 'depth') != 'depth':
+        return rejected                                   # 12/10 round 6: the photo's cues count on a rejected outline
+    return bool(rejected or sc.get('objectTop') or (sc.get('objectTopHeight') or 0) >= FLOAT_MIN)
+
+
+def render_skips_outline(depth, thing, answer):
+    """KindClassifier.flatRenderSkipsOutline(depth:thing:answer:) (fix/round4-kind): with the photo's cues — depth rejected
+    the outline and has no sure verdict. Geometry alone (`thing`) or the editor's `answer` keeps the render off it."""
+    if not (outline_rejected(depth['s']) and needs_image_cues(depth)):
+        return skips_outline(depth)
+    return thing or skips_outline(answer)
 
 
 def needs_image_cues(d):

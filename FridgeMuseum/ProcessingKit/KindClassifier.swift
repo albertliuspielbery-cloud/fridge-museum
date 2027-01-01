@@ -163,6 +163,9 @@ struct KindScores: Sendable, Equatable, Encodable {
     var tableInMiddle = false
     /// …and the biggest thing standing right beside that table, all of it in the photo: its readings over the top's.
     var besideTable = 0.0
+    /// fix/round4-kind: depth knows a table (`tableHeight`, or the outline is its top: `tableTopHeight`) and found nothing
+    /// tall on it, wherever the outline lies. The photo's shapes don't ask then (`KindClassifier.imageCues`).
+    var emptyTable = false
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -247,7 +250,8 @@ struct KindScores: Sendable, Equatable, Encodable {
             }
             if let tableHeight, let tableLong, let tableShort {
                 let sides = tableSolid.map { String(format: ", sides %.0f%% solid", $0 * 100) } ?? ""
-                let beside = besideTable > 0 ? String(format: ", beside it %.0f%%", besideTable * 100) : ""
+                let beside = (besideTable > 0 ? String(format: ", beside it %.0f%%", besideTable * 100) : "")
+                    + (emptyTable ? ", nothing tall on it" : "")
                 out.append(String(format: "table ~%.0fcm high, ~%.0f×%.0fcm%@%@, %@ → judged on it", tableHeight * 100,
                                   tableLong * 100, tableShort * 100, sides, beside,
                                   tableInMiddle ? "in the middle of the photo" : "under the outline"))
@@ -669,6 +673,7 @@ enum KindClassifier {
                 onTop.scores.outlineLong = result.scores.outlineLong
                 onTop.scores.outlineShort = result.scores.outlineShort
                 onTop.scores.tableTopBySize = result.scores.tableTopBySize
+                onTop.scores.emptyTable = onTop.kind == .flat
                 result = onTop
             } else if let found = finder.table, result.kind == .craft {
                 // fix/kind-tables: a craft — or the table under the outline, standing on the ring's floor: judged on that
@@ -750,6 +755,11 @@ enum KindClassifier {
             // (As in the middle of the photo: never a flat verdict by it.)
             if result.kind == .flat { result = .unsure("onTable", basis: .depth, scores: result.scores) }
             if !outlineTrusted { result = boxOrTable(result, table) }
+            if result.kind == nil {
+                // fix/round4-kind: is the whole table empty, not only the sheet the outline is on (a craft beside it)?
+                let all = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base, on: table, focal: focal)
+                result.scores.emptyTable = all.kind != .craft
+            }
         }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
         // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
@@ -783,6 +793,7 @@ enum KindClassifier {
         r = judged(r, on: table, plain: plain, inMiddle: true)
         if r.kind == .craft { return r }
         r = .unsure("onTable", basis: .depth, scores: r.scores)
+        r.scores.emptyTable = true
         // (A sheet Vision found lying on it: no question, as everywhere.)
         return isSheet && outlineTrusted ? r : boxOrTable(r, table)
     }
@@ -828,6 +839,17 @@ enum KindClassifier {
         let rejected = outlineRejected(s.scores)
         guard s.basis == .depth else { return rejected }
         return rejected || s.scores.outlineOnObject || (s.scores.objectTopHeight ?? 0) >= floatMinHeight
+    }
+
+    /// The same where the photo's cues have a say: depth rejected the outline and has no (sure) verdict (`depth`). Two
+    /// answers count, and either keeps the render off the outline: `thing` — geometry alone sees a thing (`looksLikeAThing`)
+    /// — and the editor's `answer` (`ImageProcessor.suggestKind`). fix/round4-kind: only the answer used to count, so a
+    /// label that dropped geometry's question also brought the warped strip back; what Vision calls the photo says nothing
+    /// about where its sheet is. (Neither does an empty table: `thing` doesn't know it.)
+    static func flatRenderSkipsOutline(depth: KindSuggestion, thing: @autoclosure () -> Bool,
+                                       answer: @autoclosure () -> KindSuggestion) -> Bool {
+        guard outlineRejected(depth.scores), needsImageCues(depth) else { return flatRenderSkipsOutline(depth) }
+        return thing() || flatRenderSkipsOutline(answer())
     }
 
     /// The outline's ring was no table (`fallbackReasons`): the middle of the photo was judged instead.
@@ -1559,6 +1581,10 @@ enum KindClassifier {
     /// found in by Vision: the photo shows a made thing (`objectLabels`), or nothing like a picture at all and one plain
     /// object (`noPictureLabels`). A craft capture is also asked about when it is clearly a picture (`pictureLabels`), and
     /// never when it shows a made thing.
+    ///
+    /// fix/round4-kind: on an empty table (`KindScores.emptyTable`: depth saw a whole table and nothing tall on it) shapes
+    /// don't ask, neither geometry nor the one plain object: the thing Vision lifts out of such a photo is the table
+    /// itself or the sheet on it, and anything from about 5 cm up depth would have seen. Only a label can (`objectLabels`).
     static func imageCues(current: ArtworkKind, paper: PaperDetection?, foreground: ForegroundCues?,
                           labels: KindLabels? = nil, scores: KindScores = KindScores()) -> KindSuggestion {
         var s = scores
@@ -1578,14 +1604,16 @@ enum KindClassifier {
         switch current {
         case .flat:
             guard let paper else { return .unsure("noCue", basis: .imageCues, scores: s) }
-            if let shape = foreground.flatMap({ objectShape(paper: paper, foreground: $0) }) {
+            let shapes = scores.emptyTable ? nil : foreground
+            if let shape = shapes.flatMap({ objectShape(paper: paper, foreground: $0) }) {
                 if let labels, labels.showsPicture { return .unsure("pictureLabels", basis: .imageCues, scores: s) }
                 return ask(.craft, shape)
             }
             if let labels, labelsMayAsk(current: .flat, paper: paper) {
                 if labels.showsObject { return ask(.craft, "objectLabels") }
-                if labels.showsNoPicture, let f = foreground, looksLikeOneThing(f) { return ask(.craft, "noPictureLabels") }
+                if labels.showsNoPicture, let f = shapes, looksLikeOneThing(f) { return ask(.craft, "noPictureLabels") }
             }
+            if scores.emptyTable { return .unsure("emptyTable", basis: .imageCues, scores: s) }
         case .craft:
             if let labels, labels.showsObject { break }
             if let paper, !paper.isGuess, paper.method == .vision, paper.quad.area >= 0.2,
@@ -1595,6 +1623,11 @@ enum KindClassifier {
             if let labels, labels.clearlyPicture { return ask(.flat, "pictureLabels") }
         }
         return .unsure("noCue", basis: .imageCues, scores: s)
+    }
+
+    /// Geometry alone, whatever the labels or depth say: a thing, in a photo taken as 畫作 (`flatRenderSkipsOutline`).
+    static func looksLikeAThing(paper: PaperDetection, foreground: ForegroundCues?) -> Bool {
+        foreground.flatMap { objectShape(paper: paper, foreground: $0) } != nil
     }
 
     /// The geometry's word for a thing (flat capture), or nil: `objectNoSheet`, `objectOnTable`, `objectAcrossOutline`.

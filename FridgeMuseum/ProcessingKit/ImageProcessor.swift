@@ -493,7 +493,7 @@ actor ImageProcessor {
     /// The outline a flat render warps to (`detectPaper`, `detectCorners`, a flat render without corners). 12/9 round 4:
     /// a brightness-detector outline that is no sheet — depth has a craft verdict and the outline floats (an object's top:
     /// a stuffed heart, a bowl, a power bank) or was rejected (12/10 round 5: it lay on the room behind; round 6: also
-    /// when depth had no verdict there and the photo's cues ask — a hairbrush, a globe) —
+    /// when depth had no verdict there and the photo's cues ask — a hairbrush, a globe — or geometry alone would) —
     /// (`KindClassifier.flatRenderSkipsOutline`): the whole photo is used instead, the outline becomes the crop tool's
     /// starting corners (`cachedCropSuggestion`). 12/10 round 6: an outline that is a table top (depth:
     /// `KindScores.tableTopHeight`) is replaced by the sheet lying on it when one is found (`sheetOnTable`), else kept
@@ -507,18 +507,17 @@ actor ImageProcessor {
         var render = detection
         if let depth = depthMap(id: id, originalData: data) {
             let photo = PhotoInfo.read(from: data)
-            var s = KindClassifier.classify(depth: depth, paperQuad: detection.quad, outlineTrusted: false, photo: photo)
+            let s = KindClassifier.classify(depth: depth, paperQuad: detection.quad, outlineTrusted: false, photo: photo)
             if s.scores.tableTopHeight != nil {
                 if let sheet = sheetOnTable(id: id, data: data, table: detection.quad, depth: depth, photo: photo) {
                     render = sheet
                 }
-            } else {
-                if KindClassifier.outlineRejected(s.scores), KindClassifier.needsImageCues(s) {
-                    s = suggestKind(id: id, originalData: data, current: .flat, imageCues: true)
-                }
-                if KindClassifier.flatRenderSkipsOutline(s) {
-                    render = PaperDetection(quad: .full, isGuess: true, method: .none, suggestion: detection.quad)
-                }
+            } else if KindClassifier.flatRenderSkipsOutline(
+                depth: s,
+                thing: KindClassifier.looksLikeAThing(
+                    paper: detection, foreground: foregroundCues(id: id, data: data, current: .flat, detection: detection)),
+                answer: suggestKind(id: id, originalData: data, current: .flat, imageCues: true)) {
+                render = PaperDetection(quad: .full, isGuess: true, method: .none, suggestion: detection.quad)
             }
         }
         if renderCache.count >= 24 { renderCache.removeAll() }

@@ -181,7 +181,7 @@ def _cues(r, js, current):
     # the app measures the foreground only where it can matter; its test tools export it always (`withAllCues`)
     if not ((pd["guess"] or pd["method"] == "detector") if current == "flat" else not pd["guess"]):
         f = None
-    cues = K.image_cues(current, pd, f, labels=labels_of(js))
+    cues = K.image_cues(current, pd, f, labels=labels_of(js), empty_table=bool(r.get("s", {}).get("emptyTable")))
     final = K.combine(r, cues)
     if final is cues:
         return dict(cues, s=r.get("s", {}), depth=f"{r['kind'] or 'unsure'} ({r['reason']})")
@@ -246,7 +246,7 @@ def scores_text(r):
     if s.get("tableHeight") is not None:
         solid = "" if s.get("tableSolid") is None else f" 側面實心{s['tableSolid'] * 100:.0f}%"
         parts.append(f"桌子高{s['tableHeight'] * 100:.0f}cm {s['tableLong'] * 100:.0f}x{s['tableShort'] * 100:.0f}cm{solid}"
-                     + ("（照片中間）" if s.get("tableInMiddle") else ""))
+                     + ("（照片中間）" if s.get("tableInMiddle") else "") + ("，桌上沒有高的東西" if s.get("emptyTable") else ""))
     if s.get("fallback"):
         parts.append(f"外框退回({s['fallback']})")
     if s.get("cross"):
