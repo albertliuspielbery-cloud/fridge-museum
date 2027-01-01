@@ -7,12 +7,50 @@ Zhuyin, and every character used in the app's sources/string catalogs. Character
 Chiron GoRound TC is a variable font (wght 200–900); we instance it to static 400 / 700.
 
 Usage: python3 tools/subset_fonts.py <Huninn-Regular.ttf> <ChironGoRoundTC[wght].ttf> <out dir> <repo root>
+       python3 tools/subset_fonts.py --punctuation <dir with the bundled .ttf files>
+       (only redoes `full_width_punctuation` on files this script already made, in place; nothing else changes)
 """
+import glob
 import os
 import sys
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
+
+
+def full_width_punctuation(font, chars="，。、；：", advance=1000):
+    """Taiwan's ，。、；： : a full em wide, the mark in the middle. Both source fonts draw them like that (within about
+    12 units); this makes it exact, so running this script again gives the files in the repo.
+
+    Up to 1.6 this step narrowed the five to 540 ("處理 ， 不會" looked loose in running UI text). It never worked
+    everywhere: when a text carries a Chinese language tag, Core Text lays these marks out on a full em again, whatever
+    the font's own advance is. SwiftUI's `Text("…")` (LocalizedStringKey) is tagged, `Text(verbatim:)` and
+    `Text(String)` are not — so one screen showed both widths, and every line moved to a String for its line breaks
+    (CJKType, ClauseText…) turned narrow. With the font at a full em, both agree (PunctuationWidthTests).
+    Don't narrow them here again; a line that gets too long is a line-break question (Theme.swift, CJKType)."""
+    cmap = font.getBestCmap()
+    glyf, hmtx = font["glyf"], font["hmtx"]
+    for ch in chars:
+        name = cmap.get(ord(ch))
+        if not name:
+            continue
+        g = glyf[name]
+        if g.isComposite() or g.numberOfContours <= 0:
+            continue
+        g.recalcBounds(glyf)
+        width = g.xMax - g.xMin
+        g.coordinates.translate((int(round((advance - width) / 2 - g.xMin)), 0))
+        g.recalcBounds(glyf)
+        hmtx[name] = (advance, g.xMin)
+
+
+if sys.argv[1:2] == ["--punctuation"]:
+    for path in sorted(glob.glob(os.path.join(sys.argv[2], "*.ttf"))):
+        f = TTFont(path, recalcTimestamp=False)
+        full_width_punctuation(f)
+        f.save(path)
+        print(f"{os.path.basename(path)}: ，。、；： full width")
+    sys.exit()
 
 huninn, chiron, out, repo = sys.argv[1:5]
 
@@ -37,27 +75,6 @@ for root, _, files in os.walk(os.path.join(repo, "FridgeMuseum")):
 text = "".join(sorted(c for c in chars if c.isprintable()))
 
 
-def tighten_punctuation(font, chars="，。、；：", advance=540):
-    """Taiwan-style fonts centre ，。、；： in a full-width box, which reads as「處理 ， 不會」in running UI text.
-    Browsers trim that space (text-spacing-trim); Core Text doesn't, so we bake a proportional (half-ish) advance
-    into these five glyphs, glyph kept centred in the narrower box."""
-    cmap = font.getBestCmap()
-    glyf, hmtx = font["glyf"], font["hmtx"]
-    for ch in chars:
-        name = cmap.get(ord(ch))
-        if not name:
-            continue
-        g = glyf[name]
-        if g.isComposite() or g.numberOfContours <= 0:
-            continue
-        g.recalcBounds(glyf)
-        width = g.xMax - g.xMin
-        dx = int(round((advance - width) / 2 - g.xMin))
-        g.coordinates.translate((dx, 0))
-        g.recalcBounds(glyf)
-        hmtx[name] = (advance, g.xMin)
-
-
 def run(font, dst):
     opts = subset.Options()
     opts.layout_features = ["*"]
@@ -69,7 +86,7 @@ def run(font, dst):
     sub = subset.Subsetter(opts)
     sub.populate(text=text)
     sub.subset(font)
-    tighten_punctuation(font)
+    full_width_punctuation(font)
     font.save(dst)
     print(f"{os.path.basename(dst)}: {os.path.getsize(dst) / 1e6:.2f} MB")
 
