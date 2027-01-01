@@ -176,11 +176,6 @@ struct KindV17Tests {
         #expect(sheet.kind == nil && !sheet.scores.tableInMiddle && sheet.scores.tableTopHeight == nil)
         #expect(abs((sheet.scores.tableHeight ?? 0) - 0.52) < 0.005 && abs((sheet.scores.tableLong ?? 0) - 0.55) < 0.01)
         #expect(!sheet.scores.lines.contains { $0.contains("no table") })
-        // a flat verdict about a sheet on such a table only asks a 勞作 capture
-        var flat = KindSuggestion(kind: .flat, confidence: 0.9, basis: .depth, reason: "level", scores: sheet.scores)
-        #expect(flat.action(current: .craft) == .suggest(.flat) && flat.action(current: .flat) == .keep)
-        flat.scores.tableHeight = nil
-        #expect(flat.action(current: .craft) == .switchTo(.flat))
     }
 
     /// A 70 × 45 cm coffee table: 1.6.0 knew it only when the detector's outline was the table top itself (and read right).

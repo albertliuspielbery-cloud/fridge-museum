@@ -710,7 +710,7 @@ def on_table(r, old, t, in_middle=False):
     """KindClassifier.onTable: a verdict judged on the table `t`, carrying the table's numbers. Never surer of a craft
     than the verdict that didn't know the table (`old`): the table only ever takes confidence away."""
     if r['kind'] == 'craft':
-        r['conf'] = min(r['conf'], old['conf'] if old['kind'] == 'craft' else UNCERTAIN)
+        r['conf'] = min(r['conf'], old['conf'])
     r['s']['tableLong'], r['s']['tableShort'], r['s']['tableHeight'] = t['long'], t['short'], t['height']
     r['s']['tableSolid'] = t['solid']
     r['s']['tableInMiddle'] = in_middle
@@ -845,10 +845,9 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                 if k in r['s']:
                     t['s'][k] = r['s'][k]
             r = t
-        elif found:
-            # fix/kind-tables: the outline lies on a table that stands on the ring's floor: judged on that table
+        elif found and r['kind'] == 'craft':
+            # fix/kind-tables: a craft -- or the table under the outline, standing on the ring's floor: judged on that table
             table, old = found[0], r
-            may_ask = not trusted and old['kind'] == 'craft'
             r = on_table(evaluate(m, quad, base, trusted, focal=focal, table=table), old, table)
             for k in ('outlineLong', 'outlineShort'):
                 if k in old['s']:
@@ -888,8 +887,11 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
                     r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
-    if table is not None and may_ask:
-        r = box_or_table(r, table)
+    if table is not None:
+        if r['kind'] == 'flat':
+            r = unsure('onTable', r['s'])             # (as in the middle of the photo: never a flat verdict by it)
+        if not trusted:
+            r = box_or_table(r, table)
     if V15_TABLE_RULE:
         r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)
     return r
@@ -1000,13 +1002,12 @@ def combine(depth, cues):
 
 def action(sug, current, basis='depth'):
     """KindSuggestion.action(current:): 'keep' / 'switch' / 'suggest'. 1.6: a flat verdict on a table top
-    (tableTopHeight) only asks; fix/kind-tables: on any table found under the outline (tableHeight)."""
+    (tableTopHeight) only asks."""
     k = sug['kind']
     if k is None or k == current:
         return 'keep'
     if sug.get('basis', basis) == 'depth' and sug['conf'] >= SWITCH:
-        s = sug.get('s') or {}
-        if k == 'flat' and (s.get('tableTopHeight') is not None or s.get('tableHeight') is not None) and not sug.get('v15'):
+        if k == 'flat' and (sug.get('s') or {}).get('tableTopHeight') is not None and not sug.get('v15'):
             return 'suggest'
         return 'switch'
     return 'suggest' if sug['conf'] >= SUGGEST else 'keep'

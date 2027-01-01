@@ -302,13 +302,12 @@ struct KindSuggestion: Sendable, Equatable {
     /// Never switches without depth; never asks below `suggestConfidence`; nothing when it agrees. 1.6: a flat verdict
     /// about what lies on a table top (`KindScores.tableTopHeight`) only asks — a craft standing beside the table, or a
     /// low one on it, leaves the table's own plane flat (review of the 1.6 table-top rule). Its confidence is kept, so
-    /// the photo's cues stay silent for drawings on a coffee table (`needsImageCues`). fix/kind-tables: the same on any
-    /// table found under the outline (`KindScores.tableHeight`).
+    /// the photo's cues stay silent for drawings on a coffee table (`needsImageCues`).
     func action(current: ArtworkKind) -> KindAction {
         guard let kind, kind != current else { return .keep }
         let mayAsk = confidence >= Self.suggestConfidence
         if basis == .depth && confidence >= Self.switchConfidence {
-            if kind == .flat && (scores.tableTopHeight != nil || scores.tableHeight != nil) { return .suggest(kind) }
+            if kind == .flat && scores.tableTopHeight != nil { return .suggest(kind) }
             return .switchTo(kind)
         }
         return mayAsk ? .suggest(kind) : .keep
@@ -643,7 +642,7 @@ enum KindClassifier {
         let quad: Quad? = aligned ? usable : nil
         // 1.6: the lens's field of view, for the outline's real size (`outlineSize`).
         let focal = photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal
-        var askAbout: LevelSurface?      // the table under an untrusted outline that read as a craft (`boxOrTable`)
+        var table: LevelSurface?
         var result: KindSuggestion
         if quad != nil {
             let finder = TableFinder()
@@ -656,10 +655,11 @@ enum KindClassifier {
                 onTop.scores.outlineShort = result.scores.outlineShort
                 onTop.scores.tableTopBySize = result.scores.tableTopBySize
                 result = onTop
-            } else if let found = finder.table {
-                // fix/kind-tables: the outline lies on a table that stands on the ring's floor: judged on that table.
+            } else if let found = finder.table, result.kind == .craft {
+                // fix/kind-tables: a craft — or the table under the outline, standing on the ring's floor: judged on that
+                // table. (Only then: knowing the table never adds a verdict, it only takes a craft's away.)
+                table = found
                 let plain = result
-                if !outlineTrusted, plain.kind == .craft { askAbout = found }
                 result = judged(evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, on: found, focal: focal),
                                 on: found, plain: plain, inMiddle: false)
                 result.scores.outlineLong = plain.scores.outlineLong
@@ -731,7 +731,11 @@ enum KindClassifier {
                 }
             }
         }
-        if let askAbout { result = boxOrTable(result, askAbout) }
+        if let table {
+            // (As in the middle of the photo: never a flat verdict by it.)
+            if result.kind == .flat { result = .unsure("onTable", basis: .depth, scores: result.scores) }
+            if !outlineTrusted { result = boxOrTable(result, table) }
+        }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
         // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
         return result
@@ -768,12 +772,12 @@ enum KindClassifier {
         return isSheet && outlineTrusted ? r : boxOrTable(r, table)
     }
 
-    /// A verdict judged on `table`, with the table's numbers. Never surer of a craft than the verdict that didn't know the
-    /// table (`plain`): knowing it only ever takes confidence away.
+    /// A verdict judged on `table`, with the table's numbers. Never surer of a craft than the one that didn't know the table
+    /// (`plain`, a craft): knowing it only ever takes confidence away.
     private static func judged(_ verdict: KindSuggestion, on table: LevelSurface, plain: KindSuggestion,
                                inMiddle: Bool) -> KindSuggestion {
         var r = verdict
-        if r.kind == .craft { r.confidence = min(r.confidence, plain.kind == .craft ? plain.confidence : uncertainCap) }
+        if r.kind == .craft { r.confidence = min(r.confidence, plain.confidence) }
         r.scores.tableHeight = table.height
         r.scores.tableLong = table.long
         r.scores.tableShort = table.short
