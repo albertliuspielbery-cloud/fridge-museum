@@ -577,17 +577,24 @@ struct HomePageLayoutTests {
 /// The phone's title row: magnets, the child's capsule, Settings — one row for every language and name.
 @MainActor
 struct TitleRowFitTests {
+    /// The narrower the row: first smaller magnets, then no name, then smaller magnets again. It is always used in full.
     @Test func theMagnetsGiveFirstThenTheNameThenTheMagnetsAgain() {
-        let steps = TitleRowFit.steps
-        let firstWithout = steps.firstIndex { !$0.name } ?? 0
-        #expect(firstWithout > 1 && steps[firstWithout...].allSatisfy { !$0.name })
-        for part in [steps[..<firstWithout], steps[firstWithout...]] {
-            #expect(part.map(\.magnets) == part.map(\.magnets).sorted(by: >))
+        let sizes = TitleRowFit.sizes
+        #expect(sizes == sizes.sorted(by: >) && sizes.contains(TitleRowFit.leastWithName) && sizes.count == 7)   // HomeTitleRow writes them out
+        let magnets: CGFloat = 216, named: CGFloat = 90, avatar: CGFloat = 60
+        var name = true
+        for width in stride(from: CGFloat(400), through: 180, by: -1) {
+            let row = TitleRowFit.make(width: width, magnets: magnets, named: named, avatar: avatar)
+            #expect(row.magnets + TitleRowFit.gap + row.capsule == width)
+            #expect(row.capsule == named || row.capsule == avatar)
+            if row.capsule == named {
+                #expect(name && row.magnets >= magnets * TitleRowFit.leastWithName)   // and it never comes back
+            } else if name {
+                name = false
+                #expect(row.magnets >= magnets * TitleRowFit.leastWithName)           // the magnets grow once it is gone
+            }
         }
-        // The name only costs the magnets a little; without it they start big again.
-        #expect(steps[firstWithout - 1].magnets >= 0.75 && steps[firstWithout].magnets > steps[firstWithout - 1].magnets)
-        #expect(steps.map(\.id) == Array(steps.indices))
-        #expect(steps.count == 10 && TitleRowFit.alone.count == 7)   // HomeTitleRow writes them out
+        #expect(!name)
     }
 
     private func width(_ text: String, _ font: String, _ size: CGFloat) -> CGFloat {
@@ -595,17 +602,23 @@ struct TitleRowFitTests {
         return (text as NSString).size(withAttributes: [.font: font]).width
     }
 
-    /// The row's width at a step, from the fonts and MagnetLetters' / CaptureChildPicker's own numbers.
-    private func rowWidth(_ step: TitleRowFit.Step, title: [String], name: String, scale: CGFloat = 1) -> CGFloat {
+    /// The magnets' width at a size, from the fonts and MagnetLetters' own numbers.
+    private func magnetsWidth(_ title: [String], size: CGFloat, scale: CGFloat) -> CGFloat {
         let cjk = title.count > 3
         let letters = title.map { piece in
-            let text = width(piece, cjk ? "HiraMaruProN-W4" : "Huninn-Regular", (cjk ? 26 : 21) * step.magnets * scale)
-            return cjk ? max(text, 40 * step.magnets) : text + 18 * step.magnets
+            let text = width(piece, cjk ? "HiraMaruProN-W4" : "Huninn-Regular", (cjk ? 26 : 21) * size * scale)
+            return cjk ? max(text, 40 * size) : text + 18 * size
         }
-        let magnets = letters.reduce(0, +) + CGFloat(title.count - 1) * (cjk ? 4 : 6) * step.magnets
-        let label = step.name ? 6 + width(name, "HiraginoSans-W6", 14 * scale) : 0
-        // Capsule: 5 · avatar 26 · (6 · name) · 6 · chevron · 10.
-        return magnets + TitleRowFit.gap + 5 + 26 + label + 6 + 13 + 10
+        return letters.reduce(0, +) + CGFloat(title.count - 1) * (cjk ? 4 : 6) * size
+    }
+
+    /// The size the magnets get in a row (nil: none fits), and whether the name stays.
+    private func row(_ room: CGFloat, _ title: [String], _ name: String, scale: CGFloat = 1) -> (size: CGFloat?, name: Bool) {
+        // The capsule: 5 · avatar 26 · (6 · name) · 6 · chevron · 10.
+        let avatar: CGFloat = 5 + 26 + 6 + 13 + 10
+        let named = avatar + 6 + width(name, "HiraginoSans-W6", 14 * scale)
+        let plan = TitleRowFit.make(width: room, magnets: magnetsWidth(title, size: 1, scale: scale), named: named, avatar: avatar)
+        return (TitleRowFit.sizes.first { magnetsWidth(title, size: $0, scale: scale) <= plan.magnets }, plan.capsule == named)
     }
 
     @Test func everyLanguageAndNameFitsTheNarrowestPhone() {
@@ -616,21 +629,17 @@ struct TitleRowFitTests {
             for title in titles {
                 for name in names {
                     for scale: CGFloat in [1, 1.76] {   // default and the largest accessibility size (largeTitle)
-                        let step = TitleRowFit.steps.first { rowWidth($0, title: title, name: name, scale: scale) <= room }
-                        #expect(step != nil, "\(title) \(name) \(screen) × \(scale)")
+                        #expect(row(room, title, name, scale: scale).size != nil, "\(title) \(name) \(screen) × \(scale)")
                     }
                 }
             }
         }
         // On a 6.3-inch phone the usual names stay.
         let room: CGFloat = 402 - 36 - 52
-        for (title, name) in [(titles[0], "小明"), (titles[2], "Mia")] {
-            let step = TitleRowFit.steps.first { rowWidth($0, title: title, name: name) <= room }
-            #expect(step?.name == true)
-        }
+        #expect(row(room, titles[0], "小明").name && row(room, titles[2], "Mia").name)
     }
 
-    /// The real row in a real width: one line, never wider than it is given.
+    /// The real row in a real width: one line, as wide as it is given.
     @Test func theRowStaysOnOneLine() {
         let child = Child(name: "Charlotte", birthday: nil, avatarColorHex: Palette.avatarHexes[0])
         let app = AppModel()
@@ -641,6 +650,30 @@ struct TitleRowFitTests {
                 #expect(size.width <= width + 0.5 && size.height < 60)
             }
         }
+    }
+
+    /// TitleRowLayout counts on this: a Menu hands the width it is offered on to its label, which then leaves the name out.
+    @Test func theCapsuleGoesWithoutTheNameWhenItIsOfferedLess() {
+        let child = Child(name: "Charlotte", birthday: nil, avatarColorHex: Palette.avatarHexes[0])
+        let host = UIHostingController(rootView: CaptureChildPicker(style: .home, children: [child]).environment(AppModel()))
+        let named = host.sizeThatFits(in: CGSize(width: 300, height: 400)).width
+        let avatar = host.sizeThatFits(in: CGSize(width: 70, height: 400)).width
+        #expect(avatar < 70 && named > avatar + 20, "\(named) \(avatar)")
+    }
+}
+
+/// 美術館「選取」's bar: everything gets the same width, and a longer label what it needs.
+struct SharedRowLayoutTests {
+    @Test func theLongLabelsGetWhatTheyNeed() {
+        let own: [CGFloat] = [64, 51, 38, 38, 38, 64, 38]
+        let se = SharedRowLayout.widths(own, in: 359)
+        #expect(abs(se.reduce(0, +) - 359) < 0.01)
+        #expect(zip(se, own).allSatisfy { $0 >= $1 - 0.01 })
+        #expect(se[0] == 64 && se[2] == se[6] && se[2] > 38)
+        #expect(SharedRowLayout.widths([20, 30, 40], in: 300) == [100, 100, 100])
+        // Too long for the bar (large text), or nothing to fill: as they are, and the bar scrolls.
+        #expect(SharedRowLayout.widths(own, in: 300) == own && SharedRowLayout.widths(own, in: nil) == own)
+        #expect(SharedRowLayout.widths([], in: 300).isEmpty)
     }
 }
 

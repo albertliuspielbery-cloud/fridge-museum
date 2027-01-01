@@ -32,19 +32,24 @@ struct MuseumSelectionBar: View {
     let onSave: () -> Void
     let onDelete: () -> Void
 
+    /// The bar's own width, whatever is in it.
+    @State private var width: CGFloat = 0
+    private static let side: CGFloat = 8
+
     var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(Palette.line).frame(height: 1)
-            // One row when the labels fit; scrolls sideways with large text.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) { items }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) { items }
-                }
+            // The items share the whole bar; with large text they are longer than that and scroll sideways. One row in both
+            // cases, not a choice of ViewThatFits (LayoutThreadRuleTests: 設定孩子's menu has a ForEach).
+            ScrollView(.horizontal, showsIndicators: false) {
+                SharedRowLayout { items }
+                    .frame(minWidth: max(width - 2 * Self.side, 0))
+                    .disabled(count == 0 || saving)
             }
-            .padding(.horizontal, 8)
+            .contentMargins(.horizontal, Self.side, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.vertical, 6)
-            .disabled(count == 0 || saving)
             .background(Palette.counter.ignoresSafeArea(edges: .bottom))
         }
     }
@@ -106,6 +111,41 @@ struct MuseumSelectionBar: View {
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: 54)
         .contentShape(Rectangle())
+    }
+}
+
+/// A row whose items are all equally wide, except those that need more for their words: an HStack gives each the same
+/// share and cuts the longer labels off.
+struct SharedRowLayout: Layout {
+    /// The items' widths in a row `width` wide (nil: as wide as they are).
+    static func widths(_ own: [CGFloat], in width: CGFloat?) -> [CGFloat] {
+        guard let width, width > own.reduce(0, +) else { return own }
+        var share = width / CGFloat(own.count)
+        while true {
+            let wide = own.filter { $0 > share }
+            let rest = (width - wide.reduce(0, +)) / CGFloat(max(own.count - wide.count, 1))
+            if rest >= share { break }
+            share = rest
+        }
+        return own.map { max($0, share) }
+    }
+
+    private func widths(_ subviews: Subviews, in width: CGFloat?) -> [CGFloat] {
+        Self.widths(subviews.map { $0.sizeThatFits(.unspecified).width }, in: width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = widths(subviews, in: proposal.width)
+        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+        return CGSize(width: widths.reduce(0, +), height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
     }
 }
 
@@ -236,13 +276,12 @@ struct CaptureChildMenu: View {
     }
 }
 
-/// CaptureChildMenu for a screen that already has the children (the phone's title row tries it in several sizes).
+/// CaptureChildMenu for a screen that already has the children.
 struct CaptureChildPicker: View {
     enum Style {
-        /// The capsule in the phone's title row (round 4): avatar, name, chevron. What it is for is the menu's title.
+        /// The capsule in the phone's title row (round 4): avatar, name, chevron; offered less than that it goes without
+        /// the name (TitleRowLayout). What it is for is the menu's title.
         case home
-        /// The same without the name, when the row is too narrow for it.
-        case homeAvatar
         /// 拍給：小明, in the iPad's title row.
         case pad
         /// Avatar + name beside the camera shutter.
@@ -276,7 +315,11 @@ struct CaptureChildPicker: View {
                 }
             } label: {
                 switch style {
-                case .home, .homeAvatar: homeLabel
+                case .home:
+                    ViewThatFits(in: .horizontal) {
+                        homeLabel(named: true)
+                        homeLabel(named: false)
+                    }
                 case .pad: padLabel
                 case .camera: cameraLabel
                 }
@@ -293,7 +336,7 @@ struct CaptureChildPicker: View {
             ChildAvatar(child: c, size: size)
         } else {
             // (In the title row the symbol takes an avatar's place exactly; it is 1.2 × its point size wide.)
-            let inRow = style == .home || style == .homeAvatar
+            let inRow = style == .home
             Image(systemName: "person.crop.circle")
                 .font(.system(size: style == .camera ? 40 : 22, weight: .regular))
                 .frame(width: inRow ? size : nil, height: inRow ? size : nil)
@@ -305,10 +348,10 @@ struct CaptureChildPicker: View {
         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
     }
 
-    private var homeLabel: some View {
+    private func homeLabel(named: Bool) -> some View {
         HStack(spacing: 6) {
             avatar(26)
-            if style == .home { Text(verbatim: name).lineLimit(1) }
+            if named { Text(verbatim: name).lineLimit(1) }
             chevron
         }
         .font(.fmFootnote(true))

@@ -133,7 +133,7 @@ struct PaywallView: View {
         let variants = AppLanguage.isCJK ? Self.sentenceBreaks(text) : []
         return ViewThatFits(in: .horizontal) {
             Text(text)
-            ForEach(variants, id: \.self) { Text($0) }
+            Text.choices(variants)
             Text(text)
         }
         .accessibilityElement(children: .ignore)

@@ -1033,7 +1033,7 @@ struct BackupCard: View {
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
 /// craft, approved for public use 10/28 — not new art), as tall as there is room for (SampleStrip: 48–112 pt on iPhone,
-/// 120–280 on iPad); decoded once (SampleStrip.pixels).
+/// 120–280 on iPad); decoded once (SamplePhoto).
 struct SampleTile: View {
     let kind: ArtworkKind
     /// How tall the photo may get; it takes what the tile is offered beyond its words.
@@ -1100,9 +1100,11 @@ struct SampleTile: View {
     }
 }
 
-/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, `SampleStrip.pixels`), never in a view's body twice.
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO), never in a view's body twice.
 @MainActor
 enum SamplePhoto {
+    /// What they (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
+    private static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
     private static let flat: UIImage? = load("sample-flat")
     private static let craft: UIImage? = load("sample-craft")
 
@@ -1111,7 +1113,7 @@ enum SamplePhoto {
     private static func load(_ name: String) -> UIImage? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
               let data = try? Data(contentsOf: url),
-              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: SampleStrip.pixels) else { return nil }
+              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: pixels) else { return nil }
         return UIImage(cgImage: cg)
     }
 }

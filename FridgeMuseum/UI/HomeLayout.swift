@@ -7,6 +7,9 @@ import SwiftUI
 // on the page can change it, and from there every height is offered from parent to child — so no value measured on the
 // page ever comes back into it (nothing jumps, nothing can loop, also while something animates), and scrolling lays
 // nothing out again.
+//
+// While something animates SwiftUI may lay out on a background thread (LayoutThreadRuleTests). Nothing in this file
+// belongs to the main actor, so the compiler keeps anything that does (UIKit, the app's state) out of it.
 
 // MARK: A print that hugs its artwork
 
@@ -228,15 +231,12 @@ extension View {
 }
 
 /// How tall the photo strips of the 看範例 tiles are: they take the room that is left on an empty fridge, between these.
-/// (Here because views are main-actor types and the plan is not.)
 enum SampleStrip {
     static let least: CGFloat = 48
     static let usual: CGFloat = 72
     static let tallest: CGFloat = 192
     /// iPad: the tiles are 250–410 pt wide and the door is tall; the strips used to be 120 there.
     static let padTallest: CGFloat = 280
-    /// What the photos (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
-    @MainActor static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
 }
 
 /// The counter's 平面畫作 / 立體勞作 switch, between the cat and the crayon cup: its words come first. On a narrow phone
