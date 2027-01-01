@@ -45,6 +45,7 @@ struct RootView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if ArchiveStore.isTemporary { TemporaryStoreBanner() }
         }
+        .overlay { if DemoMode.scene("punct-a", "punct-b", "punct-c") { PunctLab() } }
         .overlay(alignment: .top) {
             ZStack(alignment: .top) {
                 if let toast = app.toast {
