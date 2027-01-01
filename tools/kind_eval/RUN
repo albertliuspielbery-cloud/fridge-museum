@@ -1,5 +1,5 @@
 # Push a change to this file to start .github/workflows/kind-eval.yml (the only path that triggers it).
-# what: space-separated list of  probe  discover-oi  discover-commons
-what=probe discover-commons
+# what: space-separated list of  eval (manifest.tsv through the app's check)  discover-oi  discover-commons
+what=eval
 mac=macos-26
-note=2
+note=3
