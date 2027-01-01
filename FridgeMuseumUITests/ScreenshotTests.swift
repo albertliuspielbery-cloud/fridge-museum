@@ -88,6 +88,15 @@ final class ScreenshotTests: XCTestCase {
             let list = app.collectionViews.firstMatch
             for _ in 0..<6 { list.swipeUp() }
         }
+        // UI round 4, only when `only` names it: back-menu, an artwork opened from 美術館 with the back button held down —
+        // its menu names the pages; what VoiceOver says for the button goes next to the picture as .txt.
+        var spoken: String?
+        if ok && scenario == "back-menu" {
+            Thread.sleep(forTimeInterval: 1.5)   // the push has finished: held any earlier, iPad took it for a tap
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            spoken = back.label
+            back.press(forDuration: 1.5)
+        }
         // Let animations, sheets and the last preview render settle.
         Thread.sleep(forTimeInterval: ["paywall", "label", "settings", "settings-about"].contains(scenario) ? 2.5 : 1.5)
         let shot = XCUIScreen.main.screenshot()
@@ -100,6 +109,10 @@ final class ScreenshotTests: XCTestCase {
             let url = URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? shot.pngRepresentation.write(to: url)
+            if let spoken {
+                try? "back button label: \(spoken)\n".write(to: url.deletingPathExtension().appendingPathExtension("txt"),
+                                                            atomically: true, encoding: .utf8)
+            }
         }
         if !ok { XCTFail("\(name): screen never became ready") }
         app.terminate()

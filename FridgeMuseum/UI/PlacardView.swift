@@ -83,6 +83,9 @@ struct Placard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: line))
             }
+        } else if !CJKType.clauseBreaks(line, maxLines: 2).isEmpty {
+            // Round 4: 大圖's 「孩子說：「…」」 breaks between its clauses instead of leaving 「球！」」 alone.
+            ClauseText(line, maxLines: 2)
         } else {
             Text(verbatim: line).lineLimit(2)
         }

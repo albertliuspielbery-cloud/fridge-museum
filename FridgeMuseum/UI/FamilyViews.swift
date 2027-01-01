@@ -82,10 +82,9 @@ struct FamilySection: View {
                 }
             }
             if let detail = status.detail {
-                Text(verbatim: detail)
+                ClauseText(detail, japanese: .wraps)
                     .font(.fmCaption())
                     .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
 
@@ -152,9 +151,9 @@ struct FamilySection: View {
     @ViewBuilder
     private var footer: some View {
         if case .family = family.mode, family.endedThisSession == nil {
-            Text("家人都可以新增、編輯、刪除作品和小朋友。只有收進美術館的作品會分享；在家庭美術館裡，大家都是完整版。你自己的美術館留在手機上，離開後就會回來。")
+            ClauseText(key: "家人都可以新增、編輯、刪除作品和小朋友。只有收進美術館的作品會分享；在家庭美術館裡，大家都是完整版。你自己的美術館留在手機上，離開後就會回來。")
         } else if family.membership == nil && family.endedThisSession == nil {
-            Text("用 iCloud 邀請家人，不同的 Apple 帳號也能一起收作品、一起看。館長要有完整版，家人不用買。")
+            ClauseText(key: "用 iCloud 邀請家人，不同的 Apple 帳號也能一起收作品、一起看。館長要有完整版，家人不用買。")
         }
     }
 
@@ -209,12 +208,12 @@ struct FamilyJoinSheet: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if joined {
-                    Text("加入好了！從背景把 App 滑掉再打開，就會進入家庭美術館。")
+                    ClauseText(key: "加入好了！從背景把 App 滑掉再打開，就會進入家庭美術館。")
                         .font(.fmCallout()).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     doneButton
                 } else if alreadyInFamily {
-                    Text("你已經在家庭美術館裡了。要加入別的家庭美術館，請先到設定離開。")
+                    ClauseText(key: "你已經在家庭美術館裡了。要加入別的家庭美術館，請先到設定離開。")
                         .font(.fmCallout()).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     doneButton
@@ -294,14 +293,15 @@ struct FamilyJoinSheet: View {
         }
     }
 
-    private func point(_ systemImage: String, _ text: LocalizedStringKey) -> some View {
+    /// - Parameter key: the text's catalog key.
+    private func point(_ systemImage: String, _ key: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Palette.teal)
                 .frame(width: 26)
                 .accessibilityHidden(true)
-            Text(text)
+            ClauseText(key: key)
                 .font(.fmCallout())
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)

@@ -204,7 +204,7 @@ struct HomeView: View {
     }
 
     private var demoReady: Bool {
-        if DemoMode.scene("home-empty") { return true }
+        if DemoMode.scene("home-empty") { return SamplePhotos.shared.isSettled }
         if DemoMode.scene("success", "milestone") { return app.toast != nil && museum.allSatisfy { $0.thumbnailData != nil } && museum.count >= 6 }
         if DemoMode.scene("home-full", "pending") { return museum.count >= 6 && museum.allSatisfy { $0.thumbnailData != nil } }
         return false
@@ -297,8 +297,8 @@ struct HomeView: View {
             Spacer(minLength: 0)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
-            // 「今天還能再收／1 張畫作喔！」.
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
+            // 「今天還能再收／1 張畫作喔！」. Round 4: every line breaks between phrases (StoreBridge.bubbleLine).
+            Text(verbatim: app.store.bubbleLine(for: app.captureKind))
                 .font(.fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -412,7 +412,7 @@ struct HomeView: View {
                 .padding(.leading, compact ? 40 : 34)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
+            Text(verbatim: app.store.bubbleLine(for: app.captureKind))
                 .font(.fm(22, bold: true, relativeTo: .title3))   // iPad bubble: bigger than fmCallout on purpose
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -674,13 +674,11 @@ struct HomeView: View {
                 Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
                     .resizable().scaledToFit().frame(height: 64)
                     .accessibilityHidden(true)
-                // Round 3 (T6): 「收進這次」 never splits across the two lines.
-                let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
-                Text(verbatim: CJKType.bindQuoted(howTo))
-                    .accessibilityLabel(Text(verbatim: howTo))
+                // Round 4: a line per clause on phones (with full-width punctuation the second of its two lines was 2 pt
+                // too long and left 「裡。」 alone; three lines still fit beside Bibi). Japanese: as in round 3 (T6).
+                ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japanese: .wrapsKeepingQuotes)
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.doorMuted)
-                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 4)
@@ -974,16 +972,21 @@ struct SampleTile: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        let photo = SamplePhoto.image(kind)
+        let photos = SamplePhotos.shared   // round 4: decoded off the main thread; until then the strip is surface2
+        let missing = photos.isMissing(kind)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                if let photo {
+                if !missing {
                     // Inside the card's 1 pt edge, concentric with its 16 pt corners.
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
+                    Rectangle().fill(Palette.surface2)
                         .frame(height: sizeClass == .regular ? 120 : 72)
                         .frame(maxWidth: .infinity)
+                        .overlay {
+                            if let photo = photos.image(kind) {
+                                // Taller than the strip: what is clipped off must not take taps either.
+                                Image(uiImage: photo).resizable().scaledToFill().allowsHitTesting(false)
+                            }
+                        }
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.m - 1, topTrailingRadius: Radius.m - 1,
                                                           style: .continuous))
                         .overlay(alignment: .bottom) { Rectangle().fill(Palette.cardLine).frame(height: 1) }
@@ -1006,8 +1009,9 @@ struct SampleTile: View {
                     .environment(\.colorScheme, .light)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(12)
-                .padding(.top, photo == nil ? 8 : 0)
+                // Chinese: 8 on the trailing side (round 4), so on a 375 pt phone 「AI 去掉桌面，換上」 still fits its line,
+                // as it did before the comma was full width.
+                .padding(EdgeInsets(top: missing ? 20 : 12, leading: 12, bottom: 12, trailing: AppLanguage.isChinese ? 8 : 12))
             }
             .paperCard()
             .overlay(alignment: .topTrailing) {
@@ -1016,42 +1020,109 @@ struct SampleTile: View {
             }
         }
         .buttonStyle(.plain)
+        .task { await photos.load(kind) }
     }
 }
 
-/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px), never in a view's body twice.
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px) — in the background (round 4: two
+/// JPEGs on the main thread held up the first drawing of the empty fridge, a new parent's first screen).
 @MainActor
-enum SamplePhoto {
-    private static let flat: UIImage? = load("sample-flat")
-    private static let craft: UIImage? = load("sample-craft")
+@Observable
+final class SamplePhotos {
+    static let shared = SamplePhotos()
 
-    static func image(_ kind: ArtworkKind) -> UIImage? { kind == .flat ? flat : craft }
+    private var images: [ArtworkKind: UIImage] = [:]
+    private var missing: Set<ArtworkKind> = []
+    private var started: Set<ArtworkKind> = []
 
-    private static func load(_ name: String) -> UIImage? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let data = try? Data(contentsOf: url),
-              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480) else { return nil }
-        return UIImage(cgImage: cg)
+    /// nil until `load` has finished (or when the file can't be read: `isMissing`).
+    func image(_ kind: ArtworkKind) -> UIImage? { images[kind] }
+
+    /// The file couldn't be read: the tile goes without its strip.
+    func isMissing(_ kind: ArtworkKind) -> Bool { missing.contains(kind) }
+
+    /// Nothing left to wait for (the screenshots' ready marker).
+    var isSettled: Bool { ArtworkKind.allCases.allSatisfy { images[$0] != nil || missing.contains($0) } }
+
+    func load(_ kind: ArtworkKind) async {
+        guard started.insert(kind).inserted else { return }
+        let name = kind == .flat ? "sample-flat" : "sample-craft"
+        let decoded = await Task.detached(priority: .userInitiated) { () -> RenderedImage? in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480).map { RenderedImage(cgImage: $0) }
+        }.value
+        if let decoded {
+            images[kind] = UIImage(cgImage: decoded.cgImage)
+        } else {
+            missing.insert(kind)
+        }
     }
 }
 
-/// A two-clause Chinese / Japanese line on a card (round 3, T6): one line when it fits; otherwise broken after its first
-/// clause when both halves fit the width; otherwise wrapped as usual. English: as usual. VoiceOver reads the text once.
+/// A Chinese / Japanese text that may need a second line (round 3, T6): one line when it fits; otherwise broken between
+/// its clauses when every line then fits; otherwise wrapped. English: one line or wrapped, as usual. VoiceOver reads the
+/// text once, as written.
+/// Round 4, Chinese only: every way to break between clauses is tried, the fewest and most even lines first
+/// (`CJKType.clauseBreaks`), and a text that still has to wrap keeps its numbers, names, words and last characters
+/// together (`CJKType.wrapping`), so nothing is left alone on the last line.
 struct ClauseText: View {
-    let text: String
+    /// What Japanese does with a text that needs a second line: what it did before round 4, text by text.
+    enum Japanese {
+        /// Breaks after its first clause when both halves fit, else wraps.
+        case firstClause
+        /// Wraps.
+        case wraps
+        /// Wraps, but never inside a short quoted name (`CJKType.bindQuoted`).
+        case wrapsKeepingQuotes
+    }
 
-    init(_ text: String) { self.text = text }
+    let text: String
+    private var japanese = Japanese.firstClause
+    /// The most lines the wrapped text may take (nil: as many as it needs).
+    private var maxLines: Int?
+    /// `init(key:)`: what Japanese and English draw.
+    private var plain: Text?
+
+    init(_ text: String, japanese: Japanese = .firstClause, maxLines: Int? = nil) {
+        self.text = text
+        self.japanese = japanese
+        self.maxLines = maxLines
+    }
+
+    /// A text from the catalog by its key (one without values in it). Japanese and English draw exactly `Text("…")`:
+    /// unlike a String it is tagged with its language, which gives Japanese the spacing around Latin letters.
+    init(key: String) {
+        text = String(localized: String.LocalizationValue(key))
+        plain = Text(LocalizedStringKey(key))
+    }
+
+    private var breaks: [String] {
+        if AppLanguage.isChinese { return CJKType.clauseBreaks(text, maxLines: maxLines ?? 4) }
+        return japanese == .firstClause ? [CJKType.breakAfterFirstClause(text)] : []
+    }
+
+    /// The last choice: the text as it wraps when none of `breaks` fits.
+    private var wrapped: String {
+        if AppLanguage.isChinese { return CJKType.wrapping(text) }
+        return japanese == .wrapsKeepingQuotes ? CJKType.bindQuoted(text) : text
+    }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            Text(verbatim: text).lineLimit(1)
-            Text(verbatim: CJKType.breakAfterFirstClause(text))
-                .fixedSize()
-            Text(verbatim: text)
-                .fixedSize(horizontal: false, vertical: true)
+        if let plain, !AppLanguage.isChinese {
+            plain
+        } else {
+            // Finished Texts only, no ForEach and no view of our own: see Text.choices.
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: text).lineLimit(1)
+                Text.choices(breaks).fixedSize()
+                Text(verbatim: wrapped)
+                    .lineLimit(maxLines)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: text))
     }
 }
 
@@ -1082,7 +1153,7 @@ struct TipsCard: View {
                     tip("拍畫作時盡量讓整張紙入鏡，四周留一點桌面。")
                     tip("拍勞作時放在素色桌面上，四周留空。")
                     tip("光線均勻最好；不用開閃光燈，App 會幫你修平光線。")
-                    tip(app.sync.isActive ? "所有處理都在這支手機上完成；作品同步到你自己的 iCloud，開發者看不到。" as LocalizedStringKey
+                    tip(app.sync.isActive ? "所有處理都在這支手機上完成；作品同步到你自己的 iCloud，開發者看不到。"
                         : "所有處理都在這支手機上完成，不會上傳。")
                 }
                 .transition(.opacity)
@@ -1093,10 +1164,11 @@ struct TipsCard: View {
         .overlay(alignment: .topLeading) { Tape(style: .mint, width: 74, angle: -6).offset(x: 24, y: -10) }
     }
 
-    private func tip(_ key: LocalizedStringKey) -> some View {
+    private func tip(_ key: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(Palette.teal).frame(width: 6, height: 6)
-            Text(key).font(.fmFootnote()).foregroundStyle(Palette.cardMuted).fixedSize(horizontal: false, vertical: true)
+            ClauseText(key: key).font(.fmFootnote()).foregroundStyle(Palette.cardMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

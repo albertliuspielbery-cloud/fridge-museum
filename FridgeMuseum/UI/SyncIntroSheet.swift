@@ -54,14 +54,15 @@ struct SyncIntroSheet: View {
         .kitchenSheet(dragIndicator: .hidden)
     }
 
-    private func point(_ systemImage: String, _ text: LocalizedStringKey) -> some View {
+    /// - Parameter key: the text's catalog key.
+    private func point(_ systemImage: String, _ key: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Palette.teal)
                 .frame(width: 26)
                 .accessibilityHidden(true)
-            Text(text)
+            ClauseText(key: key)
                 .font(.fmCallout())
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)

@@ -70,8 +70,11 @@ struct DuplicatesView: View {
             // P1-10: 22 pt sides, 24 pt between blocks.
             VStack(spacing: 24) {
                 // The question on its own line before the count when both don't fit (it broke as 「（還有」／「7 組）」).
-                let question = CJKType.bindNumbers(String(localized: "這兩件很像，要留哪一件？（還有 \(remaining) 組）"))
-                Self.lines(question, breaking: CJKType.breakAfterFirstClause(question))
+                // VoiceOver gets the question as written (round 4: it used to get the no-break spaces around the number).
+                let question = String(localized: "這兩件很像，要留哪一件？（還有 \(remaining) 組）")
+                let bound = CJKType.bindNumbers(question)
+                Self.lines(bound, breaking: CJKType.clauseBreaks(bound).first ?? CJKType.breakAfterFirstClause(bound),
+                           spoken: question)
                     .font(.fmTitle3)
                     .foregroundStyle(Palette.title)
                     .multilineTextAlignment(.center)
@@ -82,7 +85,7 @@ struct DuplicatesView: View {
                 }
                 // One sentence a line when they fit (it broke inside 「標題」).
                 let note = String(localized: "沒留的那件會移到「最近刪除」，30 天內可以復原；它的標題、備註、標籤和錄音會併到留下的那件。")
-                Self.lines(note, breaking: Self.breakAfterFirstSentence(note))
+                Self.lines(note, breaking: Self.breakAfterFirstSentence(note), spoken: note)
                     .font(.fmCaption()).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -103,15 +106,15 @@ struct DuplicatesView: View {
     }
 
     /// The text on one line if it fits; else `broken` (the same text with a line break) if each of its lines fits; else
-    /// the text wrapping as usual. VoiceOver reads the text as written.
-    private static func lines(_ text: String, breaking broken: String) -> some View {
+    /// the text wrapping as usual. VoiceOver reads `spoken`, the text as written.
+    private static func lines(_ text: String, breaking broken: String, spoken: String) -> some View {
         ViewThatFits(in: .horizontal) {
             Text(verbatim: text)
             Text(verbatim: broken)
             Text(verbatim: text)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: text))
+        .accessibilityLabel(Text(verbatim: spoken))
     }
 
     /// Chinese / Japanese: a line break after the first full-width ； or 。 that isn't the last character. Anything else
@@ -154,7 +157,7 @@ struct DuplicatesView: View {
             Text(handled > 0 ? "整理好了！" as LocalizedStringKey : "沒有找到重複的作品")
                 .font(.fmTitle).foregroundStyle(Palette.title)
             if handled > 0 {
-                Text("沒留的作品在「最近刪除」，30 天內可以復原。")
+                ClauseText(key: "沒留的作品在「最近刪除」，30 天內可以復原。")
                     .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             }
         }

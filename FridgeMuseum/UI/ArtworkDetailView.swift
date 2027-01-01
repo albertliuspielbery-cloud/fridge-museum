@@ -128,7 +128,7 @@ struct ArtworkDetailView: View {
             if let labelModel { LabelSheet(artwork: artwork, model: labelModel) }
         }
         .overlay(alignment: .topLeading) {
-            if DemoMode.scene("detail"), artwork.thumbnailData != nil { ReadyMarker() }
+            if DemoMode.scene("detail", "back-menu"), artwork.thumbnailData != nil { ReadyMarker() }
         }
         .modifier(ShareCardDemoScene(artwork: artwork))
     }
@@ -139,7 +139,7 @@ struct ArtworkDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 printPanel(maxPrintHeight: DemoMode.compactDetail ? 250 : 420)
-                labelColumn
+                labelColumn(measuresPlacard: true)
             }
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, 8)
@@ -172,7 +172,7 @@ struct ArtworkDetailView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        VStack(alignment: .leading, spacing: 22) { labelColumn }
+                        VStack(alignment: .leading, spacing: 22) { labelColumn(measuresPlacard: false) }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { labelColumnHeight = $0 }
                         if buttonsFollowContent {
                             actionButtons
@@ -197,7 +197,9 @@ struct ArtworkDetailView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder private var labelColumn: some View {
+    /// - Parameter measuresPlacard: the narrow layout's bar title waits for the placard to scroll away
+    ///   (`placardBottom`). The wide layout has no such title, and measuring there wrote state on every scroll frame.
+    @ViewBuilder private func labelColumn(measuresPlacard: Bool) -> some View {
         // Opened from a stale widget link, or trashed on another device while open.
         if artwork.isTrashed {
             HStack(spacing: 12) {
@@ -213,7 +215,13 @@ struct ArtworkDetailView: View {
         // UI polish phase 2: the placard's left edge lines up with the tags and 孩子說 below (16 pt; it used to sit
         // 6 pt further in). The pencil sits 12 pt in, inside the placard's inner frame (4 pt).
         Placard(title: artwork.placardTitle, lines: [artwork.placardArtist, artwork.placardMedium, artwork.placardTerm])
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: { placardBottom = $0 }
+            .background {
+                if measuresPlacard {
+                    Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: {
+                        placardBottom = $0
+                    }
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 Button { showLabel = true } label: {
                     Image(systemName: "pencil")

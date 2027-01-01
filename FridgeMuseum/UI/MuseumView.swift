@@ -549,7 +549,7 @@ struct MuseumView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("有 \(duplicatePairs) 組作品很像").font(.fmCallout(true)).foregroundStyle(Palette.cardInk)
-                Text("可能拍了兩次，或家人也收了同一張。").font(.fmCaption()).foregroundStyle(Palette.cardMuted)
+                ClauseText(key: "可能拍了兩次，或家人也收了同一張。").font(.fmCaption()).foregroundStyle(Palette.cardMuted)
             }
             Spacer(minLength: 0)
             Button { showDuplicates = true } label: { Text("看看") }
@@ -791,7 +791,7 @@ struct MuseumView: View {
         VStack(spacing: 12) {
             Image("bibi-empty").resizable().scaledToFit().frame(height: 160)
             Text("美術館還是空的").font(.fmTitle).foregroundStyle(Palette.title)
-            Text("回到廚房拍下第一張作品，按「收進這次」就會掛到這裡。")
+            ClauseText(key: "回到廚房拍下第一張作品，按「收進這次」就會掛到這裡。")
                 .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -875,21 +875,26 @@ struct MuseumTile: View {
 /// A horizontal row that scrolls (the child shelf, the filter chips) and fades out at an edge where more is hidden
 /// (round 3, P1-8: 20 pt on the left once scrolled, 24 pt on the right while more follows), instead of cutting a chip in
 /// half. When everything fits (iPad, mostly) nothing fades. The mask doesn't affect taps.
+/// Round 4: scrolling only writes state when a fade turns on or off (HScrollEnds), not on every frame.
 private struct FadingHScroll<Content: View>: View {
     @ViewBuilder var content: Content
-    @State private var offset: CGFloat = 0
+    @State private var ends = HScrollEnds()
     @State private var contentWidth: CGFloat = 0
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let leading = offset > 1
-        let trailing = offset + width < contentWidth - 1
+        let leading = ends.scrolled
+        let trailing = contentWidth > width + 1 && !ends.atEnd
         ScrollView(.horizontal, showsIndicators: false) {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in offset = x }
+        .onScrollGeometryChange(for: HScrollEnds.self) { geo in
+            HScrollEnds(offset: geo.contentOffset.x, width: geo.containerSize.width, contentWidth: geo.contentSize.width)
+        } action: { _, new in
+            ends = new
+        }
         .mask {
             HStack(spacing: 0) {
                 LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)

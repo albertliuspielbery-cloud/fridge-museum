@@ -68,12 +68,13 @@ struct KindAdviceBanner: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var title: Text {
+    /// Round 4: on two lines it breaks after its comma (iPhone SE left 「作」」 alone).
+    private var title: ClauseText {
         switch (advice.mode, advice.to) {
-        case (.switched, .craft): Text("看起來是立體勞作，已切換成「勞作」")
-        case (.switched, .flat): Text("看起來是平面畫作，已切換成「畫作」")
-        case (.suggested, .craft): Text("這張像是立體勞作嗎？")
-        case (.suggested, .flat): Text("這張像是平面畫作嗎？")
+        case (.switched, .craft): ClauseText(key: "看起來是立體勞作，已切換成「勞作」")
+        case (.switched, .flat): ClauseText(key: "看起來是平面畫作，已切換成「畫作」")
+        case (.suggested, .craft): ClauseText(key: "這張像是立體勞作嗎？")
+        case (.suggested, .flat): ClauseText(key: "這張像是平面畫作嗎？")
         }
     }
 
@@ -100,10 +101,11 @@ struct KindAdviceBanner: View {
 }
 
 extension View {
-    /// The pills on cards (CardPillStyle: KindAdviceBanner, 這張好像收過了, the sticky note, 備份提醒) look 36 pt tall
-    /// but take taps over 44 pt, the HIG minimum: 4 pt more above and below, part of the button.
+    /// The pills on cards (CardPillStyle: KindAdviceBanner, 這張好像收過了, the sticky note, 備份提醒) and on the editor
+    /// stage (StagePill) look 36 pt tall but take taps over 44 pt, the HIG minimum: 4 pt more above and below, part of
+    /// the button.
     func hintCardTapArea() -> some View {
-        self.padding(.vertical, 4).contentShape(Rectangle())
+        self.padding(.vertical, CardPillStyle.tapSlop).contentShape(Rectangle())
     }
 }
 

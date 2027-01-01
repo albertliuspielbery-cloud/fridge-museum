@@ -30,6 +30,8 @@ struct SettingsView: View {
     @State private var reviewDiagnosticsRefresh = 0
     /// Screenshot scene `school-calendar` (`only:` it; not in the default list): opens 學期制度 once the sheet is up.
     @State private var demoSchoolCalendar = false
+    /// Screenshot scene `license` (round 4, `only:` it): opens the first licence's full text the same way.
+    @State private var demoLicense = false
 
     static let privacyURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/privacy.html")!
     static let supportURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/support.html")!
@@ -137,7 +139,7 @@ struct SettingsView: View {
                 } header: {
                     Text("完整版").kitchenListHeader()
                 } footer: {
-                    Text("一次買斷，不是訂閱。支援「家人共享」。").kitchenListFooter()
+                    ClauseText(key: "一次買斷，不是訂閱。支援「家人共享」。").kitchenListFooter()
                 }
                 .kitchenListRows()
 
@@ -181,7 +183,7 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("美術館依這個制度分學期、算年級。改了只會重新分組，作品不會被改動。").kitchenListFooter()
+                    ClauseText(key: "美術館依這個制度分學期、算年級。改了只會重新分組，作品不會被改動。").kitchenListFooter()
                 }
                 .kitchenListRows()
 
@@ -199,7 +201,7 @@ struct SettingsView: View {
                 } header: {
                     Text("照片").kitchenListHeader()
                 } footer: {
-                    Text("需要「完整照片取用權限」才能建立「冰箱美術館 – 小明」這樣的相簿；只允許加入照片時，會存到「最近項目」。")
+                    ClauseText(key: "需要「完整照片取用權限」才能建立「冰箱美術館 – 小明」這樣的相簿；只允許加入照片時，會存到「最近項目」。")
                         .kitchenListFooter()
                 }
                 .kitchenListRows()
@@ -211,7 +213,7 @@ struct SettingsView: View {
                         Text("自動標籤")
                     }
                 } footer: {
-                    Text("依作品的主要顏色自動加上標籤（例如 #紅色），可以用來篩選作品。全部在這台裝置上判斷。")
+                    ClauseText(key: "依作品的主要顏色自動加上標籤（例如 #紅色），可以用來篩選作品。全部在這台裝置上判斷。")
                         .kitchenListFooter()
                 }
                 .kitchenListRows()
@@ -225,7 +227,7 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("刪掉的作品會在這裡放 30 天，可以復原。").kitchenListFooter()
+                    ClauseText(key: "刪掉的作品會在這裡放 30 天，可以復原。").kitchenListFooter()
                 }
                 .kitchenListRows()
 
@@ -243,7 +245,7 @@ struct SettingsView: View {
                 } header: {
                     Text("語言").kitchenListHeader()
                 } footer: {
-                    Text("App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。").kitchenListFooter()
+                    ClauseText(key: "App 支援繁體中文、英文和日文，預設跟隨 iPhone 的語言。").kitchenListFooter()
                 }
                 .kitchenListRows()
 
@@ -287,7 +289,7 @@ struct SettingsView: View {
                     Text("關於").kitchenListHeader()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("照片只在這支手機上處理；開啟 iCloud 同步時，作品存在你自己的 iCloud，開發者看不到。App 不蒐集任何個人資料。")
+                        ClauseText(key: "照片只在這支手機上處理；開啟 iCloud 同步時，作品存在你自己的 iCloud，開發者看不到。App 不蒐集任何個人資料。")
                         Text(verbatim: Bundle.main.copyright)
                     }
                     .kitchenListFooter()
@@ -324,10 +326,11 @@ struct SettingsView: View {
             }
             .overlay(alignment: .topLeading) { if DemoMode.scene("settings") { ReadyMarker() } }
             .navigationDestination(isPresented: $demoSchoolCalendar) { SchoolCalendarPicker() }
+            .navigationDestination(isPresented: $demoLicense) { LicenseText(notice: LicensesView.notices[0]) }
             .task {
-                guard DemoMode.scene("school-calendar") else { return }
+                guard DemoMode.scene("school-calendar", "license") else { return }
                 try? await Task.sleep(for: .milliseconds(500))
-                demoSchoolCalendar = true
+                if DemoMode.scene("license") { demoLicense = true } else { demoSchoolCalendar = true }
             }
         }
         .kitchenSheet()
@@ -454,9 +457,9 @@ struct SettingsView: View {
         } footer: {
             Group {
                 if app.sync.isActive {
-                    Text("作品也同步在你自己的 iCloud。再存一份到照片，更安心。")
+                    ClauseText(key: "作品也同步在你自己的 iCloud。再存一份到照片，更安心。")
                 } else {
-                    Text("作品只存在這支手機裡。存到照片，手機換了也不怕。")
+                    ClauseText(key: "作品只存在這支手機裡。存到照片，手機換了也不怕。")
                 }
             }
             .kitchenListFooter()
@@ -493,10 +496,9 @@ struct SettingsView: View {
                     }
                 }
                 if let detail = status.detail {
-                    Text(verbatim: detail)
+                    ClauseText(detail, japanese: .wraps)
                         .font(.fmCaption())
                         .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Button {
@@ -522,9 +524,9 @@ struct SettingsView: View {
         } footer: {
             Group {
                 if app.store.isUnlocked {
-                    Text("用同一個 Apple 帳號的 iPhone、iPad 都看得到作品。照片只在這支手機上處理；作品存在你自己的 iCloud，開發者看不到。開關在下次打開 App 時生效，關掉同步不會刪掉手機上的作品。")
+                    ClauseText(key: "用同一個 Apple 帳號的 iPhone、iPad 都看得到作品。照片只在這支手機上處理；作品存在你自己的 iCloud，開發者看不到。開關在下次打開 App 時生效，關掉同步不會刪掉手機上的作品。")
                 } else {
-                    Text("完整版可以把作品同步到你自己的 iCloud，換手機、用 iPad 都看得到。")
+                    ClauseText(key: "完整版可以把作品同步到你自己的 iCloud，換手機、用 iPad 都看得到。")
                 }
             }
             .kitchenListFooter()
@@ -581,14 +583,7 @@ struct LicensesView: View {
             Section {
                 ForEach(Self.notices) { n in
                     NavigationLink {
-                        ScrollView {
-                            Text(verbatim: Self.text(n.file))
-                                .font(.system(.footnote, design: .monospaced))
-                                .textSelection(.enabled)
-                                .padding()
-                        }
-                        .fmNavigationTitle(Text(verbatim: n.name))
-                        .navigationBarTitleDisplayMode(.inline)
+                        LicenseText(notice: n)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: n.name).font(.fmCallout(true))
@@ -599,11 +594,11 @@ struct LicensesView: View {
             } header: {
                 Text("字型").kitchenListHeader()
             } footer: {
-                Text("App 內附的字型為了縮小檔案只保留常用字，依 OFL 授權修改與散布。").kitchenListFooter()
+                ClauseText(key: "App 內附的字型為了縮小檔案只保留常用字，依 OFL 授權修改與散布。").kitchenListFooter()
             }
             .kitchenListRows()
             Section {
-                Text("App 內購（StoreKit）、相機、照片、Vision 與語音辨識都是 Apple 的系統功能，沒有使用第三方程式庫。")
+                ClauseText(key: "App 內購（StoreKit）、相機、照片、Vision 與語音辨識都是 Apple 的系統功能，沒有使用第三方程式庫。")
                     .font(.fmFootnote())
             } header: {
                 Text("其他").kitchenListHeader()
@@ -612,6 +607,7 @@ struct LicensesView: View {
         }
         .font(.fmCallout())
         .listSectionSpacing(20)
+        .padSheetBottomFade()
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
         .fmNavigationTitle(Text("授權條款"))
@@ -622,6 +618,25 @@ struct LicensesView: View {
         guard let url = Bundle.main.url(forResource: file, withExtension: "txt"),
               let s = try? String(contentsOf: url, encoding: .utf8) else { return "SIL Open Font License 1.1 — https://openfontlicense.org" }
         return s
+    }
+}
+
+/// One licence in full. Round 4: on iPad the long text fades out at the sheet's bottom edge like the settings lists
+/// (`padSheetBottomFade`) instead of being cut through a line.
+struct LicenseText: View {
+    let notice: LicensesView.Notice
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: LicensesView.text(notice.file))
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .padding()
+        }
+        .padSheetBottomFade()
+        .fmNavigationTitle(Text(verbatim: notice.name))
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .topLeading) { if DemoMode.scene("license") { ReadyMarker() } }
     }
 }
 

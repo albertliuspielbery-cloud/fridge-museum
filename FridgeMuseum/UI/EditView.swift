@@ -460,6 +460,9 @@ struct EditView: View {
     static let stagePillMargin: CGFloat = 8
     /// …and are at least this tall (`StagePill`'s minimum height).
     static let stagePillHeight: CGFloat = 36
+    /// Round 4: a pill takes taps this much above and below its edges (44 pt in all, `hintCardTapArea`). It comes out of
+    /// the pill's margin, so the pills look and sit exactly as before and the taps stay clear of the artwork.
+    static let stagePillTapSlop = CardPillStyle.tapSlop
 
     /// The artwork area's distance from the stage's top edge: room for the pills up there (不要這張 / 範例 and 對比 are
     /// there almost always), so they don't cover the artwork's corners (UI polish phase 2). Round 3 (P1-3): 48 → 54,
@@ -524,10 +527,11 @@ struct EditView: View {
                     StagePill(title: Text("不要這張"), ink: Palette.red, accent: Palette.red) {
                         Image(systemName: "trash")
                     }
+                    .hintCardTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("不要這張"))
-                .padding(Self.stagePillMargin)
+                .modifier(StagePillPlace())
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -538,19 +542,21 @@ struct EditView: View {
                     StagePill(title: pickingParts ? Text("完成選取") : Text("點選要留的部分"), on: pickingParts) {
                         Image(systemName: pickingParts ? "checkmark" : "hand.tap")
                     }
+                    .hintCardTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(pickingParts ? Text("完成選取") : Text("點選要留的部分"))
-                .padding(Self.stagePillMargin)
+                .modifier(StagePillPlace())
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if pickingParts, tool == nil {
                 Button { model.keepAllParts() } label: {
                     StagePill(title: Text("全部保留"), ink: Palette.ink, accent: nil)
+                        .hintCardTapArea()
                 }
                 .buttonStyle(.plain)
-                .padding(Self.stagePillMargin)
+                .modifier(StagePillPlace())
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -562,11 +568,12 @@ struct EditView: View {
                     StagePill(title: Text("對比"), on: compare) {
                         Image(systemName: "rectangle.split.2x1")
                     }
+                    .hintCardTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("對比"))
                 .accessibilityAddTraits(compare ? .isSelected : [])
-                .padding(Self.stagePillMargin)
+                .modifier(StagePillPlace())
             }
         }
     }
@@ -1419,6 +1426,15 @@ extension Artwork {
 }
 
 // MARK: Stage pieces
+
+/// A stage pill's button in its corner of the stage: the margin, less the tap area already around the pill.
+private struct StagePillPlace: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, EditView.stagePillMargin)
+            .padding(.vertical, EditView.stagePillMargin - EditView.stagePillTapSlop)
+    }
+}
 
 /// Where a two-finger gesture started (zoom, finger centroid and distance).
 struct PinchStart {

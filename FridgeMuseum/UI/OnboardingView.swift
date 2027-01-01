@@ -7,7 +7,8 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
-    var title: LocalizedStringKey {
+    /// Catalog keys (round 4: drawn by ClauseText, so 「收進這次，／掛上冰箱」 doesn't leave 「箱」 alone).
+    var title: String {
         switch self {
         case .welcome: "寶貝的畫，一張都不用丟"
         case .capture: "放平，拍一張"
@@ -18,7 +19,7 @@ enum OnboardingPage: Int, CaseIterable, Identifiable {
         }
     }
 
-    var message: LocalizedStringKey {
+    var message: String {
         switch self {
         case .welcome: "我是冰冰。拍下孩子的畫和勞作，我幫你整理乾淨，掛上冰箱。"
         case .capture: "紙會自動拉正、底色變白；勞作會自動去背。一整疊要收？打開「連拍」，一張接一張拍。"
@@ -149,7 +150,7 @@ private struct OnboardingPageView: View {
                     .frame(height: height)
                     .accessibilityHidden(true)
                 speech
-                Text(page.message)
+                ClauseText(key: page.message)
                     .font(.fmLead)
                     .foregroundStyle(Palette.ink)
                     .lineSpacing(4)
@@ -177,7 +178,7 @@ private struct OnboardingPageView: View {
                 .scaledToFit()
                 .frame(width: 84, height: 84)
                 .accessibilityHidden(true)
-            Text(page.title)
+            ClauseText(key: page.title)
                 .font(.fmHero)
                 .foregroundStyle(Palette.bubbleInk)
                 .fixedSize(horizontal: false, vertical: true)

@@ -224,21 +224,28 @@ struct TemporaryStoreBanner: View {
 /// P1-6: behind the toast banner, from the top of the screen to 36 pt under the banner: the wall at 92 % down to the
 /// banner's bottom edge, then fading out. Only darker / lighter towards the wall's own colour, never over the banner
 /// (it sits under it), so no text loses contrast; it takes no taps and VoiceOver skips it.
-private struct ToastScrim: View {
-    /// The banner's bottom edge, from the top of the window (global coordinates).
+struct ToastScrim: View {
+    /// The banner's bottom edge, from the top of the window (global coordinates). Negative for a moment while the banner
+    /// slides in from above the screen.
     let bannerBottom: CGFloat
     private static let fade: CGFloat = 36
+
+    /// The scrim's height and how much of it (0…1) is solid above the fade. Never negative: a frame can't be.
+    static func extent(bannerBottom: CGFloat) -> (height: CGFloat, solid: CGFloat) {
+        let height = max(0, bannerBottom + fade)
+        return (height, height > 0 ? max(0, bannerBottom) / height : 0)
+    }
 
     var body: some View {
         // Solid from the top of the screen (status bar included) down to the banner's bottom edge, then 36 pt of fade.
         // The gradient hangs from the top of a full-screen frame: a fixed-height view that ignores the safe area only
         // moves up instead of growing.
-        let height = bannerBottom + Self.fade
+        let extent = Self.extent(bannerBottom: bannerBottom)
         LinearGradient(stops: [.init(color: Palette.wall.opacity(0.92), location: 0),
-                               .init(color: Palette.wall.opacity(0.92), location: bannerBottom / max(height, 1)),
+                               .init(color: Palette.wall.opacity(0.92), location: extent.solid),
                                .init(color: Palette.wall.opacity(0), location: 1)],
                        startPoint: .top, endPoint: .bottom)
-            .frame(height: height)
+            .frame(height: extent.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -246,7 +253,8 @@ private struct ToastScrim: View {
     }
 }
 
-/// Top banner. Celebrations get Bibi cheering + crayon lettering (已掛上冰箱！).
+/// Top banner. Celebrations get Bibi cheering + crayon lettering (已掛上冰箱！). Round 4: a Chinese message that needs
+/// two lines breaks between its clauses (ClauseText).
 struct ToastBanner: View {
     let toast: ToastMessage
 
@@ -271,19 +279,16 @@ struct ToastBanner: View {
                             .foregroundStyle(Palette.tealInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(verbatim: toast.text)
+                    ClauseText(toast.text, japanese: .wraps)
                         .font(.fmFootnote())
                         .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             case .problem:
                 Image("bibi-oops").resizable().scaledToFit().frame(width: 52, height: 52)
-                Text(verbatim: toast.text).font(.fmCallout()).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                ClauseText(toast.text, japanese: .wraps).font(.fmCallout()).foregroundStyle(Palette.ink)
             case .info:
                 Image("bibi-head").resizable().scaledToFit().frame(width: 34, height: 26)
-                Text(verbatim: toast.text).font(.fmCallout()).foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                ClauseText(toast.text, japanese: .wraps).font(.fmCallout()).foregroundStyle(Palette.ink)
             }
             Spacer(minLength: 0)
         }

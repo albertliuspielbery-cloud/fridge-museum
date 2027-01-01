@@ -230,6 +230,21 @@ struct MuseumSmallTile: View {
     }
 }
 
+/// Where a horizontal row is scrolled to, as far as its faded edges care (MuseumView's FadingHScroll).
+struct HScrollEnds: Equatable, Sendable {
+    /// Something is hidden past the leading edge.
+    var scrolled = false
+    /// The end of the content has come into view.
+    var atEnd = false
+
+    init() {}
+
+    init(offset: CGFloat, width: CGFloat, contentWidth: CGFloat) {
+        scrolled = offset > 1
+        atEnd = offset + width >= contentWidth - 1
+    }
+}
+
 /// Semester header for 小圖: one line, so more thumbnails fit on screen.
 struct CompactSectionHeader: View {
     var title: String

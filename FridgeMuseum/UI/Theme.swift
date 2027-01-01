@@ -603,18 +603,21 @@ extension View {
     /// back chevron and draws it black / white; only a bar button item's own tint is honoured. So a screen that pushes
     /// another sets a tinted `backBarButtonItem` — the item the next screen shows as its back button (RootView puts this
     /// on the home and on every destination). iOS 18 keeps the bar tint (already `ink`) and is left alone.
+    /// Round 4: the screen's title goes with it, so the long-press menu on the back button lists the pages by name (it was
+    /// blank) and VoiceOver says where it goes; `backButtonDisplayMode = .minimal` keeps the title off the bar.
     func inkBackButton() -> some View {
         background(BackButtonTint().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
 
-/// Sets the hosting screen's `backBarButtonItem` (no title — iOS 26 shows only the chevron anyway) tinted `ink`.
-private struct BackButtonTint: UIViewControllerRepresentable {
+/// Sets how the next screen shows the way back to this one: a chevron in `ink`, and this screen's title for the
+/// long-press menu and VoiceOver.
+struct BackButtonTint: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) { controller.apply() }
 
     final class Controller: UIViewController {
-        private static let tag = 0x1_4C4B   // marks our item, so it is set once
+        private static let tag = 0x1_4C4B   // marks our item, so it is made once
         private static let ink = UIColor.dynamic(0x4A2F24, 0xF4EEE4)
 
         override func didMove(toParent parent: UIViewController?) {
@@ -627,16 +630,41 @@ private struct BackButtonTint: UIViewControllerRepresentable {
             apply()
         }
 
+        /// The next page is about to cover this one: by now the title is there, and it may have changed since (a renamed
+        /// artwork).
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            apply()
+        }
+
         func apply() {
             guard #available(iOS 26, *) else { return }
             // The screen = the ancestor the navigation controller holds.
             var screen = parent
             while let s = screen, !(s.parent is UINavigationController) { screen = s.parent }
-            guard let screen, screen.navigationItem.backBarButtonItem?.tag != Self.tag else { return }
-            let item = UIBarButtonItem(title: "", style: .plain, target: nil, action: nil)
-            item.tintColor = Self.ink
-            item.tag = Self.tag
-            screen.navigationItem.backBarButtonItem = item
+            guard let screen else { return }
+            let item = screen.navigationItem
+            let back: UIBarButtonItem
+            if let ours = item.backBarButtonItem, ours.tag == Self.tag {
+                back = ours
+            } else {
+                // The item itself has no title: `.minimal` hides the page's title but not an item's own (iPad drew
+                // 「冰箱美術館」 beside the chevron).
+                back = UIBarButtonItem()
+                back.tintColor = Self.ink
+                back.tag = Self.tag
+                item.backBarButtonItem = back
+            }
+            let title = Self.title(item.title ?? screen.title)
+            if item.backButtonTitle != title { item.backButtonTitle = title }
+            if back.accessibilityLabel != title { back.accessibilityLabel = title }
+            if item.backButtonDisplayMode != .minimal { item.backButtonDisplayMode = .minimal }
+        }
+
+        /// The page's name in the back menu: its title, or the app's name for the home (it has no title of its own).
+        static func title(_ own: String?) -> String {
+            let own = own?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return own.isEmpty ? String(localized: "冰箱美術館") : own
         }
     }
 }
@@ -794,6 +822,152 @@ enum CJKType {
 
     /// Full-width ， 。 、 ； ： (escaped, so the string scanner doesn't take them for UI text).
     private static let clauseMarks: Set<Character> = ["\u{FF0C}", "\u{3002}", "\u{3001}", "\u{FF1B}", "\u{FF1A}"]
+
+    // MARK: Round 4: Chinese lines end where a reader pauses
+    // Chinese only (Japanese and English come back unchanged): with the punctuation on its full em again
+    // (tools/subset_fonts.py), a few lines got a little too long and left one character alone on the last line.
+
+    /// ， 。 ； ： ！ ？: a Chinese line may end here. Not 、 (it only separates the items of a list).
+    private static let pauses: Set<Character> = ["\u{FF0C}", "\u{3002}", "\u{FF1B}", "\u{FF1A}", "\u{FF01}", "\u{FF1F}"]
+    /// 。 ； ！ ？: the pauses that end a sentence.
+    private static let sentenceEnds: Set<Character> = ["\u{3002}", "\u{FF1B}", "\u{FF01}", "\u{FF1F}"]
+    /// 」 』 ）: they stay with the pause before them.
+    private static let closers: Set<Character> = ["\u{300D}", "\u{300F}", "\u{FF09}"]
+
+    /// The ways to break a Chinese text between its clauses, as texts with line breaks in them, best first: the fewest
+    /// lines, then the most even ones (the shortest longest line), then breaks that end a sentence. Use them in a
+    /// `ViewThatFits` after the one-line text, so the first one whose lines all fit is drawn (ClauseText).
+    /// A way that leaves a very short line above a long one (「加入後，」 on its own) is left out: wrapping reads better.
+    /// Empty when there is no pause inside the text, and for a paragraph (more than three: it wraps as usual).
+    /// - Parameter maxLines: only ways with at most this many lines.
+    static func clauseBreaks(_ s: String, maxLines: Int = 4, chinese: Bool = AppLanguage.isChinese) -> [String] {
+        guard chinese else { return [] }
+        let chars = Array(s)
+        // The index of the last character of every line that could end inside the text.
+        var cuts: [Int] = []
+        var i = 0
+        while i < chars.count {
+            if pauses.contains(chars[i]) {
+                while i + 1 < chars.count, pauses.contains(chars[i + 1]) || closers.contains(chars[i + 1]) { i += 1 }
+                if i + 1 < chars.count { cuts.append(i) }
+            }
+            i += 1
+        }
+        guard !cuts.isEmpty, cuts.count <= 3 else { return [] }
+
+        var ways: [(lines: Int, longest: Double, sentences: Int, order: Int, text: String)] = []
+        for mask in 1..<(1 << cuts.count) {
+            let used = cuts.indices.filter { mask & (1 << $0) != 0 }.map { cuts[$0] }
+            guard used.count < maxLines else { continue }
+            var lines: [String] = []
+            var start = 0
+            for cut in used {
+                lines.append(String(chars[start...cut]))
+                start = cut + 1
+            }
+            lines.append(String(chars[start...]))
+            let sentences = used.filter { cut in
+                let mark = chars[...cut].last { !closers.contains($0) }
+                return mark.map { sentenceEnds.contains($0) } ?? false
+            }.count
+            let widths = lines.map { ems($0) }
+            let longest = widths.max() ?? 0
+            guard widths.dropLast().allSatisfy({ $0 >= longest / 4 }) else { continue }
+            ways.append((lines.count, longest, sentences, mask, lines.joined(separator: "\n")))
+        }
+        return ways.sorted { a, b in
+            (a.lines, a.longest, -a.sentences, a.order) < (b.lines, b.longest, -b.sentences, b.order)
+        }.map(\.text)
+    }
+
+    /// About how wide a line is, in ems: enough to compare the lines of one text in any of the bundled fonts.
+    private static func ems(_ line: String) -> Double {
+        line.reduce(0) { sum, c in
+            if c == wordJoiner { return sum }
+            if c == " " || c == nbsp { return sum + 0.27 }
+            return sum + (c.isASCII ? 0.56 : 1)
+        }
+    }
+
+    /// A Chinese text that wraps anywhere in its clauses (none of `clauseBreaks` fits): numbers stay with their words,
+    /// short quoted names, Latin names (「App Store」) and `words` stay whole, and the last line never holds one or two
+    /// characters (`keepTail`). VoiceOver should get the text as written.
+    static func wrapping(_ s: String, chinese: Bool = AppLanguage.isChinese) -> String {
+        guard chinese else { return s }
+        return keepTail(bindPhrases(bindLatin(bindQuoted(bindNumbers(s, cjk: true), cjk: true)), words), chinese: true)
+    }
+
+    /// The words our longer texts are made of: a wrapped line never ends inside one (Chinese has no spaces, so iOS
+    /// breaks between any two characters: 「家庭美／術館」). Not a dictionary — add a word when a screen shows it split.
+    private static let words = [
+        "美術館", "冰箱", "作品", "照片", "手機", "相簿", "勞作", "畫作", "孩子", "小朋友", "家人", "家庭", "完整版",  // nl10n
+        "帳號", "網路", "同步", "裝置", "空間", "設定", "背景", "桌面", "紙張", "開發者", "資料", "學期", "年齡", "標籤",  // nl10n
+        "日期", "打開", "重新", "連上", "繼續", "復原", "刪除", "刪掉", "複製", "邀請", "登入", "聯絡", "處理", "上傳",  // nl10n
+        "去背", "#紅色", "乾淨",  // nl10n
+        "看到", "自動", "已經", "可以", "不同", "原本", "為了", "購買", "保留", "分享", "生效", "帳戶", "語言", "任何",  // nl10n
+    ]
+
+    /// The last `tail` characters (and the punctuation after them) stay on one line — the whole last clause when it is
+    /// at most `tailClause` long — so 「…就會掛在這／裡。」 can't happen; it breaks as 「…就會／掛在這裡。」.
+    static func keepTail(_ s: String, chinese: Bool = AppLanguage.isChinese) -> String {
+        guard chinese else { return s }
+        let chars = Array(s)
+        guard let last = chars.lastIndex(where: { !isMark($0) && $0 != wordJoiner }) else { return s }
+        // The letters of the last clause, from its end (joiners already there don't count).
+        var letters: [Int] = []
+        var i = last
+        while i >= 0, letters.count <= tailClause {
+            if isHan(chars[i]) { letters.append(i) } else if chars[i] != wordJoiner { break }
+            i -= 1
+        }
+        let kept = letters.count <= tailClause ? letters.count : tail
+        guard kept > 1 else { return s }
+        let first = letters[kept - 1]
+        var out = String(chars[..<first])
+        for k in first...last {
+            if k > first, chars[k] != wordJoiner, chars[k - 1] != wordJoiner { out.append(wordJoiner) }
+            out.append(chars[k])
+        }
+        return out + String(chars[(last + 1)...])
+    }
+
+    static let tail = 4
+    static let tailClause = 6
+
+    /// A Latin name of several words (「App Store」) stays on one line: the spaces inside it become no-break spaces.
+    private static func bindLatin(_ s: String) -> String {
+        var chars = Array(s)
+        for i in chars.indices.dropFirst().dropLast() where chars[i] == " " {
+            if chars[i - 1].isASCII, chars[i - 1].isLetter, chars[i + 1].isASCII, chars[i + 1].isLetter { chars[i] = nbsp }
+        }
+        return String(chars)
+    }
+
+    /// Each of `phrases` found in `s` stays on one line: word joiners between its characters, a space in it becomes a
+    /// no-break space. For the short lines whose good breaks no punctuation shows (Bibi's bubble: StoreBridge).
+    static func bindPhrases(_ s: String, _ phrases: [String]) -> String {
+        phrases.reduce(s) { out, phrase in
+            guard out.contains(phrase) else { return out }   // most of the list, every time a text is laid out
+            var bound = ""
+            for c in phrase {
+                if c == " " {
+                    bound.append(nbsp)
+                } else {
+                    if let p = bound.last, p != nbsp { bound.append(wordJoiner) }
+                    bound.append(c)
+                }
+            }
+            return out.replacingOccurrences(of: phrase, with: bound)
+        }
+    }
+
+    /// A Chinese character (any letter that isn't ASCII).
+    private static func isHan(_ c: Character) -> Bool { c.isLetter && !c.isASCII }
+
+    /// Punctuation that ends a line with the word before it: the pauses, 、, … , ～ and the closing quotes.
+    private static func isMark(_ c: Character) -> Bool {
+        pauses.contains(c) || closers.contains(c) || c == "\u{3001}" || c == "\u{2026}" || c == "\u{FF5E}"
+    }
 
     private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 

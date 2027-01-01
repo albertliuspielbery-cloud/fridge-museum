@@ -216,6 +216,9 @@ struct SoftPillStyle: ButtonStyle {
 /// finger (4 pt of tap area above and below, part of the button — `hintCardTapArea`). Filled: an accent with
 /// `onAccent` text; outlined: a 1.5 pt edge in the text colour.
 struct CardPillStyle: ButtonStyle {
+    /// How far a 36 pt pill takes taps above and below its edges: 44 pt in all (`hintCardTapArea`, EditView's stage).
+    static let tapSlop: CGFloat = 4
+
     enum Look {
         case filled(Color, ink: Color = Palette.onAccent)
         /// `fill` behind the outline (nil: clear, e.g. on the sticky note).

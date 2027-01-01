@@ -190,7 +190,7 @@ struct CameraScreen: View {
     }
 
     private var hint: some View {
-        let text: LocalizedStringKey
+        let text: String   // a catalog key
         switch (app.captureKind, camera.paperFound) {
         // fix/v16-camera: 1× was too close and the camera moved to 0.5× by itself — say so for a moment, first.
         case _ where camera.autoSwitchNotice && camera.lens == .ultraWide: text = "太近了，已切到 .5"
@@ -210,7 +210,7 @@ struct CameraScreen: View {
             if burst && !showsCloseUpHint {
                 burstHint
             } else {
-                hintBubble(text)
+                hintBubble(ClauseText(key: text))
             }
             HStack(spacing: 10) {
                 if camera.lens != nil {
@@ -238,16 +238,21 @@ struct CameraScreen: View {
     /// 連拍 and 「.5｜1」 look 38 pt tall; this much more above and below takes taps (44 pt, the HIG minimum).
     private static let chipTapSlop: CGFloat = 3
 
-    private var burstHint: some View {
+    @ViewBuilder private var burstHint: some View {
         let n = burstShots.count
-        return hintBubble(n == 0 ? "連拍：一張拍完換下一張，最後按「完成」" as LocalizedStringKey : "已拍 \(n) 張，換下一張")
+        if n == 0 {
+            hintBubble(ClauseText(key: "連拍：一張拍完換下一張，最後按「完成」"))
+        } else {
+            hintBubble(Text("已拍 \(n) 張，換下一張"))
+        }
     }
 
-    private func hintBubble(_ text: LocalizedStringKey) -> some View {
+    /// Round 4: a hint too long for one line breaks between its clauses (ClauseText; iPhone SE: 連拍's line).
+    private func hintBubble(_ text: some View) -> some View {
         HStack(spacing: 8) {
             Image("bibi-head").resizable().scaledToFit().frame(width: 26, height: 20)
                 .accessibilityHidden(true)
-            Text(text).font(.fmSubhead(true))
+            text.font(.fmSubhead(true))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(.white)

@@ -158,6 +158,14 @@ enum DemoMode {
             }
             try? context.save()
             path.wrappedValue.append(Route.museum)
+        case "back-menu":
+            // Round 4 (UI review only, `only: back-menu`): 美術館, then an artwork a moment later, as a parent would open
+            // it; the UI test then holds the back button, so its menu shows.
+            path.wrappedValue.append(Route.museum)
+            try? await Task.sleep(for: .seconds(1.5))
+            path.wrappedValue.append(Route.detail(seeded.featured))
+        case "license":   // round 4, UI review only: a licence's full text (SettingsView opens it)
+            showSettings.wrappedValue = true
         case "trash":
             // 最近刪除 (1.4.0): three works deleted a few days ago, then the museum opens the sheet.
             let kept = ((try? context.fetch(FetchDescriptor<Artwork>(sortBy: [SortDescriptor(\.createdAt)]))) ?? [])
