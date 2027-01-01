@@ -240,9 +240,10 @@ enum DemoMode {
     @MainActor
     private static func lengthenNames(context: ModelContext) {
         let kids = ((try? context.fetch(FetchDescriptor<Child>(sortBy: [SortDescriptor(\.createdAt)]))) ?? [])
-        let names = AppLanguage.pick(zh: ["歐陽小明明", "司徒小美"], en: ["Alexander", "Charlotte"], ja: ["はるとくん", "ひまりちゃん"])
+        let names: [String] = AppLanguage.pick(zh: ["歐陽小明明", "司徒小美"], en: ["Alexander", "Charlotte"], ja: ["はるとくん", "ひまりちゃん"])
         for (kid, name) in zip(kids, names) { kid.name = name }
-        for (i, name) in AppLanguage.pick(zh: ["安安", "小寶"], en: ["Bartholomew", "Ava"], ja: ["さくら", "ゆうと"]).enumerated() {
+        let more: [String] = AppLanguage.pick(zh: ["安安", "小寶"], en: ["Bartholomew", "Ava"], ja: ["さくら", "ゆうと"])
+        for (i, name) in more.enumerated() {
             context.insert(Child(name: name, birthday: day(2021 + i, 3, 8), avatarColorHex: Palette.avatarHexes[3 + i * 2]))
         }
         try? context.save()
