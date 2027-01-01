@@ -128,13 +128,16 @@ extension View {
     func doorPiece(_ piece: DoorPiece) -> some View { layoutValue(key: DoorPieceKey.self, value: piece) }
 }
 
-/// How tall the photo strips of the 看範例 tiles are (views are main-actor types; the plan is not, so it is here).
+/// How tall the photo strips of the 看範例 tiles are (views are main-actor types; the plan is not, so it is here): an
+/// empty fridge tries them tallest first, so the photos take the room that is left.
 enum SampleStrip {
     static let usual: CGFloat = 72
-    static let pad: CGFloat = 120
-    /// What an empty fridge on a phone tries, tallest first: the photos take the room that is left.
     static let heights: [CGFloat] = [112, 104, 96, 88, 80, 72, 64, 56, 48]
     static let least: CGFloat = 48
+    /// iPad: the tiles are 250–410 pt wide and the door is tall; the strips used to be 120 there.
+    static let padHeights: [CGFloat] = [280, 240, 200, 160, 120]
+    /// What the photos (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
+    @MainActor static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
 }
 
 /// Where everything on the phone's main door goes.
@@ -160,6 +163,11 @@ struct PhoneDoorPlan: Equatable {
     static let comfortable: CGFloat = 1.25
     /// 拍照小技巧 while closed. Opening it must not move anything else, so the plan never uses its measured height.
     static let closedTips: CGFloat = 52
+    /// Between a print and its placard.
+    static let placardGap: CGFloat = Space.s
+    /// What must show over the counter of a placard (its first line) and of a lower row's prints; with less, nothing does.
+    static let placardLeast: CGFloat = 32
+    static let printLeast: CGFloat = 14
 
     /// The distance between two pieces. `tight`: a short phone (iPhone SE).
     static func spacing(_ above: DoorPiece, _ below: DoorPiece, tight: Bool) -> CGFloat {
@@ -169,6 +177,27 @@ struct PhoneDoorPlan: Equatable {
         case (.samples, .howTo): Space.m
         default: tight ? Space.l : Space.xl
         }
+    }
+
+    /// The top of something on a row. `overhang`: how far it sticks up over that (a print's tape or magnet).
+    struct Edge: Equatable {
+        var top: CGFloat
+        var least: CGFloat
+        var overhang: CGFloat = 0
+    }
+
+    /// How far down a row goes so that nothing on it shows only its top edge over the counter. A drawing cut by the
+    /// counter is fine; a 3 pt sliver of its placard, or a piece of tape on its own, looks like something broken. 0 when
+    /// there is none — or when it would take more than `most`.
+    static func settle(_ edges: [Edge], visible: CGFloat, most: CGFloat = Space.xxxl) -> CGFloat {
+        func isClean(_ shift: CGFloat) -> Bool {
+            edges.allSatisfy { edge in
+                let shown = visible - edge.top - shift
+                return shown >= edge.least || shown <= -edge.overhang
+            }
+        }
+        let shifts: [CGFloat] = edges.map { visible - $0.top + $0.overhang + 2 }.filter { $0 > 0 && $0 <= most }.sorted()
+        return isClean(0) ? 0 : shifts.first(where: isClean) ?? 0
     }
 
     /// - Parameters:
@@ -194,8 +223,20 @@ struct PhoneDoorPlan: Equatable {
             return free.reversed()
         }
 
-        /// The works, from `top`; returns where they end.
-        func hang(_ works: Range<Int>, top: CGFloat) -> CGFloat {
+        /// `settle` for a row of works at `y`: their placards, and below the first row the prints themselves.
+        func settled(_ cells: [(index: Int, width: CGFloat, height: CGFloat)], y: CGFloat, first: Bool) -> CGFloat {
+            guard let visible else { return 0 }
+            var edges = cells.map { cell in
+                let placard = measure(cell.index, cell.width, 0) - mats - placardGap
+                return Edge(top: y + cell.height - placard, least: min(placardLeast, placard))
+            }
+            if !first { edges.append(Edge(top: y, least: printLeast, overhang: Space.xs)) }
+            return settle(edges, visible: visible)
+        }
+
+        /// The works, from `top`; returns where they end, and how far the first row moved down (`settle`) — the title
+        /// over it goes along.
+        func hang(_ works: Range<Int>, top: CGFloat) -> (end: CGFloat, moved: CGFloat) {
             // A wide window's four columns are for four works; two works get the whole door between them.
             let columns = columns > 2 ? min(columns, max(works.count, 2)) : columns
             let column = (width - columnGap * CGFloat(columns - 1)) / CGFloat(columns)
@@ -214,18 +255,21 @@ struct PhoneDoorPlan: Equatable {
                 // the height (a tall strip: PrintFit.tallest goes by the column).
                 let own = max(column, art.width + mats, art.height / PrintFit.tallest + mats)
                 let height = measure(i, own, cap)
-                places[i] = Place(frame: CGRect(x: (width - own) / 2, y: top, width: own, height: height), offer: cap)
-                return top + height
+                let moved = settled([(i, own, height)], y: top, first: true)
+                places[i] = Place(frame: CGRect(x: (width - own) / 2, y: top + moved, width: own, height: height), offer: cap)
+                return (top + moved + height, moved)
             }
 
             let rowGap = spacing(pieces[works.lowerBound], pieces[works.lowerBound], tight: tight)
             // One column (large text): the placards need the whole width, the prints don't.
             let limit = columns == 1 ? (width * soloShare - mats) * PrintFit.tallest : nil
             var y = top
+            var moved: CGFloat = 0
             for start in stride(from: works.lowerBound, to: works.upperBound, by: columns) {
                 let cells = start..<min(start + columns, works.upperBound)
+                let first = start == works.lowerBound
                 var offer = limit
-                if start == works.lowerBound, let visible {
+                if first, let visible {
                     let least = min(artwork, width * soloShare - mats) * PrintFit.shortest
                     let wants: [(free: CGFloat, least: CGFloat)]
                     if cells.upperBound < works.upperBound {
@@ -240,16 +284,17 @@ struct PhoneDoorPlan: Equatable {
                                               room: visible - top, wants: wants)
                     offer = cap.map { min($0, limit ?? .infinity) } ?? limit
                 }
-                var tallest: CGFloat = 0
+                let heights = cells.map { measure($0, column, offer) }
+                let shift = settled(zip(cells, heights).map { (index: $0, width: column, height: $1) }, y: y, first: first)
+                if first { moved = shift }
+                y += shift
                 for (n, i) in cells.enumerated() {
-                    let height = measure(i, column, offer)
-                    places[i] = Place(frame: CGRect(x: CGFloat(n) * (column + columnGap), y: y, width: column, height: height),
+                    places[i] = Place(frame: CGRect(x: CGFloat(n) * (column + columnGap), y: y, width: column, height: heights[n]),
                                       offer: offer)
-                    tallest = max(tallest, height)
                 }
-                y += tallest + rowGap
+                y += (heights.max() ?? 0) + rowGap
             }
-            return y - rowGap
+            return (y - rowGap, moved)
         }
 
         /// The 看範例 tiles: their photos take the room that is left over (SampleStrip.heights).
@@ -272,7 +317,9 @@ struct PhoneDoorPlan: Equatable {
             case .work:
                 var end = i
                 while end < pieces.count, case .work = pieces[end] { end += 1 }
-                y = hang(i..<end, top: top)
+                let hung = hang(i..<end, top: top)
+                if i > 0, pieces[i - 1] == .title { places[i - 1].frame.origin.y += hung.moved }
+                y = hung.end
                 i = end
                 continue
             case .samples:
@@ -325,6 +372,146 @@ struct PhoneDoorLayout: Layout {
 
 // MARK: The iPad's doors
 
+/// The iPad home's sizes around the works. A 13-inch iPad has room for all of it. On a smaller one (11-inch, mini: 140 to
+/// 290 pt less between the status bar and the counter) the title row, the freezer and the margins step back, so the prints
+/// stay as wide as their columns — upright — and the whole fridge still stands on one screen.
+struct PadSizes: Equatable {
+    /// MagnetWordmark's scale.
+    var wordmark: CGFloat
+    /// Above the title row, and between it and the fridge (the bow stands 12 pt up into it).
+    var headerTop: CGFloat
+    var headerGap: CGFloat
+    /// The freezer: Bibi's face, and the margins above and below it.
+    var face: CGFloat
+    var freezerMargin: CGFloat
+    /// The doors' top and bottom margins, and the gap between what hangs on them.
+    var doorMargin: CGFloat
+    var doorGap: CGFloat
+    /// The section title, and the gap between it and the prints.
+    var title: CGFloat
+    var titleGap: CGFloat
+    /// Between the fridge and the counter. Sideways it stands on it.
+    var floor: CGFloat
+
+    /// - Parameter room: from the status bar to the counter; 0 until it is measured.
+    static func make(landscape: Bool, room: CGFloat) -> PadSizes {
+        let small = room > 0 && room < (landscape ? 700 : 1050)
+        if landscape {
+            return small
+                ? PadSizes(wordmark: 0.95, headerTop: 2, headerGap: 16, face: 130, freezerMargin: 6, doorMargin: 22,
+                           doorGap: 18, title: 28, titleGap: 18, floor: 4)
+                : PadSizes(wordmark: 1.1, headerTop: 10, headerGap: 24, face: 150, freezerMargin: 8, doorMargin: 28,
+                           doorGap: 24, title: 32, titleGap: 22, floor: 4)
+        }
+        return small
+            ? PadSizes(wordmark: 1.2, headerTop: 4, headerGap: 18, face: 200, freezerMargin: 16, doorMargin: 24,
+                       doorGap: 22, title: 30, titleGap: 20, floor: 20)
+            : PadSizes(wordmark: 1.4, headerTop: 10, headerGap: 26, face: 240, freezerMargin: 26, doorMargin: 30,
+                       doorGap: 26, title: 32, titleGap: 24, floor: 24)
+    }
+}
+
+/// The iPad's fridge stands on the counter: it is offered exactly the height down to there, so its prints grow or shrink
+/// to fill it. (`frame(minHeight:)` asks for the natural height first: the prints never shrank, and on an 11-inch iPad the
+/// lower part of the door was behind the counter.) It gets taller only when even the smallest prints need more; then the
+/// page scrolls. nil (the phone): its own height.
+struct StandsOnCounter: Layout {
+    var height: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let fridge = subviews.first else { return .zero }
+        let size = fridge.sizeThatFits(ProposedViewSize(width: proposal.width, height: height ?? proposal.height))
+        return CGSize(width: size.width, height: max(size.height, height ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: height == nil ? proposal.height : bounds.height))
+    }
+}
+
+/// What hangs on the iPad's main door, top to bottom.
+enum PadDoorPiece: Equatable, Sendable {
+    /// 上一張還沒收進, or 備份提醒: its own height.
+    case note
+    /// The wall of prints with its title, or the empty fridge: the height the others leave.
+    case works
+    /// 到美術館看全部 and 拍照小技巧, side by side.
+    case foot
+}
+
+private struct PadDoorPieceKey: LayoutValueKey {
+    static let defaultValue: PadDoorPiece = .works
+}
+
+extension View {
+    /// What this view is on the iPad's main door (PadDoorLayout). Outermost modifier.
+    func padDoorPiece(_ piece: PadDoorPiece) -> some View { layoutValue(key: PadDoorPieceKey.self, value: piece) }
+}
+
+/// Where everything on the iPad's main door goes: the works take the height the rest leaves.
+struct PadDoorPlan: Equatable {
+    typealias Place = PhoneDoorPlan.Place
+
+    var places: [Place]
+    var height: CGFloat
+
+    /// 到美術館看全部 and 拍照小技巧 while closed.
+    static let closedFoot: CGFloat = 57
+
+    /// - Parameters:
+    ///   - height: what the door has for it all; nil: everything at its natural height.
+    ///   - foot: the most the foot counts for. Opening 拍照小技巧 makes the door longer (the page scrolls); it never changes
+    ///     the prints.
+    static func make(_ pieces: [PadDoorPiece], width: CGFloat, height: CGFloat?, gap: CGFloat, foot: CGFloat,
+                     measure: (_ index: Int, _ width: CGFloat, _ offer: CGFloat?) -> CGFloat) -> PadDoorPlan {
+        let own = pieces.indices.map { pieces[$0] == .works ? 0 : measure($0, width, nil) }
+        let taken = zip(pieces, own).reduce(gap * CGFloat(max(pieces.count - 1, 0))) { sum, piece in
+            sum + (piece.0 == .foot ? min(piece.1, foot) : piece.1)
+        }
+        var places: [Place] = []
+        var y: CGFloat = 0
+        for i in pieces.indices {
+            var h = own[i]
+            var offer: CGFloat?
+            if pieces[i] == .works {
+                offer = height.map { max($0 - taken, 0) }
+                h = measure(i, width, offer)
+            }
+            places.append(Place(frame: CGRect(x: 0, y: y, width: width, height: h), offer: offer))
+            y += h + gap
+        }
+        return PadDoorPlan(places: places, height: max(y - gap, 0))
+    }
+}
+
+/// PadDoorPlan with the real views.
+struct PadDoorLayout: Layout {
+    var gap: CGFloat
+    /// PadDoorPlan.closedFoot, scaled with the text.
+    var closedFoot: CGFloat = PadDoorPlan.closedFoot
+
+    private func plan(_ width: CGFloat, _ height: CGFloat?, foot: CGFloat, _ subviews: Subviews) -> PadDoorPlan {
+        PadDoorPlan.make(subviews.map { $0[PadDoorPieceKey.self] }, width: width, height: height, gap: gap,
+                         foot: foot) { index, width, offer in
+            subviews[index].sizeThatFits(ProposedViewSize(width: width, height: offer)).height
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.finiteWidth(or: 800)
+        return CGSize(width: width, height: plan(width, proposal.height, foot: closedFoot, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // The height it got includes the foot as it is, open or closed: what that leaves is exactly what the works got.
+        for (subview, place) in zip(subviews, plan(bounds.width, bounds.height, foot: .infinity, subviews).places) {
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY + place.frame.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: bounds.width, height: place.offer))
+        }
+    }
+}
+
 /// What hangs on the iPad's wall of prints: big prints, the small ones beside a big one, the dashed 下一張貼這裡.
 enum WallPiece: Equatable, Sendable {
     case big, small, slot
@@ -352,7 +539,7 @@ struct PadWallPlan: Equatable {
     static let smallGap: CGFloat = Space.m
     static let smallRowGap: CGFloat = Space.xl
     /// The small prints never get shorter than this.
-    static let smallShortest: CGFloat = 90
+    static let smallShortest: CGFloat = 76
 
     static func make(_ pieces: [WallPiece], width: CGFloat, height: CGFloat?, tallest: CGFloat, shortest: CGFloat,
                      measure: (_ index: Int, _ width: CGFloat, _ offer: CGFloat?) -> CGFloat) -> PadWallPlan {

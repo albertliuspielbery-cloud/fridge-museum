@@ -194,6 +194,42 @@ struct PhoneDoorPlanTests {
         }
     }
 
+    @Test func settlingClearsTheCountersEdge() {
+        typealias Edge = PhoneDoorPlan.Edge
+        // Nothing near the counter, enough of it above, or all of it behind: nobody moves.
+        for top: CGFloat in [0, 268, 300, 340] {
+            #expect(PhoneDoorPlan.settle([Edge(top: top, least: 32)], visible: 300) == 0)
+        }
+        // A 3 pt sliver of a placard goes behind the counter; so does a print's tape on its own.
+        #expect(PhoneDoorPlan.settle([Edge(top: 297, least: 32)], visible: 300) == 5)
+        #expect(PhoneDoorPlan.settle([Edge(top: 304, least: 14, overhang: 8)], visible: 300) == 6)
+        // Two placards: far enough for both, without cutting the one that could be read.
+        #expect(PhoneDoorPlan.settle([Edge(top: 297, least: 32), Edge(top: 240, least: 32)], visible: 300) == 5)
+        #expect(PhoneDoorPlan.settle([Edge(top: 297, least: 32), Edge(top: 290, least: 32)], visible: 300) == 12)
+        // Not by more than the limit.
+        #expect(PhoneDoorPlan.settle([Edge(top: 250, least: 100)], visible: 300) == 0)
+    }
+
+    /// A taller or shorter note (one line more, larger text) never leaves a few points of the placards over the counter.
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func aNoteNeverLeavesASliverOfThePlacards(phone: Phone) {
+        let visible = phone.visible()
+        for aspects in [[Self.a4, Self.a4], [Self.a4], [1, 1, 1]] as [[CGFloat]] {
+            let pieces = Self.works(aspects, note: true)
+            for note in stride(from: CGFloat(90), through: 220, by: 1) {
+                let measure = Self.heights(pieces)
+                let plan = PhoneDoorPlan.make(pieces, width: phone.content, visible: visible, tight: phone.tight) { i, width, offer in
+                    i == 0 ? note : measure(i, width, offer)
+                }
+                let shown = visible - (plan.places[2].frame.maxY - 51)
+                #expect(shown <= 0 || shown >= PhoneDoorPlan.placardLeast - 0.01, "\(phone.name) \(aspects) \(note) \(shown)")
+                // The title goes along with the row.
+                let gap = plan.places[2].frame.minY - plan.places[1].frame.maxY
+                #expect(abs(gap - PhoneDoorPlan.spacing(.title, .work(aspect: 1), tight: phone.tight)) < 0.01)
+            }
+        }
+    }
+
     @Test(arguments: PhoneDoorPlanTests.phones)
     func aSingleWorkIsTheBiggestPrint(phone: Phone) {
         for aspect in [Self.a4, 1, 1.414, 0.25, 6] {
@@ -348,6 +384,73 @@ struct PadWallPlanTests {
         let low = GridPlan.make(count: 6, columns: 3, width: 442, height: 10, gap: 16, rowGap: 24, shortest: 90, measure: measure)
         #expect(low.height == 2 * (90 + Self.mats) + 24)
         #expect(GridPlan.make(count: 0, columns: 3, width: 442, height: 10, gap: 16, rowGap: 24, shortest: 90, measure: measure).height == 0)
+    }
+}
+
+/// The iPad's doors: the works get the height the rest leaves, and the fridge ends at the counter.
+struct PadDoorPlanTests {
+    /// The note 118, the foot 57 (open: 210), the works anything between 300 and 620.
+    private static func plan(_ pieces: [PadDoorPiece], height: CGFloat?, foot: CGFloat = 57, counted: CGFloat = PadDoorPlan.closedFoot) -> PadDoorPlan {
+        PadDoorPlan.make(pieces, width: 800, height: height, gap: 26, foot: counted) { i, _, offer in
+            switch pieces[i] {
+            case .note: 118
+            case .works: min(max(offer ?? 620, 300), 620)
+            case .foot: foot
+            }
+        }
+    }
+
+    @Test func theWorksTakeWhatTheRestLeaves() {
+        let plain = Self.plan([.works, .foot], height: 600)
+        #expect(plain.height == 600 && plain.places[0].frame.height == 600 - 57 - 26)
+        #expect(plain.places[1].frame.minY == plain.places[0].frame.maxY + 26)
+        let note = Self.plan([.note, .works, .foot], height: 600)
+        #expect(note.height == 600 && note.places[1].frame.height == 600 - 118 - 57 - 2 * 26)
+        // More than they can use: the door has the rest. Less than they need: the door gets longer.
+        #expect(Self.plan([.works, .foot], height: 900).height == 620 + 26 + 57)
+        #expect(Self.plan([.works, .foot], height: 200).height == 300 + 26 + 57)
+        // Before the counter is measured: everything at its own height.
+        #expect(Self.plan([.works, .foot], height: nil).height == 620 + 26 + 57)
+        #expect(Self.plan([], height: 100).height == 0)
+    }
+
+    @Test func openingTheTipsNeverChangesThePrints() {
+        let closed = Self.plan([.works, .foot], height: 600)
+        let open = Self.plan([.works, .foot], height: 600, foot: 210)
+        #expect(open.places[0] == closed.places[0] && open.places[1].frame.minY == closed.places[1].frame.minY)
+        #expect(open.height == closed.height + 210 - 57)
+        // Placing: from the height the door got, with the foot as it is, the works get the same again.
+        let placed = Self.plan([.works, .foot], height: open.height, foot: 210, counted: .infinity)
+        #expect(placed == open)
+    }
+
+    @Test func smallerIPadsStepBackForTheWorks() {
+        for landscape in [false, true] {
+            let roomy = PadSizes.make(landscape: landscape, room: landscape ? 810 : 1154)   // 13-inch
+            #expect(PadSizes.make(landscape: landscape, room: 0) == roomy)                  // not measured yet
+            for room: CGFloat in landscape ? [612, 598, 522] : [988, 958, 910] {            // 11-inch, Air, mini
+                let small = PadSizes.make(landscape: landscape, room: room)
+                #expect(small.wordmark < roomy.wordmark && small.face < roomy.face && small.doorMargin < roomy.doorMargin)
+                #expect(small.headerGap >= 12)   // the bow
+            }
+        }
+    }
+}
+
+/// StandsOnCounter with real views.
+@MainActor
+struct StandsOnCounterTests {
+    private func height(_ counter: CGFloat?, least: CGFloat, ideal: CGFloat, most: CGFloat) -> CGFloat {
+        let view = StandsOnCounter(height: counter) {
+            Color.clear.frame(minHeight: least, idealHeight: ideal, maxHeight: most)
+        }
+        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: CGFloat.infinity)).height
+    }
+
+    @Test func theFridgeIsAsTallAsTheWayDownToTheCounter() {
+        #expect(height(500, least: 200, ideal: 800, most: .infinity) == 500)   // shrinks (it used to stay 800)
+        #expect(height(900, least: 200, ideal: 800, most: 850) == 900)          // fills
+        #expect(height(150, least: 200, ideal: 800, most: .infinity) == 200)   // never cut: the page scrolls
     }
 }
 

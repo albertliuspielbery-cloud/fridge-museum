@@ -31,10 +31,15 @@ struct HomeView: View {
 
     private static let padSideMargin: CGFloat = 48
 
-    private var fridgeMinHeight: CGFloat? {
+    /// The iPad home's sizes: a smaller iPad gives up title row, freezer and margins for the works (PadSizes).
+    private var padSizes: PadSizes { .make(landscape: pad == .landscape, room: max(counterTop - scrollTop, 0)) }
+
+    /// iPad: the height from the fridge's top down to the counter (StandsOnCounter). nil on the phone, whose door is as
+    /// tall as what hangs on it.
+    private var fridgeHeight: CGFloat? {
         let top = scrollTop + fridgeTop
         guard horizontalSizeClass == .regular, fridgeTop > 0, counterTop > top + 200 else { return nil }
-        return counterTop - top - 24
+        return counterTop - top - padSizes.floor
     }
     let open: (Route) -> Void
     let showSettings: () -> Void
@@ -45,6 +50,8 @@ struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// iPad: 到美術館看全部 and the closed 拍照小技巧, growing with the text (PadDoorPlan).
+    @ScaledMetric(relativeTo: .callout) private var closedFoot = PadDoorPlan.closedFoot
     @Query(sort: \Artwork.createdAt, order: .reverse) private var artworks: [Artwork]
 
     @State private var showCamera = false
@@ -107,9 +114,10 @@ struct HomeView: View {
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         ScrollView {
-            VStack(alignment: .leading, spacing: pad == nil ? (isTight ? 10 : Space.s) : 26) {
+            VStack(alignment: .leading, spacing: pad == nil ? (isTight ? 10 : Space.s) : padSizes.headerGap) {
                 if pad == nil { header } else { padHeader }
-                Group {
+                // iPad: the fridge stands on the counter instead of ending halfway down the wall — or behind it.
+                StandsOnCounter(height: fridgeHeight) {
                     if pad == .landscape {
                         padDoubleFridge
                     } else if pad == .portrait {
@@ -129,13 +137,11 @@ struct HomeView: View {
                         }
                     }
                 }
-                // iPad: the fridge stands on the counter instead of ending halfway down the wall.
-                .frame(minHeight: fridgeMinHeight, alignment: .top)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { fridgeTop = $0 }
                 .padding(.horizontal, pad == nil ? Metrics.gutter : Self.padSideMargin)
             }
             .padding(.top, pad == nil ? Space.xxs : Space.xs)
-            .padding(.bottom, 24)
+            .padding(.bottom, pad == nil ? Space.xl : padSizes.floor)
             .frame(maxWidth: pad == nil ? Metrics.readableWidth : .infinity)
             .frame(maxWidth: .infinity)
             .coordinateSpace(.named("homeContent"))
@@ -228,14 +234,14 @@ struct HomeView: View {
     private var padHeader: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                MagnetWordmark(size: pad == .landscape ? 1.1 : 1.4)
+                MagnetWordmark(size: padSizes.wordmark)
                 if showsPrivacyLine { privacyLine(font: .fmCallout()) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             CaptureChildMenu(style: .pad)
             settingsButton(size: 56)
         }
-        .padding(.top, 10)
+        .padding(.top, padSizes.headerTop)
         .padding(.horizontal, Self.padSideMargin + 4)
     }
 
@@ -287,15 +293,16 @@ struct HomeView: View {
     }
 
     private var freezer: some View {
-        HStack(spacing: 6) {
+        // Accessibility text sizes: a smaller face, so the words get the room.
+        let large = dynamicTypeSize.isAccessibilitySize
+        return HStack(spacing: Space.s) {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 116)
-                .padding(.leading, 20)
+                .frame(width: large ? 84 : 116)
+                .padding(.leading, large ? 14 : 20)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
-            Spacer(minLength: 0)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
             // 「今天還能再收／1 張畫作喔！」.
@@ -307,9 +314,12 @@ struct HomeView: View {
                 .padding(.leading, 26)
                 .padding(.trailing, 16)
                 .padding(.vertical, 12)
-                .frame(maxWidth: 220, alignment: .leading)
+                // On a phone the bubble reaches to the handle; in an iPad window it is as wide as its words, next to Bibi.
+                .frame(maxWidth: horizontalSizeClass == .regular ? nil : 220, alignment: .leading)
                 .background(SpeechBubble().fill(Palette.bubble).elevation(.card))
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 36)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)  // beyond it a long word no longer fits its line
                 .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
         }
         .padding(.vertical, 10)
@@ -397,7 +407,7 @@ struct HomeView: View {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
-                .frame(width: compact ? 150 : 240)
+                .frame(width: padSizes.face)
                 .padding(.leading, compact ? 40 : 34)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
@@ -422,7 +432,7 @@ struct HomeView: View {
                 Color.clear.frame(width: 26, height: 1)
             }
         }
-        .padding(.vertical, compact ? 8 : 26)
+        .padding(.vertical, padSizes.freezerMargin)
     }
 
     /// 拍給 as fridge magnets: the first two characters of the current child's name (nothing when unassigned).
@@ -452,28 +462,34 @@ struct HomeView: View {
     }
 
     /// The main door on iPad portrait (and the left door in landscape): big prints, then 到美術館 + 拍照小技巧.
+    /// The works take the height the rest leaves (PadDoorLayout), so the fridge ends at the counter.
     private func padMainDoor(museumPane: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 26) {
+        PadDoorLayout(gap: padSizes.doorGap, closedFoot: closedFoot) {
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
                             discard: { confirmDiscardPending = true }, keepAll: keepAllPending)
+                    .padDoorPiece(.note)
             } else if showsBackupCard {
                 BackupCard(count: unsaved.count, progress: app.saveAllProgress,
                            saveAll: { Task { await app.backUpAll(context: modelContext) } },
                            later: { withAnimation { app.snoozeBackupReminder() } })
                     .transition(.opacity)
+                    .padDoorPiece(.note)
             }
-            if !session.isEmpty {
-                padWall(title: String(localized: "這次收的作品"), items: session, count: session.count)
-            } else if !museum.isEmpty && !museumPane {
-                padWall(title: String(localized: "最近掛上的"), items: museum, count: nil)
-            } else if !museum.isEmpty {
-                padWall(title: String(localized: "這次收的作品"), items: [], count: nil)
-            } else {
-                // Centred in the tall iPad door: the extra height goes above and below, not all under the tips card.
-                emptyFridge
-                    .frame(maxHeight: .infinity, alignment: .center)
+            Group {
+                if !session.isEmpty {
+                    padWall(title: String(localized: "這次收的作品"), items: session, count: session.count)
+                } else if !museum.isEmpty && !museumPane {
+                    padWall(title: String(localized: "最近掛上的"), items: museum, count: nil)
+                } else if !museum.isEmpty {
+                    padWall(title: String(localized: "這次收的作品"), items: [], count: nil)
+                } else {
+                    // Centred in the tall iPad door: the extra height goes above and below, not all under the tips card.
+                    emptyFridge
+                        .frame(maxHeight: .infinity, alignment: .center)
+                }
             }
+            .padDoorPiece(.works)
             if !museumPane {
                 HStack(alignment: .top, spacing: 16) {
                     if !museum.isEmpty {
@@ -481,21 +497,22 @@ struct HomeView: View {
                     }
                     TipsCard().frame(maxWidth: .infinity)
                 }
+                .padDoorPiece(.foot)
             }
         }
         .padding(.leading, 34)
         .padding(.trailing, 50)
-        .padding(.vertical, 30)
+        .padding(.vertical, padSizes.doorMargin)
     }
 
     /// Big prints by count: 1 → one big print and a dashed slot for the next; 2 → two big prints side by side;
     /// 3+ → the newest as the hero and the next four small (the rest wait in the museum).
     /// Round 4: the prints hug their artworks and take the height the door has left, so the fridge stays on one screen
-    /// (PadWallLayout). On a 13-inch iPad that is 480 pt of artwork upright (was 440) and about 340 sideways (was 300).
+    /// (PadWallLayout). On a 13-inch iPad that is 480 pt of artwork upright (was 440) and about 360 sideways (was 300).
     private func padWall(title: String, items: [Artwork], count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            CrayonHeader(title: title, count: count, size: 32)
-            PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 220 : 300) {
+        VStack(alignment: .leading, spacing: padSizes.titleGap) {
+            CrayonHeader(title: title, count: count, size: padSizes.title)
+            PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 150 : 220) {
                 ForEach(items.prefix(items.count > 2 ? 1 : 2)) { bigWork($0).wallPiece(.big) }
                 if items.count < 2 { nextSlot.wallPiece(.slot) }
                 if items.count > 2 {
@@ -597,8 +614,8 @@ struct HomeView: View {
         let items = mine.isEmpty ? museum : mine
         let title = (currentChild != nil && !mine.isEmpty) ? String(localized: "\(currentChild!.displayName)的美術館")
                                                          : String(localized: "美術館")
-        return VStack(alignment: .leading, spacing: 22) {
-            CrayonHeader(title: title, count: items.count, size: 28)
+        return VStack(alignment: .leading, spacing: padSizes.titleGap) {
+            CrayonHeader(title: title, count: items.count, size: padSizes.title - 4)
             if items.isEmpty {
                 HStack(spacing: 12) {
                     Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
@@ -620,18 +637,20 @@ struct HomeView: View {
         }
         .padding(.leading, 26)
         .padding(.trailing, 44)
-        .padding(.vertical, 30)
+        .padding(.vertical, padSizes.doorMargin)
     }
 
-    /// The empty iPad door: headline, the 看範例 tiles, the how-to with Bibi. (The phone hangs the same three on
-    /// PhoneDoorLayout, so they fit above the counter.)
+    /// The empty iPad door: headline, the 看範例 tiles (their photos as tall as the door has room for), the how-to with
+    /// Bibi. (The phone hangs the same three on PhoneDoorLayout, so they fit above the counter.)
     private var emptyFridge: some View {
         VStack(spacing: 12) {
             emptyHeadline
-            sampleTiles(photo: SampleStrip.pad)
-                .padding(.top, 10)
+            ViewThatFits(in: .vertical) {
+                ForEach(SampleStrip.padHeights, id: \.self) { sampleTiles(photo: $0) }
+            }
+            .padding(.top, Space.s)
             howToRow
-                .padding(.top, 4)
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
     }
@@ -645,7 +664,7 @@ struct HomeView: View {
             Text(verbatim: CJKType.breakAfterFirstClause(headline))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.fmHeadlineD)
+        .font(pad == nil ? .fmHeadlineD : .fmHero)
         .foregroundStyle(Palette.doorInk)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -671,10 +690,10 @@ struct HomeView: View {
             let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
             Text(verbatim: CJKType.bindQuoted(howTo))
                 .accessibilityLabel(Text(verbatim: howTo))
-                .font(.fmFootnote())
+                .font(pad == nil ? .fmFootnote() : .fmCallout())
                 .foregroundStyle(Palette.doorMuted)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: pad == nil ? .infinity : nil, alignment: .leading)  // iPad: Bibi and the words in the middle
         }
     }
 
@@ -960,8 +979,8 @@ struct BackupCard: View {
 
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
-/// craft, approved for public use 10/28 — not new art), 120 pt on iPad, on iPhone what the first screen has room for
-/// (SampleStrip.heights; 72 usually); decoded once at 480 px.
+/// craft, approved for public use 10/28 — not new art), as tall as there is room for (SampleStrip: 48–112 pt on iPhone,
+/// 120–280 on iPad); decoded once (SampleStrip.pixels).
 struct SampleTile: View {
     let kind: ArtworkKind
     var photoHeight: CGFloat = SampleStrip.usual
@@ -1013,7 +1032,7 @@ struct SampleTile: View {
     }
 }
 
-/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px), never in a view's body twice.
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, `SampleStrip.pixels`), never in a view's body twice.
 @MainActor
 enum SamplePhoto {
     private static let flat: UIImage? = load("sample-flat")
@@ -1024,7 +1043,7 @@ enum SamplePhoto {
     private static func load(_ name: String) -> UIImage? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
               let data = try? Data(contentsOf: url),
-              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480) else { return nil }
+              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: SampleStrip.pixels) else { return nil }
         return UIImage(cgImage: cg)
     }
 }
@@ -1101,6 +1120,8 @@ struct TipsCard: View {
 /// Photos on the left and the museum on the right.
 /// UI polish phase 2: a real worktop — a lit wooden edge with grain and a lip shadow, a soft worktop gradient, a shutter
 /// set in a groove, square keys on a base, and the cat and crayon cup standing on the counter. Same height as before.
+/// Round 4: a bar, so like the system's bars its words stop growing at the largest ordinary text size (at the
+/// accessibility sizes it took half the screen and still cut 「平面畫作」 to 「平…」); holding a key shows its name large.
 struct CounterDock: View {
     @Binding var kind: ArtworkKind
     var museumThumb: Artwork?
@@ -1184,6 +1205,7 @@ struct CounterDock: View {
                     .accessibilityHidden(true)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .overlay(alignment: .top) {
             // Round 3 (P1-9): the counter stands in front of the fridge — a faint shade on whatever passes just above
             // its edge, instead of a hard cut.
@@ -1281,6 +1303,7 @@ struct SideButton<Icon: View>: View {
         .buttonStyle(KeyPressStyle(title: title, regular: regular))
         .hoverEffect(.lift)  // iPad pointer
         .accessibilityLabel(Text(verbatim: title))
+        .accessibilityShowsLargeContentViewer { Text(verbatim: title) }
     }
 }
 

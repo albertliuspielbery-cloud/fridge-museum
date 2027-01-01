@@ -404,6 +404,7 @@ struct KindSwitch: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(verbatim: k.longTitle) }
             }
         }
         .padding(4)
