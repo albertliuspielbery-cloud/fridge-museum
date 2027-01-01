@@ -151,12 +151,18 @@ private extension ProposedViewSize {
 /// On the phone that tells the door how much of it shows (PhoneDoorLayout); on iPad the prints grow or shrink to fill it
 /// (`frame(minHeight:)` asked for the natural height first: they never shrank, and on an 11-inch iPad the lower part of
 /// the door was behind the counter). The fridge gets taller only when it needs more; then the page scrolls.
+///
+/// From here to PhoneDoorLayout nothing but our own layouts hands the height on. What the door does with more height is not
+/// more of the same (something may come out from behind the counter), so it has to be placed with the very offer it was
+/// measured with — and a VStack places its children with an offer worked out anew from the height it ended up with.
 struct HomePageLayout: Layout {
     /// From the top of the page to the counter; nil until it is measured: everything at its own height.
     var room: CGFloat?
     /// Above the title row, and between it and the fridge.
     var top: CGFloat
     var gap: CGFloat
+    /// On both sides of the fridge.
+    var side: CGFloat = 0
     /// Between the fridge and the counter (iPad).
     var floor: CGFloat = 0
     /// Under the fridge, at the end of the page.
@@ -177,7 +183,7 @@ struct HomePageLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.finiteWidth(or: 375)
         let (above, offer) = fridge(subviews, width: width)
-        let height = subviews.last?.sizeThatFits(ProposedViewSize(width: width, height: offer)).height ?? 0
+        let height = subviews.last?.sizeThatFits(ProposedViewSize(width: max(width - 2 * side, 0), height: offer)).height ?? 0
         return CGSize(width: width, height: above + max(height, offer ?? 0) + bottom)
     }
 
@@ -185,8 +191,34 @@ struct HomePageLayout: Layout {
         let (above, offer) = fridge(subviews, width: bounds.width)
         subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), anchor: .topLeading,
                               proposal: ProposedViewSize(width: bounds.width, height: nil))
-        subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + above), anchor: .topLeading,
-                             proposal: ProposedViewSize(width: bounds.width, height: offer))
+        subviews.last?.place(at: CGPoint(x: bounds.minX + side, y: bounds.minY + above), anchor: .topLeading,
+                             proposal: ProposedViewSize(width: max(bounds.width - 2 * side, 0), height: offer))
+    }
+}
+
+/// The freezer over the main door (Fridge); the main door is offered what is left of the height.
+struct FridgeLayout: Layout {
+    /// Between the two doors.
+    static let seam: CGFloat = 7
+    /// Right of the doors: their side panel.
+    static let side: CGFloat = 10
+
+    private func offers(_ proposal: ProposedViewSize, width: CGFloat, _ subviews: Subviews) -> (freezer: CGFloat, main: ProposedViewSize) {
+        let freezer = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return (freezer, ProposedViewSize(width: width, height: proposal.height.map { max($0 - freezer - Self.seam, 0) }))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.finiteWidth(or: 320)
+        let (freezer, main) = offers(proposal, width: max(width - Self.side, 0), subviews)
+        return CGSize(width: width, height: freezer + Self.seam + (subviews.last?.sizeThatFits(main).height ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = max(bounds.width - Self.side, 0)
+        let (freezer, main) = offers(proposal, width: width, subviews)
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
+        subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + freezer + Self.seam), anchor: .topLeading, proposal: main)
     }
 }
 
@@ -469,28 +501,30 @@ struct PhoneDoorPlan: Equatable {
 }
 
 /// The phone's main door: PhoneDoorPlan with the real views. Its children say what they are with `doorPiece(_:)`.
-/// The height it is offered ends at the counter (HomePageLayout), less the door's margin under its content — which may
-/// as well be behind the counter (`below`). So that offer says how much of it shows on the first screen.
+/// The height it is offered ends at the counter (HomePageLayout): that is how much of it shows on the first screen.
 struct PhoneDoorLayout: Layout {
-    var below: CGFloat = 0
+    /// The door's margins around what hangs on it. (Not a `.padding`: see HomePageLayout.) The one at the bottom may as
+    /// well be behind the counter.
+    var margins = EdgeInsets()
     var columns = 2
     var tight = false
 
     private func plan(_ width: CGFloat, offered: CGFloat?, _ subviews: Subviews) -> PhoneDoorPlan {
-        PhoneDoorPlan.make(subviews.map { $0[DoorPieceKey.self] }, width: width, visible: offered.map { $0 + below },
-                           columns: columns, tight: tight) { index, width, offer in
+        PhoneDoorPlan.make(subviews.map { $0[DoorPieceKey.self] }, width: max(width - margins.leading - margins.trailing, 0),
+                           visible: offered.map { max($0 - margins.top, 0) }, columns: columns, tight: tight) { index, width, offer in
             subviews[index].sizeThatFits(ProposedViewSize(width: width, height: offer)).height
         }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.finiteWidth(or: 320)
-        return CGSize(width: width, height: plan(width, offered: proposal.height, subviews).height)
+        return CGSize(width: width, height: margins.top + plan(width, offered: proposal.height, subviews).height + margins.bottom)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, place) in zip(subviews, plan(bounds.width, offered: proposal.height, subviews).places) {
-            subview.place(at: CGPoint(x: bounds.minX + place.frame.minX, y: bounds.minY + place.frame.minY),
+            subview.place(at: CGPoint(x: bounds.minX + margins.leading + place.frame.minX,
+                                      y: bounds.minY + margins.top + place.frame.minY),
                           anchor: .topLeading, proposal: ProposedViewSize(width: place.frame.width, height: place.offer))
         }
     }

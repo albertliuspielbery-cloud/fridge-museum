@@ -72,9 +72,6 @@ struct HomeView: View {
     /// The phone's freezer door. Bibi and the bubble (62 pt) keep their size.
     private var freezerHeight: CGFloat { isTight ? 84 : 100 }
 
-    /// The margin under what hangs on the phone's main door.
-    private static let doorFoot: CGFloat = Space.xl
-
     /// On the phone's home, not scrolled, the celebration banner (已掛上冰箱！) takes the freezer door's place — right above
     /// the work it is about — instead of covering the title row and half of Bibi's face: the freezer's top, from the top
     /// of the scroll view. nil anywhere else: the banner's usual place at the top of the screen.
@@ -112,6 +109,7 @@ struct HomeView: View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         ScrollView {
             HomePageLayout(room: room, top: pad == nil ? Self.phoneTop : Space.xs, gap: pad == nil ? phoneGap : padSizes.headerGap,
+                           side: pad == nil ? Metrics.gutter : Self.padSideMargin,
                            floor: pad == nil ? 0 : padSizes.floor, bottom: pad == nil ? Space.xl : padSizes.floor) {
                 Group {
                     if pad == nil { header } else { padHeader }
@@ -124,7 +122,7 @@ struct HomeView: View {
                             padFreezer(compact: false)
                         } main: {
                             padMainDoor(museumPane: false)
-                                .frame(maxHeight: .infinity, alignment: .top)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
                     } else {
                         Fridge(freezerHandle: freezerHeight - 46,
@@ -136,7 +134,6 @@ struct HomeView: View {
                         }
                     }
                 }
-                .padding(.horizontal, pad == nil ? Metrics.gutter : Self.padSideMargin)
             }
             .frame(maxWidth: pad == nil ? Metrics.readableWidth : .infinity)
             .frame(maxWidth: .infinity)
@@ -331,7 +328,9 @@ struct HomeView: View {
     /// The phone's main door. PhoneDoorLayout places everything in one pass: the first row ends above the counter, the next
     /// one peeks over it, and nothing shows only its top edge there.
     private var mainDoor: some View {
-        PhoneDoorLayout(below: Self.doorFoot, columns: phoneColumns, tight: isTight) {
+        // 40 on the right clears the handle.
+        PhoneDoorLayout(margins: EdgeInsets(top: isTight ? Space.m : Space.l, leading: Space.m, bottom: Space.xl, trailing: Space.xxxl),
+                        columns: phoneColumns, tight: isTight) {
             // The oldest pending capture: 繼續 steps through them in the order they were taken (連拍).
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
@@ -358,11 +357,6 @@ struct HomeView: View {
             }
             TipsCard().doorPiece(.tips)
         }
-        // 40 on the right clears the handle.
-        .padding(.leading, Space.m)
-        .padding(.trailing, Space.xxxl)
-        .padding(.top, isTight ? Space.m : Space.l)
-        .padding(.bottom, Self.doorFoot)
     }
 
     /// Two prints to a row; one with accessibility text sizes (the placards need the width); four in a narrow iPad window.

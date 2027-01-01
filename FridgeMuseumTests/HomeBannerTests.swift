@@ -184,17 +184,19 @@ struct HomeBannerTests {
         let log = Log()
         let stage = try Stage(Self.pro) { Screen(app: $0, log: log) }
         defer { stage.close() }
-        try await Task.sleep(for: .milliseconds(500))
+        // (While the screen opens its navigation bar goes away under it, which counts as scrolling for a moment.)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(log.places.last == 60)                   // 4 + 44 + 12: the freezer's top
+        let open = log.places.count
         try stage.keepOne()
         try await Task.sleep(for: .milliseconds(900))
-        #expect(log.places.last == 60)                   // 4 + 44 + 12: the freezer's top
-        #expect(log.places.count <= 2, "\(log.places)")
+        #expect(log.places.count == open, "\(log.places)")
         // Scrolled away the banner goes to the top of the screen; back at the top it is on the door again.
         stage.scroll(to: 40)
         try await Task.sleep(for: .milliseconds(700))
         #expect(log.places.last == .some(nil))
         stage.scroll(to: 0)
         try await Task.sleep(for: .milliseconds(700))
-        #expect(log.places.last == 60 && log.places.count <= 4, "\(log.places)")
+        #expect(log.places.last == 60 && log.places.count == open + 2, "\(log.places)")
     }
 }

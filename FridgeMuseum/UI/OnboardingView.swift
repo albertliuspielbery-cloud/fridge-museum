@@ -284,6 +284,7 @@ private struct OnboardingPicture: View {
             } main: {
                 taped(OnboardingArt.straightened, width: 92)
                     .padding(.vertical, 26)
+                    .frame(maxWidth: .infinity)
             }
             .frame(width: 200)
             Image("cat-sit").resizable().scaledToFit().frame(width: 62)

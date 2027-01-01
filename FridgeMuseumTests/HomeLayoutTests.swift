@@ -532,45 +532,89 @@ struct HomePageLayoutTests {
         #expect(page(room: nil, least: 200, ideal: 800, most: .infinity) == 924)  // before the counter is measured
     }
 
-    /// Through the real fridge down to PhoneDoorLayout: its door learns how much of it shows.
-    @Test func thePhonesDoorGetsWhatIsLeft() {
-        func page(room: CGFloat?, works: Int) -> CGFloat {
-            height(HomePageLayout(room: room, top: 4, gap: 12, bottom: 24) {
+    /// The phone's page with the real fridge: a sticky note (or none), works, and under them 到美術館 and 拍照小技巧.
+    private struct Phone: View {
+        /// Where a piece was placed, from the top of the page.
+        @MainActor final class Seen { var tops: [String: CGFloat] = [:] }
+
+        let room: CGFloat?
+        var note: CGFloat = 0
+        var works = 2
+        var foot = false
+        var seen = Seen()
+
+        private func seen(_ name: String, _ view: some View) -> some View {
+            view.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("page")).minY } action: { seen.tops[name] = $0 }
+        }
+
+        var body: some View {
+            HomePageLayout(room: room, top: 4, gap: 12, side: 16, bottom: 24) {
                 Color.clear.frame(height: 44)
                 Fridge {
                     Color.clear.frame(height: 100)
                 } main: {
-                    PhoneDoorLayout(below: 24) {
+                    PhoneDoorLayout(margins: EdgeInsets(top: 20, leading: 16, bottom: 24, trailing: 40)) {
+                        if note > 0 { Color.clear.frame(height: note).doorPiece(.note) }
                         Color.clear.frame(height: 25).doorPiece(.title)
-                        ForEach(0..<works, id: \.self) { _ in
+                        ForEach(0..<works, id: \.self) { i in
                             WorkCellLayout(aspect: 1 / 1.414, gap: 12) {
                                 Color.clear
-                                Color.clear.frame(height: 51)
+                                seen("placard \(i)", Color.clear.frame(height: 51))
                             }
                             .doorPiece(.work(aspect: 1 / 1.414))
                         }
+                        if foot {
+                            seen("museum", Color.clear.frame(height: 57)).doorPiece(.museum)
+                            seen("tips", Color.clear.frame(height: 52)).doorPiece(.tips)
+                        }
                     }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 40)
-                    .padding(.top, 20)
-                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 16)
-            })
+            }
+            .coordinateSpace(.named("page"))
         }
+    }
+
+    /// Through the real fridge down to PhoneDoorLayout: its door learns how much of it shows.
+    @Test func thePhonesDoorGetsWhatIsLeft() {
         // Little on it: the door reaches the counter and its foot is behind it (24, and 24 under the page).
-        #expect(abs(page(room: 600, works: 0) - 648) < 1)
+        #expect(abs(height(Phone(room: 600, works: 0)) - 648) < 1)
         // Two works fit at their natural size; with less room they shrink until their row ends 10 pt above the counter.
         let artwork: CGFloat = 132 * 1.414
         let natural: CGFloat = artwork + 120   // the title 25 and 18 under it; the mats 14, 12, the placard 51
         let above: CGFloat = 187               // 4, the title row 44, 12, the freezer 100, the seam 7, the door's 20
         for spare: CGFloat in [60, -15] {
             let room = above + natural + spare
-            #expect(abs(page(room: room, works: 2) - room - 48) < 1)
+            #expect(abs(height(Phone(room: room)) - room - 48) < 1)
         }
         // Before anything is measured: everything at its own height.
         let own = above + natural + 48
-        #expect(abs(page(room: nil, works: 2) - own) < 1)
+        #expect(abs(height(Phone(room: nil)) - own) < 1)
+    }
+
+    /// What the plan puts behind the counter is really placed there. (A VStack between the page and the door placed it
+    /// with the height the door had come to, as if the screen were that much taller: the edge of 拍照小技巧 and of the
+    /// placards showed over the counter again.)
+    @Test func nothingIsPlacedOnTheEdgeOfTheCounter() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for room in stride(from: CGFloat(540), through: 660, by: 12) {
+            for note: CGFloat in [0, 118, 150] {
+                let phone = Phone(room: room, note: note, foot: true)
+                let window = UIWindow(windowScene: scene)
+                window.rootViewController = UIHostingController(rootView: ScrollView { phone }.frame(width: 402))
+                window.isHidden = false
+                window.layoutIfNeeded()
+                try await Task.sleep(for: .milliseconds(60))
+                window.isHidden = true
+                let tops = phone.seen.tops
+                try #require(tops.count == 4)
+                for (name, top) in tops {
+                    // At least its first line shows, or nothing of it (the tips card's tape stands 15 pt over its top).
+                    let least: CGFloat = name == "tips" ? 44 : name == "museum" ? 46 : 32
+                    let shown = room - top
+                    #expect(shown >= least - 0.5 || shown <= (name == "tips" ? -15 : 0) + 0.5, "\(room) \(note) \(name) \(shown)")
+                }
+            }
+        }
     }
 }
 

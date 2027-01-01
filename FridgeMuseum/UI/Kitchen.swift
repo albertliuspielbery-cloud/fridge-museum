@@ -278,24 +278,20 @@ struct Fridge<Freezer: View, Main: View>: View {
     var freezerStrip: CGRect? = nil
     var mainStrip: CGRect? = nil
     @ViewBuilder var freezer: Freezer
+    /// Fills the width it is offered (the door is as wide as this).
     @ViewBuilder var main: Main
 
-    /// The space between the doors.
-    static var seam: CGFloat { 7 }
-
     var body: some View {
-        VStack(spacing: Self.seam) {
+        FridgeLayout {
             freezer
                 .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 40, bottom: 12, handleHeight: freezerHandle, castsGapShadow: true,
                                         strip: freezerStrip))
             main
-                .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120, strip: mainStrip))
         }
         // Round 3: the cabinet behind both doors (the seam and the doors' 12 pt inner corners show it, not the wall).
-        .background { FridgeCabinet().padding(1.5) }
-        .padding(.trailing, 10)
+        .background { FridgeCabinet().padding(1.5).padding(.trailing, FridgeLayout.side) }
         .overlay(alignment: .topLeading) {
             Image("fridge-bow").resizable().scaledToFit().frame(width: 44).offset(x: 10, y: -12)
                 .accessibilityHidden(true)
