@@ -394,6 +394,70 @@ def candidates(pl, q, k, ev, col):
     return out
 
 
+def frame_line(pl, q, k, ev, col):
+    """The sheet is bigger than the photo on side k: nothing but paper between the side and the frame's border, and the
+    neighbours' edges run on to the border. Same dict as in `candidates`, or None."""
+    w, h = pl.w, pl.h
+    c = sum(q) / 4
+    pr, nx, op = (k + 3) % 4, (k + 1) % 4, (k + 2) % 4
+    a, b = q[k], q[nx]
+    n = D.outward_normal(a, b, c)
+    if abs(n[0]) >= abs(n[1]):
+        x = float(w) if n[0] > 0 else 0.0
+        na, nb = np.array([x, 0.0]), np.array([x, float(h)])
+    else:
+        y = float(h) if n[1] > 0 else 0.0
+        na, nb = np.array([0.0, y]), np.array([float(w), y])
+    ca = D.line_intersection(na, nb, q[pr], q[k])
+    cb = D.line_intersection(na, nb, q[nx], q[op])
+    if ca is None or cb is None:
+        return None
+    x, y = float(np.dot(ca - a, n)), float(np.dot(cb - b, n))
+    R = P["range"] * max(w, h)
+    if min(x, y) < -1 or max(x, y) < 5 or max(x, y) > R:
+        return None
+    st = Strip(pl, a, b, c, int(math.ceil(max(x, y))))
+    sw = swept(st, col, x, y)
+    if sw is None or sw < 0.85:
+        return None
+    ends = []
+    if ev[pr].trusted:
+        ends.append(neighbour(pl, q[pr], a, ca, c, col))
+    if ev[nx].trusted:
+        ends.append(neighbour(pl, q[op], b, cb, c, col))
+    ends = [z for z in ends if z is not None]
+    if not ends:
+        return None
+    agree = sum(z[0] * z[1] for z in ends) / sum(z[1] for z in ends)
+    nq = list(q)
+    nq[k], nq[nx] = ca, cb
+    dist = (abs(x) + abs(y)) / 2 / R
+    prop = proportions(nq, w, h) - proportions(q, w, h)
+    return dict(score=score(sw, ev[k].quality, sw, agree, dist, prop), corners=(ca, cb), line=(na, nb), new=sw, good=sw, run=1.0,
+                old=ev[k].quality, sw=sw, nb=agree, dist=dist, prop=prop, frame=True)
+
+
+def settle(pl, q, k, col):
+    """After side k moved: its neighbours' lines through their own edge pieces (≤ 4 px away), so that the two new corners
+    are as good as the new side."""
+    c = sum(q) / 4
+    lines = [(q[i], q[(i + 1) % 4]) for i in range(4)]
+    for i in ((k + 3) % 4, (k + 1) % 4):
+        st = Strip(pl, lines[i][0], lines[i][1], c, NEAR)
+        on, _, v = st.along()
+        if v.sum() < 0.3 * N or on[v].mean() < P["keep"]:
+            continue
+        x, y = polish(st, 0.0, 0.0)
+        if abs(x) <= 4 and abs(y) <= 4:
+            lines[i] = (st.a + st.n * x, st.b + st.n * y)
+    out = []
+    for i in range(4):
+        l0, l1 = lines[(i + 3) % 4], lines[i]
+        p = D.line_intersection(l0[0], l0[1], l1[0], l1[1])
+        out.append(q[i] if p is None or math.dist(p, q[i]) > 12 else p)
+    return out
+
+
 def measure(pl, q):
     c = sum(q) / 4
     strips = [Strip(pl, q[k], q[(k + 1) % 4], c, NEAR) for k in range(4)]
@@ -421,7 +485,9 @@ def refit(quad, pl, debug=None):
         for k in range(4):
             if k in changed or not ev[k].measured or ev[k].share >= P["keep"]:
                 continue
-            for cand in candidates(pl, q, k, ev, col):
+            found = candidates(pl, q, k, ev, col)
+            border = frame_line(pl, q, k, ev, col)
+            for cand in found + ([border] if border else []):
                 tried.append((k, cand))
                 if cand["score"] >= P["accept"] and (best is None or cand["score"] > best[1]["score"]):
                     nq = list(q)
@@ -432,7 +498,7 @@ def refit(quad, pl, debug=None):
         if best is None:
             break
         changed.append(best[0])
-        q = best[2]
+        q = settle(pl, best[2], best[0], col)
         ev, col = measure(pl, q)
     unsure = any(e.measured and e.quality < P["unsure"] for e in ev)
     if debug is not None:
