@@ -52,6 +52,21 @@ struct PrintFitTests {
         #expect(PrintFit.artwork(aspect: 0.7, width: -14) == .zero)
     }
 
+    @Test func aPrintBiggerThanItsThumbnailIsDecodedAtItsOwnSize() {
+        // The small prints beside a big one, and everything on a 2× phone-sized print: the thumbnail is enough.
+        #expect(PrintFit.pixels(for: CGSize(width: 141, height: 200), scale: 2) == 0)
+        #expect(PrintFit.pixels(for: CGSize(width: 118, height: 168), scale: 2) == 0)
+        // Two to a row on a 3× phone, a single work, an iPad.
+        #expect(PrintFit.pixels(for: CGSize(width: 132, height: 187), scale: 3) == 600)
+        #expect(PrintFit.pixels(for: CGSize(width: 199, height: 281), scale: 3) == 960)
+        #expect(PrintFit.pixels(for: CGSize(width: 339, height: 480), scale: 2) == 960)
+        // A few points more or less: the same picture.
+        #expect(PrintFit.pixels(for: CGSize(width: 125, height: 176), scale: 3) == PrintFit.pixels(for: CGSize(width: 141, height: 199), scale: 3))
+        // Never more than the rendered image has; nothing before the first layout.
+        #expect(PrintFit.pixels(for: CGSize(width: 2000, height: 500), scale: 3) == 2400)
+        #expect(PrintFit.pixels(for: .zero, scale: 3) == 0 && PrintFit.pixels(for: CGSize(width: 1, height: CGFloat.infinity), scale: 2) == 0)
+    }
+
     @Test func aRowTakesTheFirstWishThatFits() {
         // Fits as it is: no limit.
         #expect(PrintFit.rowCap(natural: 260, fixed: 77, room: 300, wants: [(free: 10, least: 145)]) == nil)

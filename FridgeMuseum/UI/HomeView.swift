@@ -776,7 +776,7 @@ struct FridgeWork: View {
             // Round 4: hung almost straight, with less tape: the artwork fills its paper now.
             HungPrint(id: artwork.id, tilt: 1.2, magnet: holder, tapeWidth: compactPlacard ? 62 : 86,
                       magnetWidth: compactPlacard ? 28 : 36) {
-                ArtworkImage(artwork: artwork)
+                FridgeArtworkImage(artwork: artwork)
                     .aspectRatio(artwork.aspectRatio, contentMode: .fit)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -789,6 +789,50 @@ struct FridgeWork: View {
             card.accessibilityElement(children: .combine)
         } else {
             card.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: artwork.placardTitle))
+        }
+    }
+}
+
+/// The artwork on a fridge print: its thumbnail (480 px) at once. Round 4's prints are bigger than that — 561 px on a
+/// phone, 843 for a single work, 960 on an iPad, where the lines looked soft — so a decode at the print's own size takes
+/// its place when it is ready (in the background, like the museum's 大圖). Same shape: nothing moves.
+private struct FridgeArtworkImage: View {
+    let artwork: Artwork
+    @Environment(\.displayScale) private var displayScale
+    /// Measured from the print, used for nothing but the decode.
+    @State private var pixels = 0
+    @State private var sharp: Sharp?
+
+    private struct Sharp {
+        var version: Int
+        var image: UIImage
+    }
+
+    private struct Need: Equatable {
+        var version: Int
+        var pixels: Int
+    }
+
+    var body: some View {
+        let scale = displayScale
+        Group {
+            if let sharp, sharp.version == artwork.renderVersion {
+                Image(uiImage: sharp.image).resizable().scaledToFit()
+            } else {
+                ArtworkImage(artwork: artwork)
+            }
+        }
+        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0 }
+        .task(id: Need(version: artwork.renderVersion, pixels: pixels)) {
+            let version = artwork.renderVersion
+            guard pixels > 0 else { sharp = nil; return }
+            if MuseumImageLoader.shared.cached(artwork, maxPixel: pixels) == nil {
+                // The first drawing goes first; then the file (not there yet on a device iCloud is still filling).
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled, AppModel.isAlive(artwork), artwork.renderedImageData != nil else { return }
+            }
+            let image = await MuseumImageLoader.shared.image(for: artwork, maxPixel: pixels)
+            if let image, !Task.isCancelled { sharp = Sharp(version: version, image: image) }
         }
     }
 }

@@ -27,6 +27,14 @@ enum PrintFit {
         return CGSize(width: min(height * shape, width), height: height)
     }
 
+    /// The long edge (pixels) to decode for an artwork shown at `size`; 0 where its thumbnail (480 px) is as good. In steps,
+    /// so a print that gets a few points bigger or smaller keeps its picture.
+    static func pixels(for size: CGSize, scale: CGFloat) -> Int {
+        let edge = max(size.width, size.height) * scale
+        guard edge.isFinite, edge > CGFloat(ImageProcessor.thumbnailMaxEdge) * 1.05 else { return 0 }
+        return min(2400, Int((edge / 120).rounded(.up)) * 120)
+    }
+
     /// How tall a row's artworks may be so that the row — and, when that costs little, what hangs under it — ends above
     /// the counter. nil: no limit needed, or none that would do (a small phone with a note above): natural size then.
     /// - Parameters:
