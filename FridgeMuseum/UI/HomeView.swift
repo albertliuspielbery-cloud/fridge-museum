@@ -204,7 +204,7 @@ struct HomeView: View {
     }
 
     private var demoReady: Bool {
-        if DemoMode.scene("home-empty") { return true }
+        if DemoMode.scene("home-empty") { return SamplePhotos.shared.isSettled }
         if DemoMode.scene("success", "milestone") { return app.toast != nil && museum.allSatisfy { $0.thumbnailData != nil } && museum.count >= 6 }
         if DemoMode.scene("home-full", "pending") { return museum.count >= 6 && museum.allSatisfy { $0.thumbnailData != nil } }
         return false
@@ -297,8 +297,8 @@ struct HomeView: View {
             Spacer(minLength: 0)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
-            // 「今天還能再收／1 張畫作喔！」.
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
+            // 「今天還能再收／1 張畫作喔！」. Round 4: every line breaks between phrases (StoreBridge.bubbleLine).
+            Text(verbatim: app.store.bubbleLine(for: app.captureKind))
                 .font(.fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -412,7 +412,7 @@ struct HomeView: View {
                 .padding(.leading, compact ? 40 : 34)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
-            Text(verbatim: CJKType.bindNumbers(app.store.bubbleText(for: app.captureKind), leading: false))
+            Text(verbatim: app.store.bubbleLine(for: app.captureKind))
                 .font(.fm(22, bold: true, relativeTo: .title3))   // iPad bubble: bigger than fmCallout on purpose
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
@@ -674,13 +674,11 @@ struct HomeView: View {
                 Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
                     .resizable().scaledToFit().frame(height: 64)
                     .accessibilityHidden(true)
-                // Round 3 (T6): 「收進這次」 never splits across the two lines.
-                let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
-                Text(verbatim: CJKType.bindQuoted(howTo))
-                    .accessibilityLabel(Text(verbatim: howTo))
+                // Round 4: a line per clause on phones (with full-width punctuation the second of its two lines was 2 pt
+                // too long and left 「裡。」 alone; three lines still fit beside Bibi). Japanese wraps as before.
+                ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japaneseClauses: false)
                     .font(.fmFootnote())
                     .foregroundStyle(Palette.doorMuted)
-                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 4)
@@ -968,22 +966,28 @@ struct BackupCard: View {
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
 /// craft, approved for public use 10/28 — not new art), 120 pt on iPad, 72 on iPhone; decoded once at 480 px.
+/// Round 4: decoded off the main thread (SamplePhotos); the strip shows its base colour until the photo is in.
 struct SampleTile: View {
     let kind: ArtworkKind
     let action: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        let photo = SamplePhoto.image(kind)
+        let photos = SamplePhotos.shared
+        let missing = photos.isMissing(kind)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                if let photo {
+                if !missing {
                     // Inside the card's 1 pt edge, concentric with its 16 pt corners.
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
+                    Rectangle().fill(Palette.surface2)
                         .frame(height: sizeClass == .regular ? 120 : 72)
                         .frame(maxWidth: .infinity)
+                        .overlay {
+                            if let photo = photos.image(kind) {
+                                // Taller than the strip: what is clipped off must not take taps either.
+                                Image(uiImage: photo).resizable().scaledToFill().allowsHitTesting(false)
+                            }
+                        }
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Radius.m - 1, topTrailingRadius: Radius.m - 1,
                                                           style: .continuous))
                         .overlay(alignment: .bottom) { Rectangle().fill(Palette.cardLine).frame(height: 1) }
@@ -1006,8 +1010,9 @@ struct SampleTile: View {
                     .environment(\.colorScheme, .light)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(12)
-                .padding(.top, photo == nil ? 8 : 0)
+                // 8 on the trailing side (round 4): on a 375 pt phone 「AI 去掉桌面，換上」 then still fits its line, as it
+                // did before the comma was full width.
+                .padding(EdgeInsets(top: missing ? 20 : 12, leading: 12, bottom: 12, trailing: 8))
             }
             .paperCard()
             .overlay(alignment: .topTrailing) {
@@ -1016,38 +1021,76 @@ struct SampleTile: View {
             }
         }
         .buttonStyle(.plain)
+        .task { await photos.load(kind) }
     }
 }
 
-/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px), never in a view's body twice.
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px) — in the background (round 4: two
+/// JPEGs on the main thread held up the first drawing of the empty fridge, a new parent's first screen).
 @MainActor
-enum SamplePhoto {
-    private static let flat: UIImage? = load("sample-flat")
-    private static let craft: UIImage? = load("sample-craft")
+@Observable
+final class SamplePhotos {
+    static let shared = SamplePhotos()
 
-    static func image(_ kind: ArtworkKind) -> UIImage? { kind == .flat ? flat : craft }
+    private var images: [ArtworkKind: UIImage] = [:]
+    private var missing: Set<ArtworkKind> = []
+    private var started: Set<ArtworkKind> = []
 
-    private static func load(_ name: String) -> UIImage? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let data = try? Data(contentsOf: url),
-              let cg = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480) else { return nil }
-        return UIImage(cgImage: cg)
+    /// nil until `load` has finished (or when the file can't be read: `isMissing`).
+    func image(_ kind: ArtworkKind) -> UIImage? { images[kind] }
+
+    /// The file couldn't be read: the tile goes without its strip.
+    func isMissing(_ kind: ArtworkKind) -> Bool { missing.contains(kind) }
+
+    /// Nothing left to wait for (the screenshots' ready marker).
+    var isSettled: Bool { ArtworkKind.allCases.allSatisfy { images[$0] != nil || missing.contains($0) } }
+
+    func load(_ kind: ArtworkKind) async {
+        guard started.insert(kind).inserted else { return }
+        let name = kind == .flat ? "sample-flat" : "sample-craft"
+        let decoded = await Task.detached(priority: .userInitiated) { () -> RenderedImage? in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480).map { RenderedImage(cgImage: $0) }
+        }.value
+        if let decoded {
+            images[kind] = UIImage(cgImage: decoded.cgImage)
+        } else {
+            missing.insert(kind)
+        }
     }
 }
 
-/// A two-clause Chinese / Japanese line on a card (round 3, T6): one line when it fits; otherwise broken after its first
-/// clause when both halves fit the width; otherwise wrapped as usual. English: as usual. VoiceOver reads the text once.
+/// A short Chinese / Japanese text on a card, a banner or a label (round 3, T6): one line when it fits; otherwise
+/// broken between its clauses when every line then fits; otherwise wrapped. English: one line or wrapped, as usual.
+/// VoiceOver reads the text once, as written.
+/// Round 4: Chinese tries every way to break between clauses, the fewest and most even lines first
+/// (`CJKType.clauseBreaks`), and a text that still has to wrap keeps its numbers, names and last words together
+/// (`CJKType.wrapping`), so no character is left alone on the last line. Japanese breaks after the first clause only.
 struct ClauseText: View {
     let text: String
+    /// false: Japanese wraps as usual — for the texts that got clause breaks in round 4, whose Japanese was fine.
+    var japaneseClauses: Bool
+    /// The most lines the wrapped text may take (nil: as many as it needs).
+    var maxLines: Int?
 
-    init(_ text: String) { self.text = text }
+    init(_ text: String, japaneseClauses: Bool = true, maxLines: Int? = nil) {
+        self.text = text
+        self.japaneseClauses = japaneseClauses
+        self.maxLines = maxLines
+    }
+
+    private var breaks: [String] {
+        if AppLanguage.isChinese { return CJKType.clauseBreaks(text, maxLines: maxLines ?? 4) }
+        return japaneseClauses ? [CJKType.breakAfterFirstClause(text)] : []
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             Text(verbatim: text).lineLimit(1)
-            Text(verbatim: CJKType.breakAfterFirstClause(text))
-                .fixedSize()
-            Text(verbatim: text)
+            ForEach(breaks, id: \.self) { Text(verbatim: $0).fixedSize() }
+            Text(verbatim: AppLanguage.isChinese ? CJKType.wrapping(text) : CJKType.bindQuoted(text))
+                .lineLimit(maxLines)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)

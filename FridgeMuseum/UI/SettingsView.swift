@@ -30,6 +30,8 @@ struct SettingsView: View {
     @State private var reviewDiagnosticsRefresh = 0
     /// Screenshot scene `school-calendar` (`only:` it; not in the default list): opens 學期制度 once the sheet is up.
     @State private var demoSchoolCalendar = false
+    /// Screenshot scene `license` (round 4, `only:` it): opens the first licence's full text the same way.
+    @State private var demoLicense = false
 
     static let privacyURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/privacy.html")!
     static let supportURL = URL(string: "https://albertliuspielbery-cloud.github.io/fridge-museum/support.html")!
@@ -324,10 +326,11 @@ struct SettingsView: View {
             }
             .overlay(alignment: .topLeading) { if DemoMode.scene("settings") { ReadyMarker() } }
             .navigationDestination(isPresented: $demoSchoolCalendar) { SchoolCalendarPicker() }
+            .navigationDestination(isPresented: $demoLicense) { LicenseText(notice: LicensesView.notices[0]) }
             .task {
-                guard DemoMode.scene("school-calendar") else { return }
+                guard DemoMode.scene("school-calendar", "license") else { return }
                 try? await Task.sleep(for: .milliseconds(500))
-                demoSchoolCalendar = true
+                if DemoMode.scene("license") { demoLicense = true } else { demoSchoolCalendar = true }
             }
         }
         .kitchenSheet()
@@ -493,10 +496,9 @@ struct SettingsView: View {
                     }
                 }
                 if let detail = status.detail {
-                    Text(verbatim: detail)
+                    ClauseText(detail, japaneseClauses: false)
                         .font(.fmCaption())
                         .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Button {
@@ -581,14 +583,7 @@ struct LicensesView: View {
             Section {
                 ForEach(Self.notices) { n in
                     NavigationLink {
-                        ScrollView {
-                            Text(verbatim: Self.text(n.file))
-                                .font(.system(.footnote, design: .monospaced))
-                                .textSelection(.enabled)
-                                .padding()
-                        }
-                        .fmNavigationTitle(Text(verbatim: n.name))
-                        .navigationBarTitleDisplayMode(.inline)
+                        LicenseText(notice: n)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: n.name).font(.fmCallout(true))
@@ -612,6 +607,7 @@ struct LicensesView: View {
         }
         .font(.fmCallout())
         .listSectionSpacing(20)
+        .padSheetBottomFade()
         .scrollContentBackground(.hidden)
         .background(Wallpaper())
         .fmNavigationTitle(Text("授權條款"))
@@ -622,6 +618,25 @@ struct LicensesView: View {
         guard let url = Bundle.main.url(forResource: file, withExtension: "txt"),
               let s = try? String(contentsOf: url, encoding: .utf8) else { return "SIL Open Font License 1.1 — https://openfontlicense.org" }
         return s
+    }
+}
+
+/// One licence in full. Round 4: on iPad the long text fades out at the sheet's bottom edge like the settings lists
+/// (`padSheetBottomFade`) instead of being cut through a line.
+struct LicenseText: View {
+    let notice: LicensesView.Notice
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: LicensesView.text(notice.file))
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .padding()
+        }
+        .padSheetBottomFade()
+        .fmNavigationTitle(Text(verbatim: notice.name))
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .topLeading) { if DemoMode.scene("license") { ReadyMarker() } }
     }
 }
 

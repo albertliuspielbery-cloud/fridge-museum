@@ -41,11 +41,10 @@ struct PaywallView: View {
                     ticket
                     if isUnavailable { unavailableNotice }
                     if let message {
-                        Text(message)
+                        ClauseText(message, japaneseClauses: false)
                             .font(.fmFootnote(true))
                             .foregroundStyle(messageIsError ? Palette.warn : Palette.muted)
                             .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.updatesFrequently)
                     }
                 }
@@ -115,12 +114,15 @@ struct PaywallView: View {
 
     /// T6: a perk that doesn't fit on one line puts its name on the first (「全家共享：」) and the rest on the second, when
     /// the rest then fits; otherwise it wraps as before. (The badge column made the line 12 pt shorter, which left 「用」
-    /// alone on a second line.) English is unchanged.
+    /// alone on a second line.) English is unchanged. Round 4: Chinese then tries its other clauses (iPhone SE:
+    /// 「家庭美術館：邀請家人一起收藏，」／「加入的家人也是完整版」).
     private func perkLine(_ text: String) -> some View {
-        ViewThatFits(in: .horizontal) {
+        let named = CJKType.breakAfterFirstClause(text)
+        return ViewThatFits(in: .horizontal) {
             Text(text)
-            Text(CJKType.breakAfterFirstClause(text))
-            Text(text)
+            Text(named)
+            ForEach(CJKType.clauseBreaks(text).filter { $0 != named }, id: \.self) { Text($0) }
+            Text(CJKType.wrapping(text))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(text))
@@ -129,12 +131,15 @@ struct PaywallView: View {
     /// T6: a Chinese / Japanese paragraph of two or three sentences breaks only between sentences (after ； or 。) when
     /// it can — on the fewest lines where every line fits (iPhone SE: 「這張作品還在。」/「…存下或收進來；」/「也可以…」,
     /// not 「收進」/「來」) — otherwise it wraps as usual. English is unchanged; VoiceOver reads the text as written.
+    /// Round 4: a Chinese sentence too long for a line then breaks between its clauses (the craft paywall:
+    /// 「解鎖完整版就能繼續收勞作，」／「平面畫作每天仍有免費額度。」).
     private func sentenceLines(_ text: String) -> some View {
-        let variants = AppLanguage.isCJK ? Self.sentenceBreaks(text) : []
+        let sentences = AppLanguage.isCJK ? Self.sentenceBreaks(text) : []
+        let variants = sentences + CJKType.clauseBreaks(text).filter { !sentences.contains($0) }
         return ViewThatFits(in: .horizontal) {
             Text(text)
             ForEach(variants, id: \.self) { Text($0) }
-            Text(text)
+            Text(CJKType.wrapping(text))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(text))
@@ -268,10 +273,9 @@ struct PaywallView: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Palette.warn)
-            Text(PaywallText.priceUnavailable)
+            ClauseText(PaywallText.priceUnavailable, japaneseClauses: false)
                 .font(.fmSubhead())
                 .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button { Task { await store.load() } } label: {
                 Text(PaywallText.retry)

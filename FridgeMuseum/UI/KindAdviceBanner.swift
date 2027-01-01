@@ -100,10 +100,11 @@ struct KindAdviceBanner: View {
 }
 
 extension View {
-    /// The pills on cards (CardPillStyle: KindAdviceBanner, 這張好像收過了, the sticky note, 備份提醒) look 36 pt tall
-    /// but take taps over 44 pt, the HIG minimum: 4 pt more above and below, part of the button.
+    /// The pills on cards (CardPillStyle: KindAdviceBanner, 這張好像收過了, the sticky note, 備份提醒) and on the editor
+    /// stage (StagePill) look 36 pt tall but take taps over 44 pt, the HIG minimum: 4 pt more above and below, part of
+    /// the button.
     func hintCardTapArea() -> some View {
-        self.padding(.vertical, 4).contentShape(Rectangle())
+        self.padding(.vertical, CardPillStyle.tapSlop).contentShape(Rectangle())
     }
 }
 

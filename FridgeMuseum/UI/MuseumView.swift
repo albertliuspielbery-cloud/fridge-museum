@@ -875,21 +875,26 @@ struct MuseumTile: View {
 /// A horizontal row that scrolls (the child shelf, the filter chips) and fades out at an edge where more is hidden
 /// (round 3, P1-8: 20 pt on the left once scrolled, 24 pt on the right while more follows), instead of cutting a chip in
 /// half. When everything fits (iPad, mostly) nothing fades. The mask doesn't affect taps.
+/// Round 4: scrolling only writes state when a fade turns on or off (HScrollEnds), not on every frame.
 private struct FadingHScroll<Content: View>: View {
     @ViewBuilder var content: Content
-    @State private var offset: CGFloat = 0
+    @State private var ends = HScrollEnds()
     @State private var contentWidth: CGFloat = 0
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let leading = offset > 1
-        let trailing = offset + width < contentWidth - 1
+        let leading = ends.scrolled
+        let trailing = contentWidth > width + 1 && !ends.atEnd
         ScrollView(.horizontal, showsIndicators: false) {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in offset = x }
+        .onScrollGeometryChange(for: HScrollEnds.self) { geo in
+            HScrollEnds(offset: geo.contentOffset.x, width: geo.containerSize.width, contentWidth: geo.contentSize.width)
+        } action: { _, new in
+            ends = new
+        }
         .mask {
             HStack(spacing: 0) {
                 LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)

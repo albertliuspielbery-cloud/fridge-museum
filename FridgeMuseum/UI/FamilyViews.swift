@@ -82,10 +82,9 @@ struct FamilySection: View {
                 }
             }
             if let detail = status.detail {
-                Text(verbatim: detail)
+                ClauseText(detail, japaneseClauses: false)
                     .font(.fmCaption())
                     .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
 
