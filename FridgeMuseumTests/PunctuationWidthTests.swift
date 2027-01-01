@@ -13,8 +13,9 @@ struct PunctuationWidthTests {
     nonisolated static let fonts = ["Huninn-Regular", "ChironGoRoundTC-Regular", "ChironGoRoundTC-Bold"]
     /// ， 。 、 ； ：
     private static let marks: [Character] = ["\u{FF0C}", "\u{3002}", "\u{3001}", "\u{FF1B}", "\u{FF1A}"]
-    /// Every mark once between two characters: 13 characters, each a full em.
-    private static let sentence = "天，地。人、你；我：他們好"
+    /// Only characters that are a full em wide: every mark between two characters, and marks next to quotes and brackets
+    /// (nothing may be squeezed there either).
+    private static let sentences = ["天，地。人、你；我：他們好", "按「收進這次」，作品就會掛在這裡。", "支援「家人共享」。", "（每天三張），「好」、「很好」。"]
 
     @Test(arguments: fonts)
     func marksAreAFullEmWithTheMarkInTheMiddle(_ name: String) throws {
@@ -37,16 +38,18 @@ struct PunctuationWidthTests {
     @Test(arguments: fonts)
     func aLanguageTagDoesNotChangeTheWidth(_ name: String) throws {
         let font = try #require(UIFont(name: name, size: 20))
-        func width(_ language: String?) -> CGFloat {
+        func width(_ sentence: String, _ language: String?) -> CGFloat {
             var attributes: [NSAttributedString.Key: Any] = [.font: font]
             if let language { attributes[NSAttributedString.Key(kCTLanguageAttributeName as String)] = language }
-            let text = NSAttributedString(string: Self.sentence, attributes: attributes)
+            let text = NSAttributedString(string: sentence, attributes: attributes)
             let line = CTLineCreateWithAttributedString(text as CFAttributedString)
             return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         }
-        #expect(abs(width(nil) - 13 * 20) < 0.5, "\(name): \(width(nil))")
-        for language in ["zh-Hant", "zh-Hant-TW"] {
-            #expect(abs(width(language) - width(nil)) < 0.5, "\(name) \(language): \(width(language))")
+        for sentence in Self.sentences {
+            for language in [nil, "zh-Hant", "zh-Hant-TW"] as [String?] {
+                let w = width(sentence, language)
+                #expect(abs(w - CGFloat(sentence.count) * 20) < 0.5, "\(name) \(language ?? "no language") \(sentence): \(w)")
+            }
         }
     }
 
@@ -58,9 +61,15 @@ struct PunctuationWidthTests {
                 .environment(\.locale, Locale(identifier: "zh-Hant"))
             return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 2000, height: 200)).width
         }
-        let key = width(Text("照片只在這支手機上處理，不會上傳"))
-        let string = width(Text(verbatim: "照片只在這支手機上處理，不會上傳"))
-        #expect(abs(string - 16 * 20) < 1, "\(name) String: \(string)")
-        #expect(abs(key - string) < 1, "\(name) key: \(key), String: \(string)")
+        let samples: [(key: Text, string: String)] = [
+            (Text("照片只在這支手機上處理，不會上傳"), "照片只在這支手機上處理，不會上傳"),
+            (Text("一次買斷，不是訂閱。支援「家人共享」。"), "一次買斷，不是訂閱。支援「家人共享」。"),
+        ]
+        for sample in samples {
+            let key = width(sample.key)
+            let string = width(Text(verbatim: sample.string))
+            #expect(abs(string - CGFloat(sample.string.count) * 20) < 1, "\(name) String \(sample.string): \(string)")
+            #expect(abs(key - string) < 1, "\(name) key: \(key), String: \(string) (\(sample.string))")
+        }
     }
 }
