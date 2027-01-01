@@ -200,12 +200,12 @@ struct ArtworkDetailView: View {
     /// child, large type) the column scrolls with the buttons pinned below. The label column keeps its place in both, so
     /// nothing in it (the voice note) is rebuilt when the buttons move — they move once, without animation.
     private func wideLayout(_ page: CGSize) -> some View {
-        let artwork = DetailLayout.sideArtwork(aspect: printAspect, page: page)
+        let size = DetailLayout.sideArtwork(aspect: printAspect, page: page)
         let door = DetailLayout.sideDoor
         return HStack(alignment: .top, spacing: DetailLayout.columnGap) {
             printOnDoor(door, handle: true)
-                .frame(width: DetailLayout.sideDoorWidth(artwork: artwork),
-                       height: DetailLayout.doorHeight(artwork: artwork.height, door: door))
+                .frame(width: DetailLayout.sideDoorWidth(artwork: size),
+                       height: DetailLayout.doorHeight(artwork: size.height, door: door))
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
