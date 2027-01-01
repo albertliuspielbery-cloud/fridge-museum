@@ -9,8 +9,9 @@
   img { object-fit: contain; background: #ddd; display: block }
   figcaption { overflow: hidden; white-space: nowrap }
 </style>
-<body>
+<body aria-hidden="true">
 <script>
+addEventListener('hashchange', () => location.reload())
 const q = new URLSearchParams(location.hash.slice(1))
 const w = Number(q.get('w') || 150), ids = (q.get('ids') || '').split(',').filter(Boolean)
 const slots = {}
