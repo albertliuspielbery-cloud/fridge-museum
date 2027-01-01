@@ -5,12 +5,13 @@ import Foundation
 import ImageIO
 import Vision
 
-// kind_eval: the app's own flat-vs-craft check without depth (ProcessingKit, compiled as it is), run on a folder of
-// public photos on a Mac (GitHub runner). Prints numbers only; never ships in the app. Build and usage:
-// tools/kind_eval/build.sh, HANDOFF.md 第 4 節.
+// kind_eval: the app's own flat-vs-craft check without depth (ProcessingKit, compiled as it is), run on public photos on
+// a Mac (GitHub runner). Prints numbers only; never ships in the app. Build and usage: tools/kind_eval/build.sh,
+// .github/workflows/kind-eval.yml, HANDOFF.md 第 4 節.
 //
 //   kind-eval info                     what Vision can do on this machine, and the classifier's label names
 //   kind-eval probe <image>...         each Vision request the check needs: works? how long?
+//   kind-eval run <list.tsv>           one JSON line per photo ("R|…"); the list has "id <tab> path" lines
 
 /// ProcessingKit's only dependency on the app (the upright check's reading language; not used here).
 enum AppLanguage { static let isJapanese = false }
@@ -23,21 +24,173 @@ enum KindEval {
         switch args.first ?? "" {
         case "info": info()
         case "probe": probe(Array(args.dropFirst()))
-        default: print("usage: kind-eval info | probe <image>...")
+        case "run" where args.count == 2: await run(list: args[1])
+        default: print("usage: kind-eval info | probe <image>... | run <list.tsv>")
         }
     }
+
+    // MARK: - run
+
+    /// What the app's pieces say about one photo (everything the no-depth rules can use, plus the classifier's labels).
+    struct Row: Encodable {
+        var id: String
+        /// Upright working copy.
+        var size: [Int]
+        /// "vision" / "detector" / "foreground" / "guess" (`PaperDetection`), the outline's share of the photo, the
+        /// brightness detector's score, the outline and Vision's own document outline (x, y × 4, top-left origin).
+        var paper: String
+        var area: Double
+        var det: Double?
+        var quad: [Double]?
+        var doc: [Double]?
+        /// Vision's foreground on a 640 px copy, measured for every photo (the app only measures it where it can matter).
+        var fg: ForegroundCues?
+        /// The mask's bounding box (x0, y0, x1, y1) and each Vision instance's share of the mask, biggest first.
+        var box: [Double]?
+        var parts: [Double]?
+        /// The app's answer for a 畫作 / 勞作 capture: "keep" or "ask", and the reason.
+        var flat: String
+        var craft: String
+        /// Classifier labels ≥ `minLabel`: the whole photo (640 px), the foreground's box cut from the 640 px copy, and
+        /// the same box cut from the 1600 px copy.
+        var whole: [String: Double]
+        var crop: [String: Double]?
+        var cropHi: [String: Double]?
+        /// Milliseconds: the app's check (flat), the foreground, one classification.
+        var ms: [Double]
+    }
+
+    static let minLabel = 0.005
+
+    static func run(list: String) async {
+        guard let text = try? String(contentsOfFile: list, encoding: .utf8) else {
+            print("#no list \(list)")
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let processor = ImageProcessor()
+        var done = 0, failed = 0
+        let start = Date()
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: "\t").map(String.init)
+            guard f.count >= 2, let data = FileManager.default.contents(atPath: f[1]),
+                  let row = await judge(id: f[0], data: data, processor: processor),
+                  let json = try? encoder.encode(row) else {
+                print("X|\(f.first ?? "?")|unreadable")
+                failed += 1
+                continue
+            }
+            print("R|" + String(decoding: json, as: UTF8.self))
+            done += 1
+        }
+        print("#done \(done) failed \(failed) in \(Int(Date().timeIntervalSince(start))) s")
+    }
+
+    static func judge(id: String, data: Data, processor: ImageProcessor) async -> Row? {
+        let key = UUID()
+        let t0 = Date()
+        let flat = await processor.suggestKind(id: key, originalData: data, current: .flat, imageCues: true)
+        let t1 = Date()
+        let craft = await processor.suggestKind(id: key, originalData: data, current: .craft, imageCues: true)
+        guard let paper = await processor.cachedDetection(id: key),
+              let small = try? await processor.sourcePreview(id: key, originalData: data, maxEdge: 640),
+              let large = try? await processor.sourcePreview(id: key, originalData: data) else { return nil }
+        let t2 = Date()
+        let fg = VisionPaths.foregroundInstances(cgImage: small.cgImage, width: small.width, height: small.height)
+        let t3 = Date()
+        let whole = labels(small.cgImage)
+        let t4 = Date()
+        var row = Row(id: id, size: [large.width, large.height], paper: paper.isGuess ? "guess" : paper.method.rawValue,
+                      area: round4(paper.isGuess ? 0 : paper.quad.area), det: paper.detectorScore.map(round4),
+                      quad: paper.isGuess ? nil : corners(paper.quad), doc: paper.document.map(corners),
+                      flat: answer(flat, .flat), craft: answer(craft, .craft), whole: whole ?? [:],
+                      ms: [t1.timeIntervalSince(t0), t3.timeIntervalSince(t2), t4.timeIntervalSince(t3)].map { ($0 * 1000).rounded() })
+        if let fg {
+            row.fg = ForegroundCues.measure(alpha: fg.alpha, width: small.width, height: small.height,
+                                            instances: fg.instanceCount, quad: paper.isGuess ? nil : paper.quad,
+                                            document: paper.document).map(rounded)
+            row.parts = shares(fg)
+            if let b = bounds(fg.alpha, small.width, small.height) {
+                row.box = b.map(round4)
+                row.crop = cut(small.cgImage, b).flatMap(labels)
+                row.cropHi = cut(large.cgImage, b).flatMap(labels)
+            }
+        }
+        await processor.evict(id: key)
+        return row
+    }
+
+    static func answer(_ s: KindSuggestion, _ current: ArtworkKind) -> String {
+        let what: String
+        switch s.action(current: current) {
+        case .keep: what = "keep"
+        case .suggest: what = "ask"
+        case .switchTo: what = "switch"
+        }
+        return "\(what) \(s.reason)"
+    }
+
+    static func labels(_ cg: CGImage) -> [String: Double]? {
+        let request = VNClassifyImageRequest()
+        request.revision = VNClassifyImageRequestRevision2
+        do { try VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([request]) } catch { return nil }
+        guard let results = request.results else { return nil }
+        var out: [String: Double] = [:]
+        for r in results where Double(r.confidence) >= minLabel { out[r.identifier] = round4(Double(r.confidence)) }
+        return out
+    }
+
+    /// The mask's box with a margin of 12 % of its longer side, cut out of the photo; nil when that is (nearly) all of it.
+    static func cut(_ cg: CGImage, _ b: [Double]) -> CGImage? {
+        let W = Double(cg.width), H = Double(cg.height)
+        let margin = 0.12 * max((b[2] - b[0]) * W, (b[3] - b[1]) * H)
+        let x0 = max(0, b[0] * W - margin), y0 = max(0, b[1] * H - margin)
+        let x1 = min(W, b[2] * W + margin), y1 = min(H, b[3] * H + margin)
+        guard (x1 - x0) * (y1 - y0) < 0.9 * W * H else { return nil }
+        return cg.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).integral)
+    }
+
+    static func bounds(_ alpha: [UInt8], _ w: Int, _ h: Int) -> [Double]? {
+        var x0 = w, y0 = h, x1 = -1, y1 = -1
+        for y in 0..<h { for x in 0..<w where alpha[y * w + x] > 128 {
+            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+        } }
+        guard x1 >= x0 else { return nil }
+        return [Double(x0) / Double(w), Double(y0) / Double(h), Double(x1 + 1) / Double(w), Double(y1 + 1) / Double(h)]
+    }
+
+    static func shares(_ fg: ForegroundInstances) -> [Double]? {
+        guard !fg.labels.isEmpty else { return nil }
+        var n = [Int](repeating: 0, count: 256)
+        for v in fg.labels where v != 0 { n[Int(v)] += 1 }
+        let all = n.reduce(0, +)
+        guard all > 0 else { return nil }
+        return n.filter { $0 > 0 }.sorted(by: >).map { round4(Double($0) / Double(all)) }
+    }
+
+    static func corners(_ q: Quad) -> [Double] { q.points.flatMap { [round4($0.x), round4($0.y)] } }
+    static func round4(_ v: Double) -> Double { (v * 10000).rounded() / 10000 }
+
+    static func rounded(_ f: ForegroundCues) -> ForegroundCues {
+        var r = f
+        r.area = round4(f.area); r.fill = round4(f.fill)
+        r.iouWithQuad = f.iouWithQuad.map(round4); r.centralShare = f.centralShare.map(round4)
+        r.iouWithDocument = f.iouWithDocument.map(round4)
+        r.quadFit = f.quadFit.map(round4); r.quadAspect = f.quadAspect.map(round4)
+        return r
+    }
+
+    // MARK: - info / probe
 
     static func info() {
         print("#os \(ProcessInfo.processInfo.operatingSystemVersionString)")
         print("#compute \(MLComputeDevice.allComputeDevices.map { "\($0)" })")
         let classify = VNClassifyImageRequest()
         print("#classify revisions \(VNClassifyImageRequest.supportedRevisions.map { $0 }) current \(classify.revision) default \(VNClassifyImageRequest.defaultRevision)")
-        for r in VNClassifyImageRequest.supportedRevisions {
-            classify.revision = r
-            let names = (try? classify.supportedIdentifiers()) ?? []
-            print("#labels revision \(r): \(names.count)")
-            print("L|\(r)|" + names.joined(separator: ","))
-        }
+        classify.revision = VNClassifyImageRequestRevision2
+        let names = (try? classify.supportedIdentifiers()) ?? []
+        print("L|2|" + names.joined(separator: ","))
         for (name, request) in requests() {
             let stages = (try? request.supportedComputeStageDevices) ?? [:]
             print("#stages \(name) rev \(request.revision): \(stages.map { "\($0.key.rawValue): \($0.value)" })")
@@ -46,8 +199,7 @@ enum KindEval {
 
     static func requests() -> [(String, VNImageBasedRequest)] {
         [("classify", VNClassifyImageRequest()), ("document", VNDetectDocumentSegmentationRequest()),
-         ("rectangles", VisionPaths.sheetRectanglesRequest()), ("foreground", VNGenerateForegroundInstanceMaskRequest()),
-         ("featurePrint", VNGenerateImageFeaturePrintRequest())]
+         ("rectangles", VisionPaths.sheetRectanglesRequest()), ("foreground", VNGenerateForegroundInstanceMaskRequest())]
     }
 
     static func probe(_ paths: [String]) {
@@ -58,29 +210,15 @@ enum KindEval {
                 continue
             }
             let name = URL(fileURLWithPath: path).lastPathComponent
-            for cpuOnly in [false, true] {
-                for (kind, request) in requests() {
-                    var note = ""
-                    if cpuOnly {
-                        do {
-                            for (stage, devices) in try request.supportedComputeStageDevices {
-                                if let cpu = devices.first(where: { if case .cpu = $0 { return true } else { return false } }) {
-                                    request.setComputeDevice(cpu, for: stage)
-                                } else {
-                                    note += " no cpu for \(stage.rawValue)"
-                                }
-                            }
-                        } catch { note += " stages: \(error.localizedDescription)" }
-                    }
-                    let start = Date()
-                    let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
-                    do {
-                        try handler.perform([request])
-                        let ms = Date().timeIntervalSince(start) * 1000
-                        print("P|\(name)|\(cpuOnly ? "cpu" : "default")|\(kind)|ok|\(String(format: "%.0f", ms)) ms|\(summary(request, handler))\(note)")
-                    } catch {
-                        print("P|\(name)|\(cpuOnly ? "cpu" : "default")|\(kind)|FAILED|\(error)\(note)")
-                    }
+            for (kind, request) in requests() {
+                let start = Date()
+                let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
+                do {
+                    try handler.perform([request])
+                    let ms = Date().timeIntervalSince(start) * 1000
+                    print("P|\(name)|\(kind)|ok|\(String(format: "%.0f", ms)) ms|\(summary(request, handler))")
+                } catch {
+                    print("P|\(name)|\(kind)|FAILED|\(error)")
                 }
             }
         }
@@ -92,16 +230,13 @@ enum KindEval {
             return "\(r.results?.count ?? 0) labels: " + top.map { "\($0.identifier) \(String(format: "%.2f", $0.confidence))" }.joined(separator: ", ")
         }
         if let r = request as? VNDetectDocumentSegmentationRequest {
-            return (r.results ?? []).map { "conf \(String(format: "%.2f", $0.confidence)) box \($0.boundingBox)" }.joined(separator: "; ")
+            return (r.results ?? []).map { "conf \(String(format: "%.2f", $0.confidence))" }.joined(separator: "; ")
         }
         if let r = request as? VNDetectRectanglesRequest { return "\(r.results?.count ?? 0) rectangles" }
         if let r = request as? VNGenerateForegroundInstanceMaskRequest {
             guard let o = r.results?.first else { return "no foreground" }
             let mask = try? o.generateScaledMaskForImage(forInstances: o.allInstances, from: handler)
             return "\(o.allInstances.count) instances, mask \(mask == nil ? "FAILED" : "ok")"
-        }
-        if let r = request as? VNGenerateImageFeaturePrintRequest {
-            return "feature print \(r.results?.first?.elementCount ?? 0)"
         }
         return ""
     }

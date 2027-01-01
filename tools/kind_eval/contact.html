@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- kind_eval contact sheet: shows public evaluation photos by id, straight from their source (nothing is stored here).
+     Open in a browser:  contact.html#w=150&ids=oi/t/<image id>,wc/<page id>,…   (ids as in manifest.tsv / the CI log) -->
+<meta charset="utf-8">
+<title>kind_eval</title>
+<style>
+  body { font: 11px system-ui, sans-serif; margin: 4px; background: #fff; color: #000 }
+  figure { display: inline-block; margin: 2px; vertical-align: top }
+  img { object-fit: contain; background: #ddd; display: block }
+  figcaption { overflow: hidden; white-space: nowrap }
+</style>
+<body>
+<script>
+const q = new URLSearchParams(location.hash.slice(1))
+const w = Number(q.get('w') || 150), ids = (q.get('ids') || '').split(',').filter(Boolean)
+const slots = {}
+ids.forEach((id, k) => {
+  const f = document.createElement('figure'), i = new Image(w, w), c = document.createElement('figcaption')
+  f.style.width = w + 'px'
+  i.alt = ''
+  c.textContent = k + 1
+  f.append(i, c)
+  document.body.append(f)
+  const [source, a, b] = id.split('/')
+  if (source === 'oi') i.src = `https://open-images-dataset.s3.amazonaws.com/${a === 't' ? 'test' : 'validation'}/${b}.jpg`
+  else slots[a] = i
+})
+async function commons() {
+  const pages = Object.keys(slots)
+  for (let k = 0; k < pages.length; k += 50) {
+    const u = 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({
+      action: 'query', format: 'json', formatversion: 2, origin: '*', prop: 'imageinfo', iiprop: 'url', iiurlwidth: 250,
+      pageids: pages.slice(k, k + 50).join('|') })
+    const d = await (await fetch(u)).json()
+    for (const p of d.query.pages) if (p.imageinfo) slots[p.pageid].src = p.imageinfo[0].thumburl
+  }
+}
+commons()
+</script>
