@@ -66,6 +66,28 @@ struct UIRound4Tests {
         #expect(photos.image(.flat) === first)
     }
 
+    // MARK: The other languages
+
+    /// The tests run in English, and Japanese takes the same branches: there ClauseText lays out exactly like the Text it
+    /// replaced, whatever the width.
+    @Test(.enabled(if: !AppLanguage.isChinese)) func otherLanguagesKeepTheirLayout() {
+        func size(_ view: some View, _ width: CGFloat) -> CGSize {
+            UIHostingController(rootView: view.font(.fmFootnote()).fixedSize(horizontal: false, vertical: true))
+                .sizeThatFits(in: CGSize(width: width, height: 4000))
+        }
+        func same(_ a: CGSize, _ b: CGSize) -> Bool { abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5 }
+        let key = "作品只存在這支手機裡。存到照片，手機換了也不怕。"
+        let texts = ["Couldn’t open this photo. Try another one, or take a new one.",
+                     "この写真を開けませんでした。「写真に保存」からもう一度お試しください。"]
+        for width in stride(from: 120 as CGFloat, through: 700, by: 20) {
+            #expect(same(size(ClauseText(key: key), width), size(Text(LocalizedStringKey(key)), width)), "\(width)")
+            for text in texts {
+                #expect(same(size(ClauseText(text, japanese: .wraps), width), size(Text(verbatim: text), width)),
+                        "\(width): \(text)")
+            }
+        }
+    }
+
     // MARK: Back button
 
     @Test func theBackMenuNamesThePages() {
