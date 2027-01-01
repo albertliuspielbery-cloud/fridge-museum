@@ -426,7 +426,7 @@ height: the middle decides; an 八開 sheet's ring is mostly the floor), Vision'
   (`surfaceLevel`), not metric, or filling < `surfaceFill` 40 % of its rectangle.
 - `solidShare`: points 50 % and 70 % of the way from that top down to the floor, in the photo beside it (two cells clear of
   its edge): the share whose readings stand above the floor. Tables 0–0.39 (the floor shows, but for the legs), boxes
-  0.97–1; nil under 40 readings (from ~72° down on).
+  0.97–1; nil under 40 readings (looking down by more than about 70°).
 - `isTable`: ≥ `tallTableHeight` 32 cm high and ≥ `tallTableSpan` 38 cm long (table tops stand 42–52 cm off the floor, box
   crafts of that size 20–25 cm; both read up to 20 % off); ≥ `tableTopHeight` 15 cm and ≥ `tableTopBigSpan` 75 cm (was 65:
   a 60 × 45 cm box read 20 % long is 70–72 cm); or open underneath (`solid` ≤ `openSides` 0.5) and ≥ `tableTopOpenSpan`
