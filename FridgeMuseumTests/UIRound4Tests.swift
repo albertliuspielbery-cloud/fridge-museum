@@ -88,6 +88,35 @@ struct UIRound4Tests {
         }
     }
 
+    // MARK: Choices of line breaks (ClauseText, the paywall)
+
+    /// The first choice whose lines all fit is drawn, wherever it stands in the list; when none fits, the text wraps.
+    @Test func theFirstChoiceThatFitsIsDrawn() {
+        let text = "一二三，四五六七，八九十"   // 12 characters, 20 pt each
+        let view = ViewThatFits(in: .horizontal) {
+            Text(verbatim: text).lineLimit(1)
+            Text.choices(["一二三，四五六七，\n八九十", "一二三，\n四五六七，\n八九十"]).fixedSize()   // 9 and 5 wide
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.custom("ChironGoRoundTC-Regular", fixedSize: 20))
+        func size(_ width: CGFloat) -> CGSize {
+            UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 4000))
+        }
+        let line = size(400).height
+        #expect(abs(size(400).width - 240) < 1)
+        #expect(abs(size(200).width - 180) < 1)
+        #expect(abs(size(200).height - 2 * line) < 2)
+        #expect(abs(size(120).width - 100) < 1)
+        #expect(abs(size(120).height - 3 * line) < 2)
+        #expect(size(70).width <= 70)
+        #expect(size(70).height > 3 * line + 2)
+    }
+
+    @Test func thereIsRoomForEveryWayToBreakAText() {
+        // Three pauses inside: seven ways. The paywall adds at most three (its sentences).
+        #expect(CJKType.clauseBreaks("一二三，四五六，七八九，十", chinese: true).count + 3 <= Text.choiceLimit)
+    }
+
     // MARK: Back button
 
     @Test func theBackMenuNamesThePages() {

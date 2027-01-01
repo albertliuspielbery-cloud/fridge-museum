@@ -1102,33 +1102,26 @@ struct ClauseText: View {
         return japanese == .firstClause ? [CJKType.breakAfterFirstClause(text)] : []
     }
 
+    /// The last choice: the text as it wraps when none of `breaks` fits.
+    private var wrapped: String {
+        if AppLanguage.isChinese { return CJKType.wrapping(text) }
+        return japanese == .wrapsKeepingQuotes ? CJKType.bindQuoted(text) : text
+    }
+
     var body: some View {
         if let plain, !AppLanguage.isChinese {
             plain
         } else {
+            // Finished Texts only, no ForEach and no view of our own: see Text.choices.
             ViewThatFits(in: .horizontal) {
                 Text(verbatim: text).lineLimit(1)
-                ForEach(breaks, id: \.self) { Text(verbatim: $0).fixedSize() }
-                Wrapped(text: text, japanese: japanese)
+                Text.choices(breaks).fixedSize()
+                Text(verbatim: wrapped)
                     .lineLimit(maxLines)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: text))
-        }
-    }
-
-    /// The last choice, worked out only when it is measured.
-    private struct Wrapped: View {
-        let text: String
-        let japanese: Japanese
-
-        var body: some View {
-            if AppLanguage.isChinese {
-                Text(verbatim: CJKType.wrapping(text))
-            } else {
-                Text(verbatim: japanese == .wrapsKeepingQuotes ? CJKType.bindQuoted(text) : text)
-            }
         }
     }
 }

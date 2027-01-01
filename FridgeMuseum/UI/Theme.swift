@@ -904,7 +904,7 @@ enum CJKType {
         "帳號", "網路", "同步", "裝置", "空間", "設定", "背景", "桌面", "紙張", "開發者", "資料", "學期", "年齡", "標籤",  // nl10n
         "日期", "打開", "重新", "連上", "繼續", "復原", "刪除", "刪掉", "複製", "邀請", "登入", "聯絡", "處理", "上傳",  // nl10n
         "去背", "#紅色", "乾淨",  // nl10n
-        "看到", "自動", "已經", "可以", "不同", "原本", "為了", "購買", "保留", "分享", "生效", "帳戶", "語言",  // nl10n
+        "看到", "自動", "已經", "可以", "不同", "原本", "為了", "購買", "保留", "分享", "生效", "帳戶", "語言", "任何",  // nl10n
     ]
 
     /// The last `tail` characters (and the punctuation after them) stay on one line — the whole last clause when it is
@@ -947,6 +947,7 @@ enum CJKType {
     /// no-break space. For the short lines whose good breaks no punctuation shows (Bibi's bubble: StoreBridge).
     static func bindPhrases(_ s: String, _ phrases: [String]) -> String {
         phrases.reduce(s) { out, phrase in
+            guard out.contains(phrase) else { return out }   // most of the list, every time a text is laid out
             var bound = ""
             for c in phrase {
                 if c == " " {

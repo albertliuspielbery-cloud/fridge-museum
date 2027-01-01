@@ -121,7 +121,7 @@ struct PaywallView: View {
         return ViewThatFits(in: .horizontal) {
             Text(text)
             Text(named)
-            ForEach(CJKType.clauseBreaks(text).filter { $0 != named }, id: \.self) { Text($0) }
+            Text.choices(CJKType.clauseBreaks(text).filter { $0 != named })
             Text(CJKType.wrapping(text))
         }
         .accessibilityElement(children: .ignore)
@@ -138,7 +138,7 @@ struct PaywallView: View {
         let variants = sentences + CJKType.clauseBreaks(text).filter { !sentences.contains($0) }
         return ViewThatFits(in: .horizontal) {
             Text(text)
-            ForEach(variants, id: \.self) { Text($0) }
+            Text.choices(variants)
             Text(CJKType.wrapping(text))
         }
         .accessibilityElement(children: .ignore)
