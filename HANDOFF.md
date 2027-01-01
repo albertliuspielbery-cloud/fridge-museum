@@ -370,12 +370,13 @@
 - **第三輪實機要看**：① 美術館捲動：導覽列底下的 `WallTopBand` 捲動時和後面的牆要對齊、不閃、不留一條色差（iOS 18 沒有玻璃導覽列也看）；標準模式捲 100 件順不順（相紙沒加圖層，標題少了一個顆粒遮罩）。② 首頁：第一列相紙高度跟著螢幕高度變（大螢幕 156 pt、小螢幕最小 128 pt），換冰箱顏色、有沒有便利貼、有沒有冰冰提示時不跳動；SE 上第一列被檯面切到、可捲。③ 按壓手感與觸感：方鈕、圓鈕、作品頁「編輯」、分享鈕按下會沉；畫作／勞作開關、篩選籤、頭像、編輯工具開關只在手指點時震一下，程式自動切換不震；會不會震太多。④ iOS 18（非玻璃）：付費頁關閉鈕保留圓底、設定列的奶油色、作品頁 principal 標題淡入。⑤ VoiceOver：說明牌拆行時唸整行；作品頁標題沒出現時不會被唸到；範例照片、徽章圖示、淡出層都不唸；引號裡的零寬字元唸起來和原字一樣。⑥ 減少動態效果：按壓只變暗、不縮放不位移；作品頁標題直接出現；美術館選取列、編輯工具面板改淡入。⑦ AX 大字：說明牌、付費頁權益、設定頁頁尾、iPad 冷凍庫泡泡會換行長高、不截字。⑧ 深色在暗處看快門柔光、主按鈕柔光帶會不會太亮。⑨ 冰箱 5 色（至少奶油黃、蜜桃粉）門上馬克筆、機身門縫的顏色。
 
 ### 介面第四輪：美術館、作品頁、編輯頁（`fix/ui4-pages`，1/1）
-- **版面數字都是純函式，有單元測試**：`UI/EditLayout.swift`（面板開著時畫放哪裡、面板最高多少、什麼收起來）、`UI/DetailLayout.swift`（作品頁畫多大；`DetailColumn` 是一個 `Layout`，同一次排版算出畫和卡片，不要改回「量了再設」）、`MuseumViewMode`（左右邊距、`firstPrintTop`、分組間距）。改數字先看 `EditLayoutTests`、`DetailLayoutTests`、`MuseumLayoutTests`。
+- **版面數字都是純函式，有單元測試**：`UI/EditLayout.swift`（面板開著時畫放哪裡、面板最高多少、什麼收起來）、`UI/DetailLayout.swift`（作品頁畫多大、門多寬；`DetailColumn` 是一個 `Layout`，同一次排版算出畫和卡片，不要改回「量了再設」）、`MuseumViewMode`（左右邊距、`firstPrintTop`、分組間距）。改數字先看 `EditLayoutTests`、`DetailLayoutTests`、`MuseumLayoutTests`、`RowOrStackTests`。
 - **編輯頁**：面板開著時提示列和「收進這次／存到手機」收起來（`showsActions`；iPad 橫向不收）；`PanelCard(caption:)` 是面板標題下面那行小字；`SliderRows` 一條滑桿一行，名字太長時整組改成名字在上；只有無障礙字級才在面板裡捲（`FittedScroll`）。
-- **作品頁**：一張卡（`infoCard`＝作品名、`ArtworkFacts`、`ChildWords`）；錄音、聽寫寫回作品的部分抽成 `VoiceNoteRecorder.finish(for:context:onWords:)`，說明牌 Sheet 的 `VoiceNoteRow` 和作品頁共用。`DemoMode.compactDetail` 拿掉了，截圖就是實機的樣子。
-- **美術館**：`wallHeader`（小朋友膠囊＋排序和篩選；iPad 放得下就一排）、`MuseumTitle`（導覽列標題＋件數，放不下一級一級縮）、`CrayonHeader`（沒有細線）、`CountBadge`（件）。
+- **作品頁**：一張卡（`infoCard`＝作品名、`ArtworkFacts`、`ChildWords`）；錄音、聽寫寫回作品的部分抽成 `VoiceNoteRecorder.finish(for:context:onWords:)`，說明牌 Sheet 的 `VoiceNoteRow` 和作品頁共用。錄音器放在整頁（不是卡片）裡，iPad 轉向換版面時錄音不會斷。`DemoMode.compactDetail` 拿掉了，截圖就是實機的樣子。
+- **美術館**：`wallHeader`（小朋友膠囊＋排序和篩選；iPad 放得下就一排，`RowOrStack`）、`MuseumTitle`（導覽列標題＋件數，放不下一級一級縮）、`CrayonHeader`（沒有細線）、`CountBadge`（件）。
 - **截圖場景**（`only` 有寫才拍）：`crop`、`brush`、`adjust-craft`、`adjust-wide`、`detail-wide`、`detail-tall`、`detail-voice`、`detail-empty`、`detail-long`、`museum-long`、`adjust-ax5`、`crop-ax5`、`detail-ax5`、`museum-ax5`。
-- **實機要看**：① 編輯頁連點兩下工具鈕關面板，不會按到「收進這次」。② 拖滑桿時畫不跳、順不順。③ 作品頁錄音 → 停止 → 聽寫完，小手機會捲到看得到字；播放完自動變回 ▶；重新錄音會先問。④ 美術館導覽列標題在英文、iPhone SE 上不被切。⑤ iPad 直向轉橫向，作品頁換版面時錄音不中斷。
+- **流程測試**：「iOS Screenshots」的 `only` 填 `flow-editor`，會真的點按走過編輯頁的面板開關、切換畫作／勞作、提醒卡、帶著面板離開、付費頁，每一步存一張圖（`FridgeMuseumUITests/EditorFlowTests.swift`）。
+- **實機要看**：① 拖滑桿時畫不跳、順不順。② 作品頁錄音 → 停止 → 聽寫完，小手機會捲到看得到字；播放完自動變回 ▶；重新錄音會先問。③ iPad 錄音到一半轉向，錄音繼續。④ iPad 美術館點小朋友、篩選籤，抬頭一排和兩排之間切換順不順。
 
 ### 1.3.0 主畫面小工具（已合併 main）
 - 小／中／大三種尺寸。薄荷冰箱門底色、白相紙上的作品、水果磁鐵（依作品 id 固定 lemon/tomato/berry），下面是小朋友名字和日期（系統依語言顯示 zh-Hant／en 日期）。每 3 小時（00、03、06…點，當地時間）換一件；同一個時段一定是同一件（`WidgetSchedule`：第 n 個時段顯示第 n mod 件數件，一整天依序輪過去）。點作品打開 App 到那件作品頁（`fridgemuseum://artwork/<uuid>`）。美術館沒有作品（或 App 還沒寫過資料）：冰冰＋「拍第一張作品吧」。
