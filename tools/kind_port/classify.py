@@ -109,6 +109,9 @@ SOLID_SIDES = 0.85
 # ...and a lower top (20-32 cm) of a box craft's size that is seen to be open underneath (<= OPEN_SIDES) is a low folding
 # table -- or a box craft open to the front: asked about too, not switched
 LOW_TABLE_HEIGHT = 0.20
+# ...and so is a big thing right beside such a top (its readings at least this share of the top's, all of it in the photo):
+# a big craft that hides the corner it stands on, or a child next to the table
+BESIDE_TABLE = 0.5
 ASSUMED_FOCAL = 24 * 1.25 / 43.27
 # port only (check.py's "as in 1.5" / "as in 1.6.0" runs): 1.5: no real size (the area rule), 1.5's action(); 1.6.0: no
 # level surface
@@ -287,8 +290,9 @@ def level_surface(m, seeds, floor, focal):
     """KindClassifier.levelSurface: the flat surface most of the readings at `seeds` lie on, grown over every reading on
     it that is connected to them (a drawing on a table: the whole table top). `long` and `short`: the rectangle with the
     same second moments, in metres; `height`: how high it lies above `floor`, straight up (the median); `on`: its
-    readings; `over`: 1 where a reading lies on it or in the space straight above that rectangle (what stands on a
-    table). None: no plane, not metric, not parallel to `floor`, or not a solid surface."""
+    readings; `over`: 1 where a reading lies on it or in the space straight above the smallest rectangle around it (what
+    stands on a table, also where it hides a corner of it). None: no plane, not metric, not parallel to `floor`, or not
+    a solid surface."""
     w, h = m.w, m.h
     seeds = [int(i) for i in seeds]
     f = fit(m, seeds)
@@ -348,14 +352,27 @@ def level_surface(m, seeds, floor, focal):
     if not (long_ > 0 and short > 0) or area < SURFACE_FILL * long_ * short:
         return None
     up = np.sort(1 - pdisp(floor, xs[idx], ys[idx]) * z)
-    # the space straight above that rectangle: moving along the normal changes neither coordinate
-    t = 0.5 * math.atan2(2 * uv, uu - vv)                                  # the longer axis
-    c, s_ = math.cos(t), math.sin(t)
+    # the space straight above the smallest rectangle around it (turned in steps of 2 degrees), thin strips left out (a
+    # chair's back beside the table is on its plane where it passes the table's height): moving along the normal changes
+    # neither coordinate
+    strip = max(1, int(math.floor(float(band) * focal * L / 2 + 0.5)))      # (about half of what such a strip is wide)
+    core = morph(morph(seen.astype(np.uint8), w, h, strip, False), w, h, strip, True)[idx] != 0
+    if not np.any(core):
+        return None
+    best = None
+    for k in range(45):
+        c, s_ = math.cos(k * math.pi / 90), math.sin(k * math.pi / 90)
+        a, b = u[core] * c + v[core] * s_, v[core] * c - u[core] * s_
+        box = (float(a.min()), float(a.max()), float(b.min()), float(b.max()), c, s_)
+        size = (box[1] - box[0]) * (box[3] - box[2])
+        if best is None or size < best[0]:
+            best = (size, box)
+    a0, a1, b0, b1, c, s_ = best[1]
     ok = np.isfinite(rel) & (rel > -band)
     zz = np.where(ok, 1 / np.where(ok, m.d.astype(float), 1.0), 0.0)
-    du = zz * (rx * e1[0] + ry * e1[1] + e1[2]) - mu
-    dv = zz * (rx * e2[0] + ry * e2[1] + e2[2]) - mv
-    over = ok & (np.abs(du * c + dv * s_) <= long_ / 2) & (np.abs(dv * c - du * s_) <= short / 2)
+    pu, pv = zz * (rx * e1[0] + ry * e1[1] + e1[2]), zz * (rx * e2[0] + ry * e2[1] + e2[2])
+    a, b = pu * c + pv * s_, pv * c - pu * s_
+    over = ok & (a >= a0) & (a <= a1) & (b >= b0) & (b <= b1)
     height = float(up[len(up) // 2]) / l0
     return dict(long=long_, short=short, height=height, on=idx, over=(over | seen).astype(np.uint8),
                 solid=solid_share(m, seen, z, rx[idx], ry[idx], floor, n0, l0, height, ax / focal, ay / focal))
@@ -517,11 +534,14 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None, found=None, 
     atEdge = [False] * (cnt + 1)
     split = [False] * (cnt + 1)
     onTable = None if table is None else np.bincount(lab[(highAll != 0) & (table['over'] != 0)], minlength=cnt + 1)
+    s['besideTable'] = 0.0
     for k in range(1, cnt + 1):
         joined = not touches(cc, k) and touches(plain, plainOf[k])
         atEdge[k] = touches(cc, k) or (joined and inS[k] < SPLIT_MIN_SHARE * total)
         if onTable is not None and onTable[k] < TALLEST_INSIDE * cc['area'][k]:
             atEdge[k] = True                             # stands beside the table (a chair's back, a child)
+            if not touches(cc, k):
+                s['besideTable'] = max(s['besideTable'], cc['area'][k] / len(table['on']))
         split[k] = joined and not atEdge[k]
     peak = [0.0] * (cnt + 1)
     hc = ec = 0
@@ -609,10 +629,10 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None, found=None, 
         floats = s['p50'] * z if quad is not None and z is not None and 0.05 <= z <= 10 else 0.0
         t = None
         if floats >= TABLE_TOP_HEIGHT:
-            t = level_surface(m, np.nonzero(subject)[0], f['plane'], focal)
+            t = find_table(m, np.nonzero(subject)[0], f['plane'], focal)
         elif tallArea or tallPeak:
-            t = level_surface(m, np.nonzero(lab == largest)[0], f['plane'], focal)
-        if is_table(t):
+            t = find_table(m, np.nonzero(lab == largest)[0], f['plane'], focal)
+        if t is not None:
             t['floats'] = floats
             both = int(np.sum((t['over'] != 0) & (subject != 0)))
             t['outline'] = both / max(1, int(t['over'].sum()) + int(subject.sum()) - both)
@@ -664,7 +684,8 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None, found=None, 
                 return verdict('flat', 0.6, 'fold')
             if paper:
                 return verdict('flat', 0.65, 'liftedPaper')
-        elif s['obj'] >= 0.3 and slab_share(m, lab, largest, f['noise']) >= 0.9:
+        elif s['obj'] >= 0.3 and not (table is not None and (s['peakHeight'] or 0) >= SPLIT_SURE_HEIGHT) \
+                and slab_share(m, lab, largest, f['noise']) >= 0.9:
             return verdict('craft', 0.7, 'slab')
         strong = ownHigh >= 0.10 or s['peak'] >= 0.10
         return verdict('craft', 0.92 if strong else 0.8, 'tall')
@@ -694,13 +715,30 @@ def on_table(r, old, t, in_middle=False):
     return r
 
 
+def find_table(m, seeds, floor, focal):
+    """KindClassifier.findTable: the table most of the readings at `seeds` lie on (`is_table`), if any. When what was
+    found is itself the flat top of something standing on a larger table (a 40 cm cardboard castle on a children's
+    table), that table."""
+    t = level_surface(m, seeds, floor, focal)
+    if not is_table(t):
+        return None
+    on = np.zeros(m.w * m.h, dtype=bool)
+    on[t['on']] = True
+    lower = level_surface(m, [i for i in seeds if not on[i]], floor, focal)
+    if lower is not None and lower['height'] >= TALL_TABLE_HEIGHT and is_table(lower) \
+            and lower['height'] <= t['height'] - OBJTOP_HEIGHT and np.sum(lower['over'][t['on']] != 0) >= TALLEST_INSIDE * len(t['on']):
+        return lower
+    return t
+
+
 def box_or_table(r, t):
-    """KindClassifier.boxOrTable: nothing stands on that top, and it may be a box craft's all the same -- its sides are
-    solid down to the floor (or a chest with a drawing on it), or it is only as high as one (a low folding table, or a
-    box open to the front): ask."""
+    """KindClassifier.boxOrTable: nothing stands on that top, and it may be a craft all the same -- its sides are solid
+    down to the floor (a big box; or a chest with a drawing on it), it is only as high as a box craft (a low folding
+    table; or a box open to the front), or something big stands right beside it (or on its hidden corner): ask."""
     solid = t['solid'] is not None and t['solid'] >= SOLID_SIDES
     low = t['height'] < TALL_TABLE_HEIGHT and t['long'] < TABLE_TOP_OPEN_SPAN
-    if r['kind'] != 'craft' and (solid or low):
+    beside = (r['s'].get('besideTable') or 0) >= BESIDE_TABLE
+    if r['kind'] != 'craft' and (solid or low or beside):
         return dict(kind='craft', conf=0.6, reason='boxOrTable', s=r['s'])
     return r
 
