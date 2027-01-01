@@ -105,8 +105,10 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
 
     /// Above and below the children's 44 pt pills (their shadow, and the navigation bar's fade).
     static let headerRowPadding: CGFloat = 4
-    /// Between the children's row and the chips' row (44 pt around 36 pt chips): 8 pt to the eye.
+    /// Between the children's row and the chips' row (44 pt around 36 pt chips): 8 pt to the eye. Accessibility text sizes
+    /// fill the chips' 44 pt, so the rows need some of their own (`headerRowSpacingBig`).
     static let headerRowSpacing: CGFloat = 0
+    static let headerRowSpacingBig: CGFloat = 8
     /// iPad: the chips share the children's row when they get at least this much of it (about 排序 to 學期).
     static let minFilterWidth: CGFloat = 420
 

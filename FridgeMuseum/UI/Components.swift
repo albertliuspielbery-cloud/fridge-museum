@@ -326,15 +326,9 @@ struct PanelCard<Content: View>: View {
                 .hoverEffect(.highlight)
             }
             if let caption {
-                ZStack(alignment: .topLeading) {
-                    ForEach(caption.heights, id: \.self) { line in
-                        captionText(line).hidden().accessibilityHidden(true)
-                    }
-                    captionText(caption.text)
-                        .accessibilityLabel(Text(verbatim: caption.spoken))
-                }
-                .padding(.top, -4)   // the title row's 44 pt leave some air under the title already
-                .padding(.bottom, 10)
+                PanelCaptionLine(caption: caption)
+                    .padding(.top, -4)   // the title row's 44 pt leave some air under the title already
+                    .padding(.bottom, 10)
             }
             content
         }
@@ -345,8 +339,23 @@ struct PanelCard<Content: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onDone)
     }
+}
 
-    private func captionText(_ line: String) -> some View {
+/// A `PanelCaption` as drawn: as tall as its tallest line.
+struct PanelCaptionLine: View {
+    var caption: PanelCaption
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(caption.heights, id: \.self) { line in
+                text(line).hidden().accessibilityHidden(true)
+            }
+            text(caption.text)
+                .accessibilityLabel(Text(verbatim: caption.spoken))
+        }
+    }
+
+    private func text(_ line: String) -> some View {
         Text(verbatim: CJKType.bindNumbers(line))
             .font(.fmCaption())
             .foregroundStyle(Palette.muted)

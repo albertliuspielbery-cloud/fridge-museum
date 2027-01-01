@@ -557,6 +557,23 @@ extension Elevation {
     }
 }
 
+/// What casts a card's shadow: its shape alone, behind the card (UI round 4). With the shadow on the whole card, every
+/// word and box on it cast one too — a faint smudge under each line of text.
+private struct CardShadow: View {
+    var shape: RoundedRectangle
+    var fill: Color
+    /// Paper stays in the light look at night; its shadow follows the real one.
+    var paper: Bool
+    var level: Elevation
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        shape.fill(fill)
+            .environment(\.colorScheme, paper ? .light : scheme)
+            .elevation(level)
+    }
+}
+
 extension View {
     /// The shadow for this layer (see `Elevation`). Put it outside any `.environment(\.colorScheme, .light)`, so a cream
     /// card still casts a night shadow at night.
@@ -573,7 +590,7 @@ extension View {
             .background(shape.fill(Palette.card))
             .overlay(shape.strokeBorder(Palette.cardLine, lineWidth: Border.hairline))
             .environment(\.colorScheme, .light)
-            .elevation(level)
+            .background { CardShadow(shape: shape, fill: Palette.card, paper: true, level: level) }
     }
 
     /// A card on the wall or under the editor stage (自動判斷, 這張好像收過了, 孩子說, 在最近刪除裡): `surface` fill,
@@ -583,7 +600,7 @@ extension View {
         return self
             .background(shape.fill(Palette.surface))
             .overlay(shape.strokeBorder(Palette.line, lineWidth: Border.hairline))
-            .elevation(level)
+            .background { CardShadow(shape: shape, fill: Palette.surface, paper: false, level: level) }
     }
 
     /// A navigation title in the kitchen font. iOS 26+'s glass bar ignores `UINavigationBarAppearance`'s title font

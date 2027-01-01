@@ -150,6 +150,7 @@ struct EditView: View {
         stage
             // With a panel open and accessibility text on a small phone there can be less than the usual 190 pt.
             .frame(maxWidth: .infinity, minHeight: panelOpen ? 120 : 190, maxHeight: .infinity)
+            .padding(.bottom, panelOpen && !isSideBySide ? EditLayout.panelGap : 0)
             .padding(.horizontal, Metrics.gutter)
             .padding(.trailing, 8)
     }
@@ -1237,7 +1238,9 @@ struct EditView: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 12) {
+        // Accessibility text sizes: the words alone, side by side, a little smaller before they would be cut.
+        let big = dynamicTypeSize.isAccessibilitySize
+        return HStack(spacing: 12) {
             if artwork.isKept && !artwork.isSample {
                 if let shareItem {
                     ShareLink(item: shareItem, preview: SharePreview(artwork.placardTitle, image: shareImage)) {
@@ -1248,16 +1251,16 @@ struct EditView: View {
                 }
             } else {
                 Button(action: keep) {
-                    Label("收進這次", systemImage: "plus")
+                    if big { Text("收進這次").minimumScaleFactor(0.5) } else { Label("收進這次", systemImage: "plus") }
                 }
                 .buttonStyle(SecondaryCapsuleStyle())
-                .frame(maxWidth: 160)
+                .frame(maxWidth: big ? .infinity : 160)
                 .disabled(model.output == nil || isSaving || keepBlocked)
             }
             Button(action: save) {
                 HStack(spacing: 8) {
-                    if isSaving { ProgressView().tint(Palette.primaryInk) } else { Image(systemName: "square.and.arrow.down") }
-                    Text("存到手機")
+                    if isSaving { ProgressView().tint(Palette.primaryInk) } else if !big { Image(systemName: "square.and.arrow.down") }
+                    Text("存到手機").minimumScaleFactor(big ? 0.5 : 0.8)
                 }
             }
             .buttonStyle(PrimaryCapsuleStyle())
@@ -1329,12 +1332,19 @@ struct EditView: View {
         let isCrop = tool == .crop
         let icon: String? = isCrop ? "viewfinder" : nil
         let action: (() -> Void)? = isCrop ? { redetectCorners() } : nil
-        return PanelCard(title: tool.panelTitle, caption: panelCaption(for: tool), onDone: { self.tool = nil },
+        let caption = panelCaption(for: tool)
+        return PanelCard(title: tool.panelTitle, caption: scrollsPanel ? nil : caption, onDone: { self.tool = nil },
                          accessoryIcon: icon, accessoryLabel: String(localized: "重新自動找四角"), onAccessory: action) {
             // Round 4 (B4): at the usual text sizes every control fits, so nothing scrolls; with accessibility sizes the
-            // controls scroll inside the card and the artwork keeps a third of the page.
+            // line and the controls scroll inside the card and the artwork keeps a third of the page.
             if scrollsPanel {
-                FittedScroll(cap: panelContentCap(for: tool)) { panelContent(for: tool) }
+                FittedScroll(cap: panelContentCap) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let caption { PanelCaptionLine(caption: caption) }
+                        panelContent(for: tool)
+                    }
+                    .padding(.top, 4)
+                }
             } else {
                 panelContent(for: tool)
             }
@@ -1346,11 +1356,10 @@ struct EditView: View {
     }
 
     /// See `EditLayout.panelContentCap`: under the stage are the knobs (54 pt) with their names, the card's title row
-    /// (44 pt or more) with two lines under it (裁切, 筆刷), its padding, and the gaps.
-    private func panelContentCap(for tool: EditTool) -> CGFloat {
-        let knobs = 54 + 6 + toolNameHeight + 6
-        let card = max(44, panelTitleHeight) + (tool == .adjust ? 18 : 2 * toolNameHeight + 26)
-        return EditLayout.panelContentCap(pageHeight: pageSize.height, chrome: knobs + card + 20)
+    /// (44 pt or more) and padding, and the gaps.
+    private var panelContentCap: CGFloat {
+        let knobs = 54 + 6 + toolNameHeight + 6, card = max(44, panelTitleHeight) + 18
+        return EditLayout.panelContentCap(pageHeight: pageSize.height, chrome: knobs + card + 20 + EditLayout.panelGap)
     }
 
     @ViewBuilder

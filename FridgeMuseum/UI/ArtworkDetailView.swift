@@ -38,6 +38,7 @@ struct ArtworkDetailView: View {
     /// Here, not in the card: turning an iPad swaps the layouts (round 4), and a recording must go on.
     @State private var recorder = VoiceNoteRecorder()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(AutoTags.settingKey) private var showAutoTags = true
     /// 學期制度 (Settings): read in `body`, so the placard's term line follows a change right away.
     @AppStorage(SchoolCalendar.storageKey) private var schoolCalendar = SchoolCalendar.taiwan.rawValue
@@ -267,7 +268,7 @@ struct ArtworkDetailView: View {
     ///   (`placardBottom`); side by side there is none, and measuring would write state while the column scrolls.
     private func infoCard(measuresTitle: Bool, onNewWords: @escaping () -> Void = {}) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             cardTitle
                 .background {
                     if measuresTitle {
@@ -297,7 +298,7 @@ struct ArtworkDetailView: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                    .frame(minHeight: 34)   // one line sits at the pencil's middle; the pencil stays by the first of several
+                    .padding(.vertical, 3.5)   // one line (27 pt) is as tall as the pencil, which stays by the first of several
                 Spacer(minLength: 0)
                 Button { showLabel = true } label: {
                     Image(systemName: "pencil")
@@ -403,8 +404,11 @@ struct ArtworkDetailView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    if isSaving { ProgressView().tint(Palette.primaryInk) } else { Image(systemName: "square.and.arrow.down") }
-                    Text("存到手機")
+                    // Accessibility text sizes: the words alone, a little smaller before they would be cut.
+                    if isSaving { ProgressView().tint(Palette.primaryInk) } else if !dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    Text("存到手機").minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 0.8)
                 }
             }
             .buttonStyle(PrimaryCapsuleStyle())
@@ -510,8 +514,9 @@ struct ArtworkFacts: View {
 // MARK: 孩子說的話
 
 /// The child's words on the card (round 4, B3): the note in quotes with ▶ (a recording is there) and the microphone beside
-/// it; what the recording was heard as, under the note; the recorder's message under both. With nothing yet, the whole
-/// box is 「錄下孩子的介紹」. The box keeps its height while recording, playing and transcribing.
+/// it; what the recording was heard as, under the note with a small sound wave instead of quotes (so it doesn't read as a
+/// second sentence of the note); the recorder's message under both. With nothing yet, the whole box is 「錄下孩子的介紹」.
+/// The box keeps its height while recording, playing and transcribing.
 struct ChildWords: View {
     @Bindable var artwork: Artwork
     let recorder: VoiceNoteRecorder
@@ -570,7 +575,7 @@ struct ChildWords: View {
 
     private var wordsBox: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 let main = note.isEmpty ? heard : note
                 if main.isEmpty {
                     // Only the sound: say what ▶ does.
@@ -586,11 +591,15 @@ struct ChildWords: View {
                         .accessibilityLabel(Text("孩子說：「\(main)」"))
                 }
                 if !note.isEmpty, !heard.isEmpty, heard != note {
-                    Text(verbatim: Self.quoted(heard))
-                        .font(.fmFootnote())
-                        .foregroundStyle(Palette.cardMuted)
-                        .lineSpacing(FMFont.relaxedLineSpacing)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: "waveform").font(.fmCaption2(true))
+                        lines(of: heard)
+                            .lineSpacing(FMFont.relaxedLineSpacing)
+                    }
+                    .font(.fmFootnote())
+                    .foregroundStyle(Palette.cardMuted)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: "\(String(localized: "錄音")): \(heard)"))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -612,10 +621,20 @@ struct ChildWords: View {
         .background(box(edge: Palette.cardLine))
     }
 
+    /// The words in quotes. The opening mark hangs in front of them, so a second line starts under the first word, not
+    /// under the mark (a full-width 「 is half empty: the lines looked out of step).
+    private func quote(_ words: String) -> some View {
+        let marks = Self.quoteMarks(around: words)
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if !marks.open.isEmpty { Text(verbatim: marks.open) }
+            lines(of: words + marks.close)
+        }
+        .accessibilityElement(children: .ignore)
+    }
+
     /// Two lines break between the clauses (ClauseText) — not for words the parent typed on several lines.
     @ViewBuilder
-    private func quote(_ words: String) -> some View {
-        let text = Self.quoted(words)
+    private func lines(of text: String) -> some View {
         if text.contains(where: \.isNewline) {
             Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
         } else {
@@ -662,10 +681,10 @@ struct ChildWords: View {
         .accessibilityLabel(label)
     }
 
-    /// 「…」 in Chinese and Japanese, “…” in English — unless the parent already typed the quotes.
-    static func quoted(_ words: String, cjk: Bool = AppLanguage.isCJK) -> String {
+    /// 「…」 in Chinese and Japanese, “…” in English — none when the parent already typed them.
+    static func quoteMarks(around words: String, cjk: Bool = AppLanguage.isCJK) -> (open: String, close: String) {
         if let first = words.first, let last = words.last, "\u{300C}\u{300E}\u{201C}\"".contains(first),
-           "\u{300D}\u{300F}\u{201D}\"".contains(last) { return words }
-        return cjk ? "\u{300C}\(words)\u{300D}" : "\u{201C}\(words)\u{201D}"
+           "\u{300D}\u{300F}\u{201D}\"".contains(last) { return ("", "") }
+        return cjk ? ("\u{300C}", "\u{300D}") : ("\u{201C}", "\u{201D}")
     }
 }

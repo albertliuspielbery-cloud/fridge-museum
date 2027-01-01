@@ -13,7 +13,7 @@ struct DetailLayoutTests {
     private let small = (width: CGFloat(343), viewport: CGFloat(523))
     /// The card: title and second line; with one line of the child's words.
     private let head: CGFloat = 65
-    private let card: CGFloat = 138
+    private let card: CGFloat = 141
 
     /// Where the card ends and where its second line ends, from the navigation bar.
     private func ends(_ artwork: CGSize, width: CGFloat, head: CGFloat, card: CGFloat) -> (head: CGFloat, card: CGFloat) {
@@ -193,10 +193,14 @@ struct DetailLayoutTests {
     }
 
     @Test func quotesAreAddedOnce() {
-        #expect(ChildWords.quoted("大家一起玩氣球！", cjk: true) == "「大家一起玩氣球！」")
-        #expect(ChildWords.quoted("「大家一起玩氣球！」", cjk: true) == "「大家一起玩氣球！」")
-        #expect(ChildWords.quoted("We played with balloons!", cjk: false) == "“We played with balloons!”")
-        #expect(ChildWords.quoted("“Balloons!”", cjk: false) == "“Balloons!”")
-        #expect(ChildWords.quoted("他說「氣球」很大", cjk: true) == "「他說「氣球」很大」")
+        func quoted(_ words: String, cjk: Bool) -> String {
+            let marks = ChildWords.quoteMarks(around: words, cjk: cjk)
+            return marks.open + words + marks.close
+        }
+        #expect(quoted("大家一起玩氣球！", cjk: true) == "「大家一起玩氣球！」")
+        #expect(quoted("「大家一起玩氣球！」", cjk: true) == "「大家一起玩氣球！」")
+        #expect(quoted("We played with balloons!", cjk: false) == "“We played with balloons!”")
+        #expect(quoted("“Balloons!”", cjk: false) == "“Balloons!”")
+        #expect(quoted("他說「氣球」很大", cjk: true) == "「他說「氣球」很大」")
     }
 }

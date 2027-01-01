@@ -66,6 +66,7 @@ struct MuseumView: View {
     @State private var viewer: MuseumViewerStart?
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editingChild: Child?
     @State private var showNewChild = false
     // 選取: change several artworks at once.
@@ -361,7 +362,8 @@ struct MuseumView: View {
 
     private func headerRows(inset: CGFloat) -> some View {
         // The chips' row is as tall as a finger (44 pt) around 36 pt chips, so the two rows look 8 pt apart.
-        VStack(alignment: .leading, spacing: MuseumViewMode.headerRowSpacing) {
+        VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? MuseumViewMode.headerRowSpacingBig
+            : MuseumViewMode.headerRowSpacing) {
             FadingHScroll {
                 childPills
                     .padding(.horizontal, inset)
@@ -929,6 +931,7 @@ struct MuseumTile: View {
     var showChild = true
     /// The iPad wall (≥ 760 pt): bigger labels for the bigger prints (18 / 14, 10 pt under the print).
     var wide = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var magnet: String? {
         let w = wobble(artwork.id, salt: 11)
@@ -953,14 +956,16 @@ struct MuseumTile: View {
                 }
                 .padding(8)
             }
+            // Accessibility text sizes: two lines, a name of four characters doesn't fit one.
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: artwork.placardTitle)
                     .font(wide ? .fmHeadlineD : .fmCardTitle)
                     .foregroundStyle(Palette.title)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 HStack(spacing: 5) {
                     Circle().fill(Palette.color(for: artwork.kind)).frame(width: 7, height: 7)
-                    Text(verbatim: subtitle).font(wide ? .fmFootnote() : .fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(verbatim: subtitle).font(wide ? .fmFootnote() : .fmCaption()).foregroundStyle(Palette.muted)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 }
             }
             .padding(.horizontal, 2)

@@ -60,8 +60,10 @@ enum EditLayout {
             let side = max(sideInset, pillMargin + pill + pillClearance)
             return centred(image, in: CGRect(x: side, y: openTopInset, width: stage.width - 2 * side, height: viewport.height))
         }
-        let below = centred(image, in: CGRect(x: sideInset, y: belowPill, width: viewport.width,
+        var below = centred(image, in: CGRect(x: sideInset, y: belowPill, width: viewport.width,
                                               height: stage.height - belowPill - openBottomInset))
+        // A wide drawing that clears the pill anyway sits in the middle of the stage, not of what is left under the pill.
+        below.origin.y = max(belowPill, viewport.midY - below.height / 2)
         func bigger(_ a: CGRect, _ b: CGRect) -> CGRect { a.height > b.height ? a : b }
         let withTitle = bigger(beside(titlePill), below), withIcon = bigger(beside(iconPill), below)
         let dropsTitle = withIcon.height > withTitle.height * 1.04
@@ -76,6 +78,9 @@ enum EditLayout {
 
     // MARK: The panel
 
+    /// The door's thickness shows 5 pt under the stage: this much more between it and an open panel.
+    static let panelGap: CGFloat = 4
+
     /// A slider between its name and its value needs this much to be worth dragging; with less the name goes above it.
     static let minInlineSlider: CGFloat = 132
 
@@ -88,7 +93,7 @@ enum EditLayout {
     /// The most height the panel's controls may take; they scroll inside the card beyond it (accessibility text sizes —
     /// at the usual sizes everything fits).
     /// - Parameter chrome: what else is stacked under the stage — the tool knobs, the card's title row and padding, the
-    ///   gaps (growing with Dynamic Type).
+    ///   gaps (growing with Dynamic Type). The line under the title scrolls with the controls.
     static func panelContentCap(pageHeight: CGFloat, chrome: CGFloat) -> CGFloat {
         let stage = max(minStage, pageHeight * minStageShare)
         return max(minPanelContent, (pageHeight - stage - chrome).rounded(.down))

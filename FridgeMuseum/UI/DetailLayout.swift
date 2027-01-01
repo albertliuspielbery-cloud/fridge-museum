@@ -54,8 +54,9 @@ enum DetailLayout {
     static let topInset: CGFloat = 4
     static let cardGap: CGFloat = 18
     static let cardClearance: CGFloat = 12
-    /// With only the card's first lines above the bar: the bar starts this far under them, before the words' box.
-    static let headClearance: CGFloat = 8
+    /// With only the card's first lines above the bar: they end where its fade begins, and the words' box (12 pt under
+    /// them) starts where the fade is all but solid — so no edge of it shows.
+    static let headClearance: CGFloat = 4
     /// What follows the card (term, tags) starts this far under it: behind the bar when the card ends right above it, so
     /// no half line shows in the bar's fade.
     static let extrasGap: CGFloat = 24

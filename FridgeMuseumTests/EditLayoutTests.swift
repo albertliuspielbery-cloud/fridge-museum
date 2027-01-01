@@ -20,9 +20,9 @@ struct EditLayoutTests {
     private let cropPanel: CGFloat = 136
     private let cropPanelTwoLines: CGFloat = 154
 
-    /// The stage while a panel is open: the page less the knobs (76 + 6), two gaps and the card.
+    /// The stage while a panel is open: the page less the knobs (76 + 6), the gaps and the card.
     private func stage(_ page: CGSize, panel: CGFloat) -> CGSize {
-        CGSize(width: page.width - 40, height: page.height - 82 - 20 - panel)
+        CGSize(width: page.width - 40, height: page.height - 82 - 20 - EditLayout.panelGap - panel)
     }
 
     private func open(_ image: CGSize, _ stage: CGSize) -> EditLayout.Placement {
@@ -59,6 +59,16 @@ struct EditLayoutTests {
                 #expect(art.height > 0 && abs(art.width / art.height - aspect) < 0.001)
             }
         }
+    }
+
+    @Test func aWideDrawingSitsInTheMiddleOfTheStage() {
+        let stage = stage(phone, panel: adjustPanel)
+        for aspect: CGFloat in [1.414, 2, 4] {
+            let p = open(CGSize(width: 1000 * aspect, height: 1000), stage)
+            #expect(abs(onStage(p).midY - p.viewport.midY) < 0.01)   // clear of the pill there
+        }
+        // A square one would touch the pill: right under it.
+        #expect(abs(onStage(open(CGSize(width: 1000, height: 1000), stage)).minY - EditView.stageTopInset) < 0.01)
     }
 
     @Test func croppingShowsTheWholePhotoBig() {

@@ -191,8 +191,8 @@ struct AdjustPanel: View {
                 ])
                 // The swatches beside their name when they fit (Chinese, Japanese), else under it.
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 12) {
-                        backgroundName
+                    HStack(alignment: .top, spacing: 12) {
+                        backgroundName.frame(minHeight: 36)   // level with the circles, not with their names
                         Spacer(minLength: 0)
                         swatches
                     }
