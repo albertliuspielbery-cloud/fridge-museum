@@ -35,6 +35,8 @@ struct ArtworkDetailView: View {
     /// stay pinned at the bottom (the phase-2 look).
     @State private var columnHeight: CGFloat = 0
     @State private var labelColumnHeight: CGFloat = 0
+    /// Here, not in the card: turning an iPad swaps the layouts (round 4), and a recording must go on.
+    @State private var recorder = VoiceNoteRecorder()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AutoTags.settingKey) private var showAutoTags = true
     /// 學期制度 (Settings): read in `body`, so the placard's term line follows a change right away.
@@ -63,6 +65,7 @@ struct ArtworkDetailView: View {
             if DetailLayout.isSideBySide(page.size) { wideLayout(page.size) } else { narrowLayout }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
+        .onChange(of: isWide) { titleScrolledAway = false }   // the other layout starts at its top
         .ignoresSafeArea(.keyboard)
         .background(Wallpaper())
         // navigationTitle stays for the back button, VoiceOver and the app switcher; the principal title in the
@@ -273,7 +276,7 @@ struct ArtworkDetailView: View {
                         }
                     }
                 }
-            ChildWords(artwork: artwork, onNewWords: onNewWords)
+            ChildWords(artwork: artwork, recorder: recorder, onNewWords: onNewWords)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Self.cardPadding)
@@ -511,10 +514,10 @@ struct ArtworkFacts: View {
 /// box is 「錄下孩子的介紹」. The box keeps its height while recording, playing and transcribing.
 struct ChildWords: View {
     @Bindable var artwork: Artwork
+    let recorder: VoiceNoteRecorder
     /// A new recording was turned into words.
     var onNewWords: () -> Void = {}
     @Environment(\.modelContext) private var modelContext
-    @State private var recorder = VoiceNoteRecorder()
     @State private var confirmReplace = false
 
     private var note: String { artwork.note.trimmingCharacters(in: .whitespacesAndNewlines) }
