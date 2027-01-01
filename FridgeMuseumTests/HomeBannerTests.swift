@@ -165,7 +165,7 @@ struct HomeBannerTests {
     }
 
     /// Where the phone's home wants the banner is added up, not measured, so it stays put while the page under it
-    /// animates. (It used to follow the page: a new place in every frame, each one animated again.)
+    /// animates.
     @Test func theBannersPlaceHoldsStillWhileThePageAnimates() async throws {
         @MainActor final class Log { var places: [CGFloat?] = [] }
         struct Screen: View {

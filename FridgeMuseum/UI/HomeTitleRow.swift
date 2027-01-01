@@ -15,7 +15,7 @@ enum TitleRowFit {
     /// The least between the magnets and the capsule.
     static let gap: CGFloat = 10
 
-    /// Widest first; the last one fits the narrowest phone with the largest text.
+    /// Widest first; the last one fits the narrowest phone with the largest text. HomeTitleRow writes them out one by one.
     static let steps: [Step] = {
         let named: [CGFloat] = [1, 0.9, 0.84, 0.76]
         let avatarOnly: [CGFloat] = [0.9, 0.84, 0.76, 0.68, 0.6, 0.5]
@@ -28,28 +28,48 @@ enum TitleRowFit {
 }
 
 /// 冰箱美術館 in magnets, then the 新作品的小朋友 capsule (hidden until there is a child). Settings stands beside it.
+/// The choices are written out instead of coming from a ForEach: LayoutThreadRuleTests says why.
 struct HomeTitleRow: View {
     let children: [Child]
 
     var body: some View {
         Group {
             if children.isEmpty {
+                let sizes = TitleRowFit.alone
                 ViewThatFits(in: .horizontal) {
-                    ForEach(TitleRowFit.alone, id: \.self) { title($0) }
+                    title(sizes[0])
+                    title(sizes[1])
+                    title(sizes[2])
+                    title(sizes[3])
+                    title(sizes[4])
+                    title(sizes[5])
+                    title(sizes[6])
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
+                let steps = TitleRowFit.steps
                 ViewThatFits(in: .horizontal) {
-                    ForEach(TitleRowFit.steps) { step in
-                        HStack(spacing: 0) {
-                            title(step.magnets)
-                            Spacer(minLength: TitleRowFit.gap)
-                            CaptureChildPicker(style: step.name ? .home : .homeAvatar, children: children)
-                                .fixedSize()
-                        }
-                    }
+                    row(steps[0])
+                    row(steps[1])
+                    row(steps[2])
+                    row(steps[3])
+                    row(steps[4])
+                    row(steps[5])
+                    row(steps[6])
+                    row(steps[7])
+                    row(steps[8])
+                    row(steps[9])
                 }
             }
+        }
+    }
+
+    private func row(_ step: TitleRowFit.Step) -> some View {
+        HStack(spacing: 0) {
+            title(step.magnets)
+            Spacer(minLength: TitleRowFit.gap)
+            CaptureChildPicker(style: step.name ? .home : .homeAvatar, children: children)
+                .fixedSize()
         }
     }
 

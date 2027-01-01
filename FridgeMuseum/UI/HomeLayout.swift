@@ -227,16 +227,39 @@ extension View {
     func doorPiece(_ piece: DoorPiece) -> some View { layoutValue(key: DoorPieceKey.self, value: piece) }
 }
 
-/// How tall the photo strips of the 看範例 tiles are (views are main-actor types; the plan is not, so it is here): an
-/// empty fridge tries them tallest first, so the photos take the room that is left.
+/// How tall the photo strips of the 看範例 tiles are: they take the room that is left on an empty fridge, between these.
+/// (Here because views are main-actor types and the plan is not.)
 enum SampleStrip {
-    static let usual: CGFloat = 72
-    static let heights: [CGFloat] = [112, 104, 96, 88, 80, 72, 64, 56, 48]
     static let least: CGFloat = 48
+    static let usual: CGFloat = 72
+    static let tallest: CGFloat = 192
     /// iPad: the tiles are 250–410 pt wide and the door is tall; the strips used to be 120 there.
-    static let padHeights: [CGFloat] = [280, 240, 200, 160, 120, 96, 72]
+    static let padTallest: CGFloat = 280
     /// What the photos (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
     @MainActor static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
+}
+
+/// The counter's 平面畫作 / 立體勞作 switch, between the cat and the crayon cup: its words come first. On a narrow phone
+/// (Japanese on an iPhone SE was cut to 「立体の…」) the margins around them give way; where even that is too wide (large
+/// text, Display Zoom) the switch stands alone.
+enum SwitchRowFit {
+    static let margins: ClosedRange<CGFloat> = 10...16
+    /// The cat, the cup and the least space beside the switch.
+    static let props: CGFloat = 52 + 30 + 8
+    /// The switch without its words and their margins: two dots with their gaps, the gap between the halves, the groove.
+    static let parts: CGFloat = 2 * (9 + 7) + 4 + 8
+
+    /// - Parameters:
+    ///   - width: what the row has (0: not known yet).
+    ///   - words: the two words together.
+    static func make(width: CGFloat, words: CGFloat) -> (margin: CGFloat, props: Bool) {
+        guard width > 0 else { return (margins.upperBound, true) }
+        for beside in [props, 0] {
+            let margin = ((width - beside - parts - words) / 4).rounded(.down)
+            if margin >= margins.lowerBound { return (min(margin, margins.upperBound), beside > 0) }
+        }
+        return (margins.lowerBound, false)   // the words get a little smaller (KindSwitch)
+    }
 }
 
 /// Where everything on the phone's main door goes.
@@ -399,7 +422,7 @@ struct PhoneDoorPlan: Equatable {
             return (y - rowGap, moved)
         }
 
-        /// The 看範例 tiles: their photos take the room that is left over (SampleStrip.heights).
+        /// The 看範例 tiles: their photos take the room that is left over (SampleStrip).
         func samplesOffer(_ i: Int, top: CGFloat) -> CGFloat {
             let least = measure(i, width, 0)
             let usual = least + SampleStrip.usual - SampleStrip.least

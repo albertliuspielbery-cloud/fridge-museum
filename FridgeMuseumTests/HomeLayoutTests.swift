@@ -130,7 +130,7 @@ struct PhoneDoorPlanTests {
                 PrintFit.artwork(aspect: aspect, width: width - mats, cap: offer).height + mats + (placards[i] ?? label)
             case .headline: 41
             case .samples:
-                (SampleStrip.heights.first { $0 + 113 <= offer ?? .infinity } ?? SampleStrip.least) + 113
+                min(max((offer ?? SampleStrip.usual + 113) - 113, SampleStrip.least), SampleStrip.tallest) + 113
             case .howTo: 64
             case .museum: 54
             case .tips: tips
@@ -432,6 +432,31 @@ struct PadWallPlanTests {
     }
 }
 
+/// The switch on the counter: its words come first.
+struct SwitchRowFitTests {
+    @Test func theMarginsGiveFirstThenTheCat() {
+        // A 402 pt phone with Chinese words (4 × 17 pt each): everything as drawn.
+        let chinese = SwitchRowFit.make(width: 358, words: 136)
+        #expect(chinese.margin == 16 && chinese.props)
+        // Japanese (4 and 5 characters) on a 375 pt phone: less margin, the cat stays.
+        let japanese = SwitchRowFit.make(width: 331, words: 153)
+        #expect(japanese.props && SwitchRowFit.margins.contains(japanese.margin))
+        // The largest text there: the switch alone, with its margins back.
+        let largest = SwitchRowFit.make(width: 331, words: 184)
+        #expect(largest.margin == 16 && !largest.props)
+        // It always fits what it has, unless even the narrowest doesn't.
+        for width in stride(from: CGFloat(270), through: 640, by: 7) {
+            for words in stride(from: CGFloat(80), through: 260, by: 9) {
+                let fit = SwitchRowFit.make(width: width, words: words)
+                let used = words + SwitchRowFit.parts + 4 * fit.margin + (fit.props ? SwitchRowFit.props : 0)
+                #expect(used <= width || (!fit.props && fit.margin == SwitchRowFit.margins.lowerBound))
+            }
+        }
+        let unknown = SwitchRowFit.make(width: 0, words: 136)   // not measured yet
+        #expect(unknown.margin == 16 && unknown.props)
+    }
+}
+
 /// The iPad's doors: the works get the height the rest leaves, and the fridge ends at the counter.
 struct PadDoorPlanTests {
     /// The note 118, the foot 57 (open: 210), the works anything between 300 and 620.
@@ -558,6 +583,7 @@ struct TitleRowFitTests {
         // The name only costs the magnets a little; without it they start big again.
         #expect(steps[firstWithout - 1].magnets >= 0.75 && steps[firstWithout].magnets > steps[firstWithout - 1].magnets)
         #expect(steps.map(\.id) == Array(steps.indices))
+        #expect(steps.count == 10 && TitleRowFit.alone.count == 7)   // HomeTitleRow writes them out
     }
 
     private func width(_ text: String, _ font: String, _ size: CGFloat) -> CGFloat {

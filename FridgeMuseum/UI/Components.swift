@@ -69,28 +69,39 @@ struct MagnetLetters: View {
         }
     }
 
+    /// The pieces are written out: this is one of the title row's choices (HomeTitleRow), and those must do without ForEach.
     var body: some View {
-        let zh = AppLanguage.isCJK
-        let tile: CGFloat = 40 * scale
-        HStack(spacing: (zh ? 4 : 6) * scale) {
-            ForEach(pieces) { piece in
-                Text(verbatim: piece.text)
-                    .font(.fmDisplay((zh ? 26 : 21) * scale, relativeTo: .largeTitle))
-                    .foregroundStyle(piece.ink)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(minWidth: zh ? tile : nil, minHeight: zh ? tile : 34 * scale)
-                    .padding(.horizontal, zh ? 0 : 9 * scale)
-                    .background {
-                        RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
-                            .fill(Color.black.opacity(0.14)).offset(y: 2.5 * scale)
-                        RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).fill(piece.color)
-                    }
-                    .rotationEffect(.degrees(piece.angle))
+        let pieces = self.pieces   // 5 in Chinese, 6 in Japanese, 3 in English
+        HStack(spacing: (AppLanguage.isCJK ? 4 : 6) * scale) {
+            magnet(pieces[0])
+            magnet(pieces[1])
+            magnet(pieces[2])
+            if pieces.count > 4 {
+                magnet(pieces[3])
+                magnet(pieces[4])
             }
+            if pieces.count > 5 { magnet(pieces[5]) }
         }
         .fixedSize()
         .dynamicTypeSize(.large)   // a sign: its magnets don't grow with the text, so neither do the letters on them
+    }
+
+    private func magnet(_ piece: Piece) -> some View {
+        let zh = AppLanguage.isCJK
+        let tile: CGFloat = 40 * scale
+        return Text(verbatim: piece.text)
+            .font(.fmDisplay((zh ? 26 : 21) * scale, relativeTo: .largeTitle))
+            .foregroundStyle(piece.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: zh ? tile : nil, minHeight: zh ? tile : 34 * scale)
+            .padding(.horizontal, zh ? 0 : 9 * scale)
+            .background {
+                RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
+                    .fill(Color.black.opacity(0.14)).offset(y: 2.5 * scale)
+                RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).fill(piece.color)
+            }
+            .rotationEffect(.degrees(piece.angle))
     }
 }
 

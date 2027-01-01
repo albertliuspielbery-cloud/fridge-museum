@@ -84,18 +84,18 @@ struct Placard: View {
     /// Round 3 (T6): a line with “ · ” in it stays whole when it fits on one line; otherwise each part gets a line of
     /// its own, without the dot — no lone “·” at a line's end, no date dropping under half a medium (「蠟筆、紙 ·」
     /// ／「2026/02/20」 → 「蠟筆、紙」／「2026/02/20」). VoiceOver reads the whole line either way.
+    /// Round 4: one Text with line breaks, not a ForEach of the parts. While something animates SwiftUI lays out on a
+    /// background thread; when a print that changed its size made this line too long, it built the second choice there,
+    /// and the ForEach's closure — main thread only — stopped the app (LayoutThreadRuleTests).
     @ViewBuilder private func lineView(_ line: String) -> some View {
         let parts = Self.parts(of: line)
         if parts.count > 1 {
             ViewThatFits(in: .horizontal) {
                 Text(verbatim: line).lineLimit(1)
-                VStack(alignment: .leading, spacing: lineGap) {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        Text(verbatim: part).lineLimit(2)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: line))
+                Text(verbatim: parts.joined(separator: "\n"))
+                    .lineSpacing(FMFont.relaxedLineSpacing + lineGap)
+                    .lineLimit(parts.count * 2)
+                    .accessibilityLabel(Text(verbatim: line))
             }
         } else {
             Text(verbatim: line).lineLimit(2)
