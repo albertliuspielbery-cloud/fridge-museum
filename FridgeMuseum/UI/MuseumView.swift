@@ -752,7 +752,7 @@ struct MuseumView: View {
                             }
                             .opacity(selecting && !isSelected ? 0.8 : 1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PaperPressStyle())
                     .hoverEffect(.lift)  // iPad pointer
                     .overlay(alignment: .topTrailing) {
                         if mode == .large && !selecting {

@@ -11614,6 +11614,23 @@
           }
         }
       }
+    },
+    "四個角可能不準，到「裁切」拖一下。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The corners may be a little off. You can drag them in “Crop.”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四隅が少しずれているかもしれません。「切り取り」で直せます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

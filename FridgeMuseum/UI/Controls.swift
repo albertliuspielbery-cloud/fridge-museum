@@ -194,6 +194,21 @@ struct KnobPressStyle: ButtonStyle {
     }
 }
 
+/// An artwork on the fridge or the museum wall (round 4): a finger presses the paper. It shrinks to 97 % and springs
+/// back when let go (`.plain` only dimmed it); with Reduce Motion it dims and nothing moves. The print, its tape and its
+/// placard move as one. Nothing moves until a finger is down, so screenshots (DemoMode) stay still.
+struct PaperPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        return configuration.label
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .animation(pressed || reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.35, bounce: 0.35), value: pressed)
+    }
+}
+
 /// Small pill on a cream surface (復原一筆 / 清除所有筆刷 / 重新自動找四角).
 struct SoftPillStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled

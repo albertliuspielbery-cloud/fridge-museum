@@ -363,6 +363,7 @@ struct ArtworkDetailView: View {
             }
             .aspectRatio(printAspect, contentMode: .fit)
         }
+        .modifier(PrintLanding())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(artwork.placardTitle), \(artwork.kind.title)"))
         .accessibilityAddTraits(.isImage)
@@ -456,6 +457,24 @@ struct ArtworkDetailView: View {
     private var shareImage: Image {
         if let display { return Image(uiImage: display) }
         return Image("bibi-proud")
+    }
+}
+
+// MARK: The print lands
+
+/// Opening the page (round 4): the print settles onto the door as if it had just been pressed there, from 103 % to its
+/// size, once a visit — coming back from the editor doesn't repeat it. It starts while the page is still sliding in and
+/// ends with it. Only the scale is animated, not the picture arriving or the card's size; with Reduce Motion, and in
+/// screenshots, the print is simply there.
+private struct PrintLanding: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var landed = false
+
+    func body(content: Content) -> some View {
+        let lifted = !landed && BibiMotion.isAllowed(reduceMotion: reduceMotion)
+        content
+            .animation(.spring(duration: 0.35, bounce: 0.25).delay(0.15)) { $0.scaleEffect(lifted ? 1.03 : 1) }
+            .onAppear { landed = true }
     }
 }
 

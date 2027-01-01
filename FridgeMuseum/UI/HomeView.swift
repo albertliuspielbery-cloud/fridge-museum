@@ -382,7 +382,7 @@ struct HomeView: View {
                 FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PaperPressStyle())
             .hoverEffect(.lift)  // iPad pointer
             .doorPiece(.work(aspect: a.aspectRatio))
         }
@@ -529,7 +529,7 @@ struct HomeView: View {
                        placardLeast: 200 * textScale)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaperPressStyle())
         .hoverEffect(.lift)
     }
 
@@ -539,7 +539,7 @@ struct HomeView: View {
                        placardLeast: 122 * textScale)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaperPressStyle())
         .hoverEffect(.lift)
     }
 

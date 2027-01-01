@@ -1085,7 +1085,7 @@ struct EditView: View {
     /// 1.6 冰冰動畫: the first finished preview of a capture is on screen and calls for a hop. Counted into `hintHop`
     /// in the very render where the ready message appears, so Bibi hops once instead of bouncing for the new text first.
     private var hopIsDue: Bool {
-        model.output != nil
+        model.output != nil && !cornersUnsure
             && BibiMotion.hopsWhenReady(isKept: artwork.isKept, notes: model.notes, alreadyHopped: hoppedForReady)
     }
 
@@ -1150,6 +1150,10 @@ struct EditView: View {
         BibiMotion.joinHint(hintMessage, extras: hintExtras, cjk: AppLanguage.isCJK)
     }
 
+    /// A hand-held photo whose found corners don't sit on the paper's edges, with nothing better found (PaperEdgeCheck,
+    /// round 4): the hint line says where to drag them. Gone once a corner is dragged (then the corners are the parent's).
+    private var cornersUnsure: Bool { model.recipe.kind == .flat && model.result?.cornersUnsure == true }
+
     /// 1.6 冰冰動畫: the hint line is 「冰冰正在整理這張作品…」 (no preview yet) — Bibi stays still meanwhile.
     private var hintIsWaiting: Bool {
         tool != .crop && tool != .brush && model.output == nil
@@ -1178,6 +1182,7 @@ struct EditView: View {
         default:
             if model.output == nil { t = String(localized: "冰冰正在整理這張作品，請稍等一下。") }
             else if pickingParts { t = String(localized: "點一下要留下或拿掉的部分，至少要留一個。") }
+            else if cornersUnsure, !compare { t = String(localized: "四個角可能不準，到「裁切」拖一下。") }
             else if model.isAutoTurned, !artwork.isKept, model.notes.first != .paperNotFound {
                 t = String(localized: "已自動轉正，不對的話到「裁切」轉一下。")
             }
