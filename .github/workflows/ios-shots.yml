@@ -27,7 +27,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-shots
+  group: ios-shots-26-x27-type-lab
   cancel-in-progress: true
 
 jobs:
@@ -114,7 +114,7 @@ jobs:
             for f in *.png; do echo "- [$f]($f)"; done
           } > README.md
           git init -q
-          OUT=ci-shots; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
+          OUT=ci-shots-26-x27-type-lab; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
           git checkout -q -b "$OUT"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
