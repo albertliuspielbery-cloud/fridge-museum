@@ -18,9 +18,12 @@ struct KindLabels: Sendable, Equatable {
 
     /// Label → confidence (0…1); labels under `floor` are left out.
     let scores: [String: Double]
+    /// How long Vision took (diagnostics: the scores card).
+    let milliseconds: Double?
 
-    init(_ scores: [String: Double]) {
+    init(_ scores: [String: Double], milliseconds: Double? = nil) {
         self.scores = scores.filter { $0.value >= Self.floor }
+        self.milliseconds = milliseconds
     }
 
     static let floor = 0.01

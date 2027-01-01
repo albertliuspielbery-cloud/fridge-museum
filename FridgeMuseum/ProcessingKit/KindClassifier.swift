@@ -162,6 +162,8 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// fix/kind-labels: Vision's labels for the photo, best first (`KindLabels.exported`) — when the cues used them, and
     /// always with the test tools on. Older exports don't have them.
     var labels: [KindLabels.Label]?
+    /// …and how long Vision took for them (the first photo also loads its model).
+    var labelMilliseconds: Double?
 
     /// The diagnostics card's lines (plain ASCII-ish, no localization: owner's test tool).
     var lines: [String] {
@@ -249,7 +251,8 @@ struct KindScores: Sendable, Equatable, Encodable {
         if let labels {
             let l = KindLabels(Dictionary(labels.map { ($0.name, $0.score) }, uniquingKeysWith: max))
             let top = labels.prefix(6).map { String(format: "%@ %.2f", $0.name, $0.score) }.joined(separator: ", ")
-            out.append(String(format: "labels craft %.2f flat %.2f · ", l.craft, l.flat) + (top.isEmpty ? "none" : top))
+            let time = labelMilliseconds.map { String(format: " · %.0f ms", $0) } ?? ""
+            out.append(String(format: "labels craft %.2f flat %.2f%@ · ", l.craft, l.flat, time) + (top.isEmpty ? "none" : top))
         }
         return out
     }
@@ -1146,7 +1149,10 @@ enum KindClassifier {
                           labels: KindLabels? = nil, scores: KindScores = KindScores()) -> KindSuggestion {
         var s = scores
         s.foreground = foreground
-        if let labels { s.labels = labels.exported }
+        if let labels {
+            s.labels = labels.exported
+            s.labelMilliseconds = labels.milliseconds
+        }
         if let paper {
             s.paper = paper.isGuess ? "guess" : paper.method.rawValue
             s.paperArea = paper.isGuess ? 0 : paper.quad.area

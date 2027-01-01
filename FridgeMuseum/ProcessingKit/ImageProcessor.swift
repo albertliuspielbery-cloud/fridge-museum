@@ -377,7 +377,10 @@ actor ImageProcessor {
     /// the scores card and the JSON export — so an exported photo can be judged again offline, as either kind.
     func withAllCues(_ scores: KindScores, id: UUID, originalData: Data) -> KindScores {
         var s = scores
-        if s.labels == nil { s.labels = imageLabels(id: id, originalData: originalData)?.exported }
+        if s.labels == nil, let labels = imageLabels(id: id, originalData: originalData) {
+            s.labels = labels.exported
+            s.labelMilliseconds = labels.milliseconds
+        }
         if s.foreground == nil, let fg = foregroundMask(id: id, data: originalData) {
             let detection = detectPaperSync(id: id, data: originalData)
             s.foreground = ForegroundCues.measure(alpha: fg.alpha, width: fg.width, height: fg.height, instances: fg.instances,

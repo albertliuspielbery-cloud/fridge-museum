@@ -178,6 +178,8 @@ struct KindLabelTests {
         #expect(s.scores.labels?.first == KindLabels.Label(name: "toy", score: 0.88))
         #expect(s.scores.lines.contains { $0.hasPrefix("labels craft 0.88 flat 0.03 · toy 0.88, blocks 0.86") })
         #expect(!S.cues(.flat, S.middle1, nil).scores.lines.contains { $0.hasPrefix("labels") })
+        let timed = S.cues(.flat, S.middle1, KindLabels(["toy": 0.9], milliseconds: 21.4))
+        #expect(timed.scores.lines.contains("labels craft 0.90 flat 0.00 · 21 ms · toy 0.90"))
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fm-labels-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

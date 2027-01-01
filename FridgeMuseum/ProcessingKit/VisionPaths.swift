@@ -97,9 +97,11 @@ enum VisionPaths {
         let request = VNClassifyImageRequest()
         request.revision = VNClassifyImageRequestRevision2
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
+        let start = Date()
         do { try handler.perform([request]) } catch { return nil }
         guard let results = request.results, !results.isEmpty else { return nil }
-        return KindLabels(Dictionary(results.map { ($0.identifier, Double($0.confidence)) }, uniquingKeysWith: max))
+        return KindLabels(Dictionary(results.map { ($0.identifier, Double($0.confidence)) }, uniquingKeysWith: max),
+                          milliseconds: Date().timeIntervalSince(start) * 1000)
         #endif
     }
 }
