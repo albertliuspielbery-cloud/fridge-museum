@@ -444,7 +444,7 @@ struct StandsOnCounterTests {
         let view = StandsOnCounter(height: counter) {
             Color.clear.frame(minHeight: least, idealHeight: ideal, maxHeight: most)
         }
-        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: CGFloat.infinity)).height
+        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 5000)).height
     }
 
     @Test func theFridgeIsAsTallAsTheWayDownToTheCounter() {
