@@ -238,6 +238,7 @@ enum KindClassifier {
     static func looksLikeObjectOnTable(paper:foreground:) -> Bool                      // flat, detector outline (below)
     static func looksLikeObjectAcrossOutline(paper:foreground:) -> Bool                // flat, outline half on an object
     static func needsImageCues(_:) -> Bool; static func combine(depth:cues:) -> KindSuggestion
+    static func outlineSize(…), levelSurface(…), findTable(…), isTable(_:)            // tables: see 1.6, fix/kind-tables
 }
 struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument?
                         func overlap(quadArea:) -> (outside, uncovered)? }   // from IoU + both areas
@@ -416,7 +417,8 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
 - Table top: an untrusted outline floating ≥ `tableTopHeight` 15 cm is furniture when it runs off the photo (`highAtEdge`
   ≥ `tableTopEdge` 50 %: only part of it shows — as in round 6, whatever its visible size); else, with a real size: no
   table under `tableTopSpan` 40 cm (a cardboard-box craft ~30 cm; 50 before the re-review: a 55 × 40 cm children's table read 20 % short is ~42 cm), a table from 40 cm when it covers ≥ `tableTopArea`
-  40 % (round 6), and under 40 % only from `tableTopBigSpan` 65 cm (`KindScores.tableTopBySize`; 55–60 cm box crafts
+  40 % (round 6), and under 40 % only from `tableTopBigSpan` 65 cm (75 since fix/kind-tables, which also tells tables by
+  their height, below; `KindScores.tableTopBySize`; 55–60 cm box crafts
   measure 53–58 cm and stay crafts as in 1.5, a whole 70 × 45 cm coffee table ~68 cm); without a real size, round 6's
   area rule. `KindScores.outlineLong` / `outlineShort` (card: "outline floats ~27.7cm, ~95×74cm, furniture-sized → a
   table top…", "(by size)" for `tableTopBySize`, or "outline ~28×28cm under 40cm → no table" / "under 65cm"). A 16–20 cm
@@ -431,6 +433,42 @@ the port with 2069f8d's rules; `KindRealDataTests.Round6Scene` / `KindRound6Test
   review of 1.6). Its confidence is unchanged, so `needsImageCues` stays false for a drawing on a coffee table.
 - Offline: `tools/kind_port/run_real.py` runs the port on the owner's exported originals (HEIC + `-capture.json`,
   `heic_depth.py` reads the auxiliary depth image and its XMP float range), with the JSON's outline and foreground cues.
+
+fix/kind-tables (`KindV17Tests`, `tools/kind_port/check.py` "fix/kind-tables", rooms with real legs and sides:
+`synth.Room`): a whole 55–63 cm children's table in the photo was a 45 cm tall object, and the drawing on it was switched
+to 勞作 — with the detector's outline on the table top, on the drawing (an A4 sheet is < 5 % of the photo from standing
+height: the middle decides; an 八開 sheet's ring is mostly the floor), Vision's on the drawing, or none.
+- `KindClassifier.levelSurface(_:points:floor:focal:fill:) -> LevelSurface?`: the plane most of the readings at `points` lie
+  on, grown over every connected reading on it (a drawing on a table: the whole top). `long` / `short` (metres, the
+  rectangle with the same second moments; readings weighted by z³), `height` — straight up from `floor` (relief / |n|,
+  n = the floor's normal through the lens; `objectTopHeight` is along the ray: a 25 cm box seen at 45° reads 36 cm there) —,
+  `on` (its readings), `over` (1: on it, or in the space straight above the smallest rectangle around it, strips as thin as
+  a vertical thing's crossing of the plane left out), `solid` (`solidShare`). nil: no plane, > 20° off the floor
+  (`surfaceLevel`), not metric, or filling < `surfaceFill` 40 % of its rectangle.
+- `solidShare`: points 50 % and 70 % of the way from that top down to the floor, in the photo beside it (two cells clear of
+  its edge): the share whose readings stand above the floor. Tables 0–0.39 (the floor shows, but for the legs), boxes
+  0.97–1; nil under 40 readings (looking down by more than about 70°).
+- `isTable`: shaped like a table (`LevelSurface.isTableShaped`) — ≥ `tallTableHeight` 32 cm high, ≥ `tallTableSpan` 38 cm long
+  (table tops stand 42–52 cm off the floor, box crafts of that size 20–25 cm; both read up to 20 % off) and ≥ `tallTableShape`
+  2/3 of its height long (tables 0.79 and up; the flat top of a cardboard castle that hides the children's table under it
+  0.49–0.63, a 40 × 30 × 60 cm robot 0.67) —; ≥ `tableTopHeight` 15 cm and ≥ `tableTopBigSpan` 75 cm (was 65: a 60 × 45 cm box
+  read 20 % long is 70–72 cm); or open underneath (`solid` ≤ `openSides` 0.5) and ≥ `tableTopOpenSpan` 65 cm, or ≥
+  `lowTableHeight` 20 cm high and ≥ 38 cm long. `findTable`: the same, or the larger, lower table the found top stands on (a
+  flat-topped 40 cm craft on a children's table).
+- `classify`: `evaluate` reports such a table (`TableFinder`: the outline's readings when the outline floats ≥ 15 cm, else
+  the largest high object of the region) without changing its verdict. Only when that verdict is a craft, the outline is
+  judged again `on:` the table — its readings are the plane; only things ≥ 50 % above it count (`tallestInside`) —, never
+  surer than before, never flat (`onTable`, no verdict). `middle(_:outline:…)` does the same where the middle of the photo
+  is the answer (no outline, a rejected one, one < 5 %: that one is judged on the table too, and when it lies flat there
+  something tall elsewhere on the table only asks). The `outlineDisagrees` cross-check keeps the plain `evaluate`.
+  So the rule only takes crafts away: no switch and no flat verdict 1.6.0 didn't have (except by the 65 → 75 cm change).
+- `boxOrTable` (craft 0.6, asks; not on a Vision outline): nothing stands on the top, but it may be a craft all the same —
+  `solid` ≥ `solidSides` 0.85 (a big box, or a chest), an open top not shaped like a table (20–32 cm high: a folding table,
+  or a box open to the front; or too narrow for its height: a high stool), or something big right beside it
+  (`KindScores.besideTable` ≥ `besideShare` 0.5: a big craft hiding the corner it stands on, or a child).
+- `KindScores.tableHeight` / `tableLong` / `tableShort` / `tableSolid` / `tableInMiddle` / `besideTable`; card: "table ~45cm
+  high, ~60×41cm, sides 16% solid, under the outline → judged on it". `tableTopHeight` (the render looks for the sheet on
+  the outline: `sheetOnTable`) is set when outline and top overlap ≥ `outlineIsTable` 0.6, not for a sheet lying on a table.
 
 Classifier (fractions of the distance to the table; ≈ 3.5 mm per 1 % at 35 cm): subject = the paper outline when found,
 else the photo minus a 12 % margin; table = robust plane on a ring around the subject (all readings when the ring is

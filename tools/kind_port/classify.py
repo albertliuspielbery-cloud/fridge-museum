@@ -84,10 +84,45 @@ TABLE_TOP_SPAN = 0.40
 # review of 1.6: an outline under TABLE_TOP_AREA that doesn't run off the photo is a table top only from this real
 # longer side (55–60 cm box crafts measure ~53–58 cm and were crafts in 1.5; a whole 70 x 45 cm coffee table ~68 cm);
 # the middle-of-photo cross-check stays on every table top (coordinator's call)
-TABLE_TOP_BIG_SPAN = 0.65
+# (0.65 in 1.6.0; fix/kind-tables: a 60 x 45 cm box read 20 % long is 70-72 cm. Between the two only what is seen to be
+# open underneath is a table: TABLE_TOP_OPEN_SPAN, OPEN_SIDES)
+TABLE_TOP_BIG_SPAN = 0.75
+TABLE_TOP_OPEN_SPAN = 0.65
+OPEN_SIDES = 0.5
+# fix/kind-tables: a whole children's table (55-63 cm) in the photo, from standing height, was a 45 cm tall object: its
+# drawing switched to craft -- whatever the outline was (the table top, the drawing, none). A table is told from a
+# cardboard-box craft of its size (20-25 cm tall) by how high its top is: `level_surface` = the level surface under the
+# outline (or the top of the big thing in the middle of the photo), from TALL_TABLE_SPAN and TALL_TABLE_HEIGHT --
+# straight up from the floor, not along the ray (a 25 cm box seen at 45 degrees is 36 cm along the ray). A 42 cm table
+# read 20 % short is 33.6 cm, a 25 cm box read 20 % long 30 cm; 55 cm read 20 % short is 44 cm, less its blurred edges
+TALL_TABLE_HEIGHT = 0.32
+TALL_TABLE_SPAN = 0.38
+# ...and at least this long for its height (a ratio: depth's scale doesn't matter), unless it is seen to be open underneath:
+# tables are 0.79 (a 60x40 cm desk 76 cm high) and up, children's tables 1.06; the flat top of a cardboard castle on a
+# children's table (it hides the table when seen from above) 0.49-0.63, a 40x30x60 cm cardboard robot 0.67
+TALL_TABLE_SHAPE = 2 / 3
+# ...parallel to the floor (within 20 degrees), filling this much of its rectangle (not a thin band of something curved)
+SURFACE_LEVEL = math.cos(math.radians(20))
+SURFACE_FILL = 0.4
+# ...(under something big standing on it: most of it is hidden)
+HIDDEN_FILL = 0.2
+# ...the outline is that table's top when they overlap this much (intersection / union), else a sheet lying on it
+OUTLINE_IS_TABLE = 0.6
+# a table is open underneath, a big box (also >= 32 cm tall) is not: where at least this share of the readings below
+# the near side of such a top (`solidShare`) is a side going down, not the floor, the photo is asked about (tables
+# 0.02-0.31, with storage bins or a chair in front up to 0.84; boxes 0.98-1)
+SOLID_SIDES = 0.85
+# ...and a lower top (20-32 cm) of a box craft's size that is seen to be open underneath (<= OPEN_SIDES) is a low folding
+# table -- or a box craft open to the front: asked about too, not switched
+LOW_TABLE_HEIGHT = 0.20
+# ...and so is a big thing right beside such a top (its readings at least this share of the top's, all of it in the photo):
+# a big craft that hides the corner it stands on, or a child next to the table
+BESIDE_TABLE = 0.5
 ASSUMED_FOCAL = 24 * 1.25 / 43.27
-# port only (check.py's "as in 1.5" runs): no real size (the area rule), 1.5's action()
+# port only (check.py's "as in 1.5" / "as in 1.6.0" runs): 1.5: no real size (the area rule), 1.5's action(); 1.6.0: no
+# level surface
 V15_TABLE_RULE = False
+V16_TABLE_RULE = False
 CENTER_MARGIN = 0.12
 BEHIND = -0.25
 FAR_FACTOR = 2.0
@@ -250,10 +285,153 @@ def outline_size(m, quad, subject, focal):
     return max(a, b), min(a, b)
 
 
-def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
+def plane_normal(p, w, h, focal):
+    """KindClassifier.planeNormal: a disparity plane as n.P = 1 in camera space (metres); 1 / |n| is the camera's
+    distance from it (its height above a floor)."""
+    L = float(max(w, h))
+    return p[0] * focal / (w / L), p[1] * focal / (h / L), p[2]
+
+
+def level_surface(m, seeds, floor, focal, fill=None):
+    """KindClassifier.levelSurface: the flat surface most of the readings at `seeds` lie on, grown over every reading on
+    it that is connected to them (a drawing on a table: the whole table top). `long` and `short`: the rectangle with the
+    same second moments, in metres; `height`: how high it lies above `floor`, straight up (the median); `on`: its
+    readings; `over`: 1 where a reading lies on it or in the space straight above the smallest rectangle around it (what
+    stands on a table, also where it hides a corner of it). None: no plane, not metric, not parallel to `floor`, or not
+    a solid surface."""
+    w, h = m.w, m.h
+    seeds = [int(i) for i in seeds]
+    f = fit(m, seeds)
+    if f is None or not focal or focal <= 0:
+        return None
+    n0, n = plane_normal(floor, w, h, focal), plane_normal(f['plane'], w, h, focal)
+    l0, l1 = math.sqrt(sum(a * a for a in n0)), math.sqrt(sum(a * a for a in n))
+    if not (l0 > 0 and l1 > 0) or sum(a * b for a, b in zip(n0, n)) < SURFACE_LEVEL * l0 * l1:
+        return None
+    rel = relief(m, f['plane'])
+    band = np.float32(max(3 * f['noise'], TOL))
+    flat = np.isfinite(rel) & (np.abs(rel) < band)
+    seen = np.zeros(w * h, dtype=bool)
+    st = []
+    for i in seeds:
+        if flat[i] and not seen[i]:
+            seen[i] = True
+            st.append(i)
+    while st:
+        p = st.pop()
+        x, y = p % w, p // w
+        for q, ok in ((p - 1, x > 0), (p + 1, x < w - 1), (p - w, y > 0), (p + w, y < h - 1)):
+            if ok and flat[q] and not seen[q]:
+                seen[q] = True
+                st.append(q)
+    idx = np.nonzero(seen)[0]
+    if len(idx) < MINPTS:
+        return None
+    L = float(max(w, h))
+    ax, ay = w / L, h / L
+    ii = np.arange(w * h)
+    xs, ys = ((ii % w) + 0.5) / w, ((ii // w) + 0.5) / h
+    rx, ry = (xs - 0.5) * ax / focal, (ys - 0.5) * ay / focal           # each pixel's ray: X/Z, Y/Z
+    d = pdisp(f['plane'], xs, ys)
+    if not (np.all(d[idx] > 0) and np.all(1 / d[idx] >= 0.05) and np.all(1 / d[idx] <= 10)):
+        return None
+    z = 1 / d[idx]
+    # two axes in the plane; a reading's share of the surface's real area goes with z^3
+    u0 = [a / l1 for a in n]
+    e1 = [1 - u0[0] * u0[0], -u0[0] * u0[1], -u0[0] * u0[2]]
+    k = math.sqrt(sum(a * a for a in e1))
+    if not k > 0:
+        return None
+    e1 = [a / k for a in e1]
+    e2 = [u0[1] * e1[2] - u0[2] * e1[1], u0[2] * e1[0] - u0[0] * e1[2], u0[0] * e1[1] - u0[1] * e1[0]]
+    u = z * (rx[idx] * e1[0] + ry[idx] * e1[1] + e1[2])
+    v = z * (rx[idx] * e2[0] + ry[idx] * e2[1] + e2[2])
+    wt = z * z * z
+    W = float(wt.sum())
+    mu, mv = float((wt * u).sum()) / W, float((wt * v).sum()) / W
+    uu, vv = float((wt * (u - mu) ** 2).sum()) / W, float((wt * (v - mv) ** 2).sum()) / W
+    uv = float((wt * (u - mu) * (v - mv)).sum()) / W
+    disc = math.sqrt(max(0.0, (uu - vv) * (uu - vv) / 4 + uv * uv))
+    long_ = math.sqrt(12 * ((uu + vv) / 2 + disc))
+    short = math.sqrt(12 * max(0.0, (uu + vv) / 2 - disc))
+    area = W * l1 * (ax / w / focal) * (ay / h / focal)
+    if not (long_ > 0 and short > 0) or area < (SURFACE_FILL if fill is None else fill) * long_ * short:
+        return None
+    up = np.sort(1 - pdisp(floor, xs[idx], ys[idx]) * z)
+    # the space straight above the smallest rectangle around it (turned in steps of 2 degrees), thin strips left out (a
+    # chair's back beside the table is on its plane where it passes the table's height): moving along the normal changes
+    # neither coordinate
+    strip = max(1, int(math.floor(float(band) * focal * L / 2 + 0.5)))      # (about half of what such a strip is wide)
+    core = morph(morph(seen.astype(np.uint8), w, h, strip, False), w, h, strip, True)[idx] != 0
+    if not np.any(core):
+        return None
+    best = None
+    for k in range(45):
+        c, s_ = math.cos(k * math.pi / 90), math.sin(k * math.pi / 90)
+        a, b = u[core] * c + v[core] * s_, v[core] * c - u[core] * s_
+        box = (float(a.min()), float(a.max()), float(b.min()), float(b.max()), c, s_)
+        size = (box[1] - box[0]) * (box[3] - box[2])
+        if best is None or size < best[0]:
+            best = (size, box)
+    a0, a1, b0, b1, c, s_ = best[1]
+    ok = np.isfinite(rel) & (rel > -band)
+    zz = np.where(ok, 1 / np.where(ok, m.d.astype(float), 1.0), 0.0)
+    pu, pv = zz * (rx * e1[0] + ry * e1[1] + e1[2]), zz * (rx * e2[0] + ry * e2[1] + e2[2])
+    a, b = pu * c + pv * s_, pv * c - pu * s_
+    over = ok & (a >= a0) & (a <= a1) & (b >= b0) & (b <= b1)
+    height = float(up[len(up) // 2]) / l0
+    return dict(long=long_, short=short, height=height, on=idx, over=(over | seen).astype(np.uint8),
+                solid=solid_share(m, seen, z, rx[idx], ry[idx], floor, n0, l0, height, ax / focal, ay / focal))
+
+
+def solid_share(m, seen, z, rx, ry, floor, n0, l0, height, sx, sy):
+    """KindClassifier.solidShare: what is straight below a level surface (its readings `seen`, at z along their rays),
+    where its near side lets us look: points 50 % and 70 % of the way down to the floor, in the photo beside it (two
+    cells clear of its edge). The share of their readings that stand above the floor (a box's side) -- under a table the
+    floor shows, but for its legs. None when too few can be seen (from straight above)."""
+    w, h = m.w, m.h
+    near = morph(seen.astype(np.uint8), w, h, 2, True)
+    total = solid = 0
+    for f in (0.5, 0.7):
+        drop = f * height / l0
+        X, Y, Z = rx * z + drop * n0[0], ry * z + drop * n0[1], z + drop * n0[2]
+        ok = Z > 0
+        px = np.floor((0.5 + X[ok] / Z[ok] / sx) * w).astype(int)
+        py = np.floor((0.5 + Y[ok] / Z[ok] / sy) * h).astype(int)
+        ok = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+        j = py[ok] * w + px[ok]
+        j = j[(near[j] == 0) & valid(m.d[j])]
+        up = (1 - pdisp(floor, (j % w + 0.5) / w, (j // w + 0.5) / h) / m.d[j].astype(float)) / l0
+        total += len(j)
+        solid += int(np.sum(up >= 0.5 * (1 - f) * height))
+    return solid / total if total >= 40 else None
+
+
+def table_shaped(t):
+    """LevelSurface.isTableShaped: table-high, and as long as a table of that height is."""
+    return t['height'] >= TALL_TABLE_HEIGHT and t['long'] >= max(TALL_TABLE_SPAN, TALL_TABLE_SHAPE * t['height'])
+
+
+def is_table(t):
+    """KindClassifier.isTable: a level surface that is furniture -- shaped like a table (`table_shaped`); any other one (from
+    TABLE_TOP_HEIGHT) from TABLE_TOP_BIG_SPAN, or, when it is seen to be open underneath, from TABLE_TOP_OPEN_SPAN or (from
+    LOW_TABLE_HEIGHT) from TALL_TABLE_SPAN."""
+    if t is None or t['height'] < TABLE_TOP_HEIGHT:
+        return False
+    if table_shaped(t) or t['long'] >= TABLE_TOP_BIG_SPAN:
+        return True
+    return t['solid'] is not None and t['solid'] <= OPEN_SIDES and (
+        t['long'] >= TABLE_TOP_OPEN_SPAN or (t['height'] >= LOW_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN))
+
+
+def evaluate(m, quad, base, trusted=True, on_top=False, focal=None, found=None, table=None):
+    """KindClassifier.evaluate. `found` (a list): gets the table the outline floats with, or that stands in the middle
+    of the photo, when there is one (`is_table`); the verdict itself doesn't know about it. `table` (a level_surface):
+    the outline lies on it, or (no outline) what stands on it is the subject; its readings are the plane, and only things
+    mostly above it count."""
     w, h, n = m.w, m.h, m.w * m.h
     s = dict(base)
-    subject = subject_mask(w, h, quad)
+    subject = subject_mask(w, h, quad) if quad is not None or table is None else table['over'].copy()
     s['region'] = 'center' if quad is None else 'quad'
     sc0 = int(subject.sum())
     if sc0 < 40:
@@ -277,12 +455,15 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
         # 12/10 round 6: the outline is a table top — its own readings are the plane
         pts = [i for i in np.nonzero(subject != 0)[0] if not (valid(m.d[i]) and m.d[i] < far_cut)]
         s['planeSource'] = 'top'
+    if table is not None:
+        pts = [int(i) for i in table['on']]
+        s['planeSource'] = 'top'
     f = fit(m, pts)
     if f is None:
         return unsure('noPlane', s)
     inl = f['inliers']
     weak = False
-    if quad is None and inl < MIN_INL:
+    if quad is None and table is None and inl < MIN_INL:
         # 12/9 card C: a tall object in the middle leaves the table only part of the margin, with the room behind it
         # in the rest: fit the table on the lower half of the margin (the near table in an upright photo).
         lower = [i for i in pts if ((i // w) + 0.5) / h >= LOWER_FROM]
@@ -363,9 +544,15 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
             inS[L] += 1
     atEdge = [False] * (cnt + 1)
     split = [False] * (cnt + 1)
+    onTable = None if table is None else np.bincount(lab[(highAll != 0) & (table['over'] != 0)], minlength=cnt + 1)
+    s['besideTable'] = 0.0
     for k in range(1, cnt + 1):
         joined = not touches(cc, k) and touches(plain, plainOf[k])
         atEdge[k] = touches(cc, k) or (joined and inS[k] < SPLIT_MIN_SHARE * total)
+        if onTable is not None and onTable[k] < TALLEST_INSIDE * cc['area'][k]:
+            atEdge[k] = True                             # stands beside the table (a chair's back, a child)
+            if not touches(cc, k):
+                s['besideTable'] = max(s['besideTable'], cc['area'][k] / len(table['on']))
         split[k] = joined and not atEdge[k]
     peak = [0.0] * (cnt + 1)
     hc = ec = 0
@@ -446,6 +633,21 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
     tallPeak = s['peak'] >= 0.10 and s['obj'] >= 0.008
     s['objectTop'] = False
     objtop_unsure = False
+    if found is not None:
+        # fix/kind-tables: a table with the outline on it (the whole outline floats: the ring is the floor), or the big
+        # thing standing in the region
+        z = 1 / dtab if dtab > 0 else None
+        floats = s['p50'] * z if quad is not None and z is not None and 0.05 <= z <= 10 else 0.0
+        t = None
+        if floats >= TABLE_TOP_HEIGHT:
+            t = find_table(m, np.nonzero(subject)[0], f['plane'], focal)
+        elif tallArea or tallPeak:
+            t = find_table(m, np.nonzero(lab == largest)[0], f['plane'], focal)
+        if t is not None:
+            t['floats'] = floats
+            both = int(np.sum((t['over'] != 0) & (subject != 0)))
+            t['outline'] = both / max(1, int(t['over'].sum()) + int(subject.sum()) - both)
+            found.append(t)
     if quad is not None and not trusted and s['raised'] >= OBJTOP_RAISED:
         z = 1 / dtab if dtab > 0 else None
         if z is not None and 0.05 <= z <= 10:
@@ -455,7 +657,7 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
             s['objectTop'] = True
             objtop_unsure = True
         h = s.get('objectTopHeight')
-        if h is not None and h >= TABLE_TOP_HEIGHT:
+        if h is not None and h >= TABLE_TOP_HEIGHT and table is None:
             # 12/10 round 6: furniture-sized — a table top (the floor is the ring), not an object's top. 1.6: by its
             # real size (TABLE_TOP_SPAN) when known; running off the photo still counts; else the old area rule
             size = None if V15_TABLE_RULE else outline_size(m, quad, subject, focal)
@@ -493,7 +695,8 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
                 return verdict('flat', 0.6, 'fold')
             if paper:
                 return verdict('flat', 0.65, 'liftedPaper')
-        elif s['obj'] >= 0.3 and slab_share(m, lab, largest, f['noise']) >= 0.9:
+        elif s['obj'] >= 0.3 and not (table is not None and (s['peakHeight'] or 0) >= SPLIT_SURE_HEIGHT) \
+                and slab_share(m, lab, largest, f['noise']) >= 0.9:
             return verdict('craft', 0.7, 'slab')
         strong = ownHigh >= 0.10 or s['peak'] >= 0.10
         return verdict('craft', 0.92 if strong else 0.8, 'tall')
@@ -506,6 +709,86 @@ def evaluate(m, quad, base, trusted=True, on_top=False, focal=None):
     if paper:
         return verdict('flat', 0.65, 'liftedPaper')
     return verdict('craft', 0.6, 'someRelief')
+
+
+def tables_known():
+    return not V15_TABLE_RULE and not V16_TABLE_RULE
+
+
+def on_table(r, old, t, in_middle=False):
+    """KindClassifier.onTable: a verdict judged on the table `t`, carrying the table's numbers. Never surer of a craft
+    than the verdict that didn't know the table (`old`): the table only ever takes confidence away."""
+    if r['kind'] == 'craft':
+        r['conf'] = min(r['conf'], old['conf'])
+    r['s']['tableLong'], r['s']['tableShort'], r['s']['tableHeight'] = t['long'], t['short'], t['height']
+    r['s']['tableSolid'] = t['solid']
+    r['s']['tableInMiddle'] = in_middle
+    return r
+
+
+def find_table(m, seeds, floor, focal):
+    """KindClassifier.findTable: the table most of the readings at `seeds` lie on (`is_table`), if any. When what was
+    found is itself the flat top of something standing on a larger table (a 40 cm cardboard castle on a children's
+    table), that table: the height most of the other readings have (in 2 cm steps, table-high and clearly lower)."""
+    t = level_surface(m, seeds, floor, focal)
+    if not is_table(t):
+        return None
+    w, h = m.w, m.h
+    on = np.zeros(w * h, dtype=bool)
+    on[t['on']] = True
+    rest = np.array([i for i in seeds if not on[i] and valid(m.d[i])], dtype=np.int64)
+    n0 = plane_normal(floor, w, h, focal)
+    up = (1 - pdisp(floor, (rest % w + 0.5) / w, (rest // w + 0.5) / h) / m.d[rest].astype(float)) / math.sqrt(sum(a * a for a in n0))
+    step = np.floor(up / 0.02).astype(int)
+    table_high = (up >= TALL_TABLE_HEIGHT) & (up <= t['height'] - OBJTOP_HEIGHT)
+    if not np.any(table_high):
+        return t
+    most = int(np.argmax(np.bincount(step[table_high])))
+    lower = level_surface(m, rest[(step >= most - 1) & (step <= most + 1)], floor, focal, HIDDEN_FILL)
+    if lower is not None and lower['height'] >= TALL_TABLE_HEIGHT and is_table(lower) \
+            and lower['height'] <= t['height'] - OBJTOP_HEIGHT and np.sum(lower['over'][t['on']] != 0) >= TALLEST_INSIDE * len(t['on']):
+        return lower
+    return t
+
+
+def box_or_table(r, t):
+    """KindClassifier.boxOrTable: nothing stands on that top, and it may be a craft all the same -- its sides are solid
+    down to the floor (a big box; or a chest with a drawing on it), it is open underneath but not shaped like a table (a
+    low folding table or a high stool; or a box open to the front), or something big stands right beside it (or on its
+    hidden corner): ask."""
+    solid = t['solid'] is not None and t['solid'] >= SOLID_SIDES
+    odd = not table_shaped(t) and t['long'] < TABLE_TOP_OPEN_SPAN
+    beside = (r['s'].get('besideTable') or 0) >= BESIDE_TABLE
+    if r['kind'] != 'craft' and (solid or odd or beside):
+        return dict(kind='craft', conf=0.6, reason='boxOrTable', s=r['s'])
+    return r
+
+
+def middle(m, base, focal, outline=None, trusted=True):
+    """KindClassifier.middle: the middle of the photo's verdict where it is the answer (no outline, one too small to
+    judge alone -- `outline` --, a rejected one). A whole table standing there is no craft (fix/kind-tables): what
+    stands on it is judged, on its own plane; nothing there = no verdict ('onTable': the photo's cues decide). A small
+    outline is judged on that table too; when it lies flat on it, a craft elsewhere on the table only asks. (The
+    cross-check of a flat verdict keeps `evaluate`.)"""
+    found = [] if tables_known() else None
+    old = evaluate(m, None, base, focal=focal, found=found)
+    if not found:
+        return old
+    t = found[0]
+    r = evaluate(m, None, base, focal=focal, table=t)
+    sheet = False
+    if outline is not None:
+        o = evaluate(m, outline, base, trusted, focal=focal, table=t)
+        sheet = o['kind'] != 'craft' and o['s'].get('raised', 1.0) < 0.5      # it lies flat on the table
+        if r['kind'] != 'craft' or (o['kind'] == 'craft' and o['conf'] >= r['conf']):
+            r = o
+        elif sheet:
+            r['conf'] = min(r['conf'], UNCERTAIN)
+    r = on_table(r, old, t, True)
+    if r['kind'] == 'craft':
+        return r
+    r = unsure('onTable', r['s'])
+    return r if sheet and trusted else box_or_table(r, t)
 
 
 def strong_center(c):
@@ -558,26 +841,43 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
     if ms['spread'] < MIN_SPREAD:
         return unsure('flatMap', base)
     quad = paper_quad if (paper_quad is not None and 0.05 <= quad_area(paper_quad) <= 0.97) else None
-    r = evaluate(m, quad, base, trusted, focal=focal)
-    if quad is not None and r['reason'] == 'tableTop':
-        t = evaluate(m, quad, base, trusted, on_top=True, focal=focal)
-        t['s']['tableTopHeight'] = r['s']['tableTopHeight']
-        for k in ('outlineLong', 'outlineShort', 'tableTopBySize'):
-            if k in r['s']:
-                t['s'][k] = r['s'][k]
-        r = t
+    table = None
+    if quad is None:
+        small = paper_quad if paper_quad is not None and quad_area(paper_quad) < 0.05 else None
+        r = middle(m, base, focal, small, trusted)
+    else:
+        found = [] if tables_known() else None
+        r = evaluate(m, quad, base, trusted, focal=focal, found=found)
+        if r['reason'] == 'tableTop':
+            t = evaluate(m, quad, base, trusted, on_top=True, focal=focal)
+            t['s']['tableTopHeight'] = r['s']['tableTopHeight']
+            for k in ('outlineLong', 'outlineShort', 'tableTopBySize'):
+                if k in r['s']:
+                    t['s'][k] = r['s'][k]
+            r = t
+        elif found and r['kind'] == 'craft':
+            # fix/kind-tables: a craft -- or the table under the outline, standing on the ring's floor: judged on that table
+            table, old = found[0], r
+            r = on_table(evaluate(m, quad, base, trusted, focal=focal, table=table), old, table)
+            for k in ('outlineLong', 'outlineShort'):
+                if k in old['s']:
+                    r['s'][k] = old['s'][k]
+            if table['floats'] >= TABLE_TOP_HEIGHT and table['outline'] >= OUTLINE_IS_TABLE:
+                r['s']['tableTopHeight'], r['s']['tableTopBySize'] = table['floats'], True   # its top, not a sheet on it
     if quad is not None:
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
-            c = evaluate(m, None, base)
+            c = middle(m, base, focal)
             c['s']['fallback'] = f"{r['reason']} ring {r['s'].get('inl', 0) * 100:.1f}%"
-            if c['kind'] is not None and not strong_center(c):
+            # (on a table: only when the middle was that clean without knowing it)
+            if c['kind'] is not None and not (strong_center(c) and (not c['s'].get('tableInMiddle')
+                                                                    or strong_center(evaluate(m, None, base)))):
                 c['conf'] = min(c['conf'], UNCERTAIN)
                 c['s']['fallbackCapped'] = True
             r = c
         else:
             fc = float_class(r)
             if fc is not None:
-                c = evaluate(m, None, base)
+                c = middle(m, base, focal)
                 if fc == 'top' and r['kind'] != 'craft' and c['kind'] == 'craft':
                     r = judged_on_middle(c, r)
                     if c['reason'] != 'tall':
@@ -597,6 +897,11 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
                     r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
+    if table is not None:
+        if r['kind'] == 'flat':
+            r = unsure('onTable', r['s'])             # (as in the middle of the photo: never a flat verdict by it)
+        if not trusted:
+            r = box_or_table(r, table)
     if V15_TABLE_RULE:
         r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)
     return r

@@ -121,3 +121,92 @@ def table_dome(cu, cv, r, top):
         rr = math.sqrt((u - cu) * (u - cu) + (v - cv) * (v - cv)) / r
         return top * math.sqrt(1 - rr * rr) if rr < 1 else 0.0
     return f
+
+
+# ---- fix/kind-tables: whole rooms (KindV17Tests.Room), so a table has legs and a box has sides
+class Room:
+    """What a tilted pinhole camera (the 1x lens, F1X) sees of a floor with boxes and cylinders on it. Metres; x to the
+    right, y away from the camera, z up; the optical axis meets (0, 0, aim). `sin_t`: how steeply it looks down,
+    `cam`: its height above the floor."""
+
+    def __init__(self, sin_t, cam, aim, cols=160, rows=120):
+        self.s, self.c = sin_t, math.sqrt(max(0.0, 1 - sin_t * sin_t))
+        self.cols, self.rows = cols, rows
+        self.eye = (0.0, -(cam - aim) / sin_t * self.c, cam)
+        long = max(cols, rows)
+        y, x = np.mgrid[0:rows, 0:cols]
+        xn = ((x + 0.5) / cols - 0.5) * (cols / long) / F1X
+        yn = ((y + 0.5) / rows - 0.5) * (rows / long) / F1X
+        # a ray is xn * right + yn * down + forward, so its parameter is the depth (Z)
+        self.d = (xn, self.c - yn * self.s, -self.s - yn * self.c)
+        with np.errstate(divide='ignore'):
+            self.z = np.where(self.d[2] < -1e-6, -cam / self.d[2], 40.0)
+        self.z = np.minimum(self.z, 40.0)
+
+    def _turned(self, cx, cy, turn):
+        """The eye and the rays in the frame of something at (cx, cy) turned by `turn` degrees about the vertical."""
+        a = turn * math.pi / 180
+        c, s = math.cos(a), math.sin(a)
+        ox, oy = self.eye[0] - cx, self.eye[1] - cy
+        return ox * c + oy * s, oy * c - ox * s, self.d[0] * c + self.d[1] * s, self.d[1] * c - self.d[0] * s
+
+    def box(self, cx, cy, wx, wy, z0, z1, turn=0.0):
+        ox, oy, dx, dy = self._turned(cx, cy, turn)
+        near, far = np.full_like(self.z, 1e-3), np.full_like(self.z, 1e9)
+        for o, d, lo, hi in ((ox, dx, -wx / 2, wx / 2), (oy, dy, -wy / 2, wy / 2), (self.eye[2], self.d[2], z0, z1)):
+            d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+            a, b = (lo - o) / d, (hi - o) / d
+            near, far = np.maximum(near, np.minimum(a, b)), np.minimum(far, np.maximum(a, b))
+        self.z = np.where((far > near) & (near < self.z), near, self.z)
+        return self
+
+    def cylinder(self, cx, cy, r, z0, z1):
+        ox, oy, oz = self.eye[0] - cx, self.eye[1] - cy, self.eye[2]
+        dx, dy, dz = self.d
+        a, b, c = dx * dx + dy * dy, 2 * (ox * dx + oy * dy), ox * ox + oy * oy - r * r
+        disc = b * b - 4 * a * c
+        side = np.where(disc > 0, (-b - np.sqrt(np.maximum(disc, 0))) / (2 * a), 1e9)
+        h = oz + side * dz
+        hit = (disc > 0) & (side > 0) & (h >= z0) & (h <= z1)
+        self.z = np.where(hit & (side < self.z), side, self.z)
+        lid = (z1 - oz) / np.where(np.abs(dz) < 1e-12, 1e-12, dz)
+        px, py = ox + lid * dx, oy + lid * dy
+        self.z = np.where((lid > 0) & (px * px + py * py <= r * r) & (lid < self.z), lid, self.z)
+        return self
+
+    def table(self, wx, wy, top, turn=0.0, apron=0.05):
+        """A table in the middle: a 2.5 cm top, an apron below it, four 3.5 cm legs."""
+        self.box(0, 0, wx, wy, top - 0.025, top, turn)
+        if apron > 0:
+            self.box(0, 0, wx - 0.06, wy - 0.06, top - 0.025 - apron, top - 0.025, turn)
+        a = turn * math.pi / 180
+        for i, j in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            x, y = i * (wx / 2 - 0.0475), j * (wy / 2 - 0.0475)
+            self.box(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a), 0.035, 0.035, 0, top - 0.025, turn)
+        return self
+
+    def chair(self, x, y, back):
+        """A small chair: a 30 cm seat 28 cm high, its back (to 56 cm) on the side `back` (-1: towards the camera)."""
+        self.box(x, y, 0.30, 0.30, 0.26, 0.28)
+        for i, j in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            self.box(x + i * 0.13, y + j * 0.13, 0.03, 0.03, 0, 0.28)
+        return self.box(x, y + back * 0.135, 0.30, 0.03, 0.28, 0.56)
+
+    def map(self, noise=0.006, scale=1.0, seed=7):
+        """The depth map; `scale`: how long it reads (1.2 = 20 % long)."""
+        z = self.z * scale
+        return smap(columns=self.cols, rows=self.rows, noise=noise, seed=seed,
+                    table=lambda x, y: 1 / float(z[int(y * self.rows), int(x * self.cols)]))
+
+    def rect(self, cx, cy, wx, wy, z, turn=0.0, inset=0.0):
+        """A level rectangle's outline in the photo (far left, far right, near right, near left), cut at its edges."""
+        a = turn * math.pi / 180
+        out = []
+        for i, j in ((-1, 1), (1, 1), (1, -1), (-1, -1)):
+            x, y = i * (wx / 2 - inset), j * (wy / 2 - inset)
+            vx = cx + x * math.cos(a) - y * math.sin(a) - self.eye[0]
+            vy = cy + x * math.sin(a) + y * math.cos(a) - self.eye[1]
+            vz = z - self.eye[2]
+            px, py = p_proj(vx, -vy * self.s - vz * self.c, vy * self.c - vz * self.s, self.cols, self.rows)
+            out.append((min(1.0, max(0.0, px)), min(1.0, max(0.0, py))))
+        return out

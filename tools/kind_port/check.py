@@ -4,7 +4,8 @@ KindClassifier and checks the same expectations — a quick way to try a thresho
 Also runs the photo-cue numbers of the owner's diagnostics cards (12/9: cups; A–E) through the cue rules, the 12/9
 third-round cards (lifted paper on a Vision sheet, crafts that switch) and the depth cut-out scenes (cutout.py).
 1.6: the real-size table-top rule (box_from_above / coffee_table in synth.py, printed against the 1.5 rule) and, when
-pillow-heif is installed, run_real.py's self-test on synthetic HEICs.
+pillow-heif is installed, run_real.py's self-test on synthetic HEICs. fix/kind-tables: whole children's tables, big boxes
+and what stands on or beside them, as rooms (synth.Room), printed against 1.5 and 1.6.0.
 usage: python3 tools/kind_port/check.py   (needs numpy, scipy; pillow, pillow-heif for the run_real.py self-test)"""
 import math
 import os
@@ -1373,6 +1374,215 @@ else:
     import run_real  # noqa: E402
     expect("run_real.py: three synthetic HEICs (EXIF 6 / irot 3 / EXIF 8, 8-bit depth) read back upright and judged "
            "like their float maps; labels graded", run_real.selftest(verbose=False, keep=False) == 0)
+
+# ---- fix/kind-tables: a whole children's table in the photo is a table, whatever the outline (KindV17Tests) ----
+# Rooms through a pinhole camera (synth.Room): a table has legs and the floor shows under it, a box has sides.
+from synth import Room  # noqa: E402
+
+TABLES = ((0.55, 0.40, 0.42), (0.60, 0.40, 0.45), (0.63, 0.48, 0.52))             # children's tables, 42-52 cm high
+LOOKS = (("standing", 0.8, lambda top: 1.30), ("crouching", 0.96, lambda top: top + 0.60))    # (the whole table shows)
+RANK = {'keep': 0, 'suggest': 1, 'switch': 2}
+
+
+def v16(fn):
+    """Runs fn with the rules of 1.6.0 (9f7ea7a): under 40 % of the photo only 65 cm makes a table, no level surface."""
+    saved = K.V16_TABLE_RULE, K.TABLE_TOP_BIG_SPAN
+    K.V16_TABLE_RULE, K.TABLE_TOP_BIG_SPAN = True, 0.65
+    try:
+        return fn()
+    finally:
+        K.V16_TABLE_RULE, K.TABLE_TOP_BIG_SPAN = saved
+
+
+def three(m, q, trusted=False):
+    """The verdicts of 1.5, 1.6.0 and now."""
+    fn = (lambda: K.classify(m, q, trusted=trusted))
+    return v15(fn), v16(fn), fn()
+
+
+def acts(rs, current='flat'):
+    return [K.action(r, current) for r in rs]
+
+
+def say(r):
+    return f"{r['kind'] or 'unsure'} {r['reason']} {r['conf']:.2f}"
+
+
+# 1. the drawing on a children's table, all of the table in the photo: the outline is the table top, the drawing (A4 is
+# under 5 % of the photo from standing height: the middle decides; an 八開 sheet's ring is mostly the floor) or nothing
+count = {}
+for name, st, cam in LOOKS:
+    for wx, wy, top in TABLES:
+        room = Room(st, cam(top), top).table(wx, wy, top)
+        outlines = (("table top", room.rect(0, 0, wx, wy, top, inset=0.01), False),
+                    ("八開 sheet", room.rect(0, 0, 0.39, 0.27, top), False),
+                    ("八開 sheet, Vision", room.rect(0, 0, 0.39, 0.27, top), True),
+                    ("A4 sheet", room.rect(0, 0, 0.297, 0.21, top), False),
+                    ("no outline", None, False))
+        for scale in (0.8, 1.0, 1.2):
+            m = room.map(scale=scale)
+            for what, q, trusted in outlines:
+                rs = three(m, q, trusted)
+                c = count.setdefault((name, what), [0, 0, 0, 0, 0])
+                c[0] += 1
+                for k, a in enumerate(acts(rs)):
+                    c[1 + k] += a == 'switch'
+                c[4] += a != 'keep' or (K.action(rs[2], 'craft') == 'switch' and not trusted)
+for (name, what), (n, a, b, c, bad) in count.items():
+    expect(f"children's tables, {name}, outline = {what} ({n}: 3 sizes, depth x0.8/1/1.2): switched to craft in 1.5 {a}, "
+           f"1.6.0 {b}, now {c}; no question, no switch to flat", c == 0 and bad == 0)
+expect(f"…1.6.0 switched {sum(v[2] for v in count.values())} of {sum(v[0] for v in count.values())} of these",
+       sum(v[2] for v in count.values()) >= 30)
+# …and a 70 x 45 x 42 cm coffee table without the lucky outline (1.6.0 knew it only under its own outline)
+room = Room(0.8, 1.30, 0.42).table(0.70, 0.45, 0.42)
+for what, q in (("its top", room.rect(0, 0, 0.70, 0.45, 0.42, inset=0.01)), ("an A4 sheet on it", room.rect(0, 0, 0.297, 0.21, 0.42)),
+                ("no outline", None)):
+    for scale in (0.8, 1.0, 1.2):
+        rs = three(room.map(scale=scale), q)
+        expect(f"coffee table 70x45x42, standing, outline = {what}, depth x{scale}: {' → '.join(acts(rs))}; now {say(rs[2])}",
+               acts(rs)[2] == 'keep' and K.action(rs[2], 'craft') != 'switch')
+
+# 2. how high: straight up from the floor, not along the ray
+for deg, st in ((45, 0.7071), (53, 0.8), (74, 0.96)):
+    hs = []
+    for top, thing in ((0.25, 'box'), (0.42, 'table')):
+        room = Room(st, 1.30, top)
+        room = room.box(0, 0, 0.60, 0.45, 0, top) if thing == 'box' else room.table(0.60, 0.45, top)
+        m, q = room.map(), room.rect(0, 0, 0.60, 0.45, top, inset=0.01)
+        r = K.classify(m, None)
+        e = K.evaluate(m, q, dict(), False) if K.quad_area(q) >= 0.05 else None
+        ring = K.fit(m, [i for i in range(m.w * m.h) if K.subject_mask(m.w, m.h, None)[i] == 0])
+        t = K.level_surface(m, list(np.nonzero(K.subject_mask(m.w, m.h, q))[0]), ring['plane'], K.ASSUMED_FOCAL)
+        hs.append((t['height'], t['long'], t['short'], t['solid']))
+    (b, bl, bs, bsol), (h, tl, ts, tsol) = hs
+    expect(f"level_surface, {deg}° down: a 60x45x25 box {b * 100:.1f} cm high, {cm(bl)}x{cm(bs)} cm, sides "
+           f"{(bsol or 0) * 100:.0f} % solid; a 42 cm table {h * 100:.1f} cm, {cm(tl)}x{cm(ts)} cm, {(tsol or 0) * 100:.0f} %",
+           abs(b - 0.25) < 0.01 and abs(h - 0.42) < 0.01 and abs(tl - 0.60) < 0.03 and abs(bl - 0.60) < 0.03)
+
+# 3. cardboard-box crafts stay crafts: as in 1.5, depth 20 % short to 20 % long (60x45x25 read 20 % long was 1.6.0's table)
+for wd, ln, tall, dist in ((0.55, 0.40, 0.20, 0.70), (0.60, 0.45, 0.25, 0.80), (0.30, 0.30, 0.18, 0.35), (0.35, 0.35, 0.20, 0.40)):
+    m, q = box_from_above(wd, ln, tall, dist)
+    got = [(k, three(depth_scaled(m, k), q)) for k in (0.8, 0.9, 1.0, 1.1, 1.2)]
+    expect(f"box {cm(wd)}x{cm(ln)}x{cm(tall)} from above, depth x0.8…x1.2: 1.6.0 {[acts(r)[1] for _, r in got]}, now "
+           + ", ".join(f"{say(r[2])} {acts(r)[2]}" for _, r in got[::4]),
+           all(r[2]['kind'] == 'craft' and r[2]['reason'] == 'tall' and abs(r[2]['conf'] - 0.92) < 1e-9 and acts(r)[2] == 'switch'
+               for _, r in got))
+for wd, ln, tall in ((0.55, 0.40, 0.20), (0.60, 0.45, 0.25), (0.30, 0.30, 0.18), (0.35, 0.35, 0.25)):
+    for name, st, cam in LOOKS:
+        room = Room(st, cam(tall), tall).box(0, 0, wd, ln, 0, tall)
+        q = room.rect(0, 0, wd, ln, tall, inset=0.01)
+        for what, qq in (("its top", q), ("no outline", None)):
+            got = [three(room.map(scale=k), qq) for k in (0.8, 1.0, 1.2)]
+            expect(f"box {cm(wd)}x{cm(ln)}x{cm(tall)}, {name}, outline = {what}, depth x0.8/1/1.2: 1.5 {[acts(r)[0] for r in got]}, "
+                   f"now {[acts(r)[2] for r in got]}",
+                   all(acts(r)[2] == acts(r)[0] and 'tableHeight' not in r[2]['s'] for r in got))
+
+# 4. as high and as big as a table, but solid down to the floor: a big box craft — asked (1.6.0 switched), never silent
+# where its sides show; from straight above nobody can tell it from a table: no verdict (the photo's cues)
+for wd, ln, tall in ((0.55, 0.40, 0.35), (0.60, 0.45, 0.40)):
+    for name, st, cam in (("standing", 0.8, 1.30), ("45°", 0.7071, 1.35)):
+        room = Room(st, cam, tall).box(0, 0, wd, ln, 0, tall)
+        for what, q in (("its top", room.rect(0, 0, wd, ln, tall, inset=0.01)), ("no outline", None)):
+            rs = three(room.map(), q)
+            expect(f"big box {cm(wd)}x{cm(ln)}x{cm(tall)}, {name}, outline = {what}: {' → '.join(acts(rs))}; now {say(rs[2])}, sides "
+                   f"{rs[2]['s'].get('tableSolid') or 0:.2f}", acts(rs)[2] == 'suggest' and rs[2]['reason'] == 'boxOrTable')
+    room = Room(0.999, 1.45, tall).box(0, 0, wd, ln, 0, tall)
+    rs = three(room.map(), None)
+    expect(f"big box {cm(wd)}x{cm(ln)}x{cm(tall)} from straight above: {' → '.join(acts(rs))} ({say(rs[2])}): its sides don't show",
+           acts(rs)[2] == 'keep' and rs[2]['s'].get('tableSolid') is None)
+# …and a lower big top (65–75 cm) is a table only when it is seen to be open underneath (1.6.0: from 65 cm, always)
+for what, build in (("coffee table", lambda r: r.table(0.70, 0.45, 0.30)), ("box", lambda r: r.box(0, 0, 0.70, 0.45, 0, 0.30))):
+    room = build(Room(0.8, 1.30, 0.30))
+    rs = three(room.map(), room.rect(0, 0, 0.70, 0.45, 0.30, inset=0.01))
+    expect(f"a 70x45x30 cm {what}, standing: {' → '.join(acts(rs))}; now {say(rs[2])}",
+           acts(rs)[2] == ('keep' if what == "coffee table" else 'switch'))
+# …and a low folding table, as high and as big as a box craft but open underneath (20–32 cm, from 38 cm): asked about, not
+# switched; a sheet Vision found on it: no question. From straight above it can't be told from the box: as in 1.6.0
+for wd, ln, tall in ((0.60, 0.40, 0.27), (0.60, 0.45, 0.30), (0.45, 0.30, 0.27)):
+    room = Room(0.8, 1.30, tall).table(wd, ln, tall)
+    m = room.map()
+    got = [three(m, room.rect(0, 0, wd, ln, tall, inset=0.01)), three(m, None), three(m, room.rect(0, 0, 0.297, 0.21, tall), True)]
+    expect(f"low folding table {cm(wd)}x{cm(ln)}x{cm(tall)}, standing (outline = its top / none / Vision's A4 sheet on it): 1.6.0 "
+           f"{[acts(r)[1] for r in got]}, now {[acts(r)[2] for r in got]}", [acts(r)[2] for r in got] == ['suggest', 'suggest', 'keep'])
+
+# 5. a craft really standing on a children's table: as in 1.6.0, or surer (its own verdict now, not the table's)
+CRAFTS = (("15 cm puppet", lambda r, z: r.cylinder(0.05, 0.03, 0.035, z, z + 0.15)),
+          ("20 cm puppet", lambda r, z: r.cylinder(-0.10, 0.0, 0.04, z, z + 0.20)),
+          ("25 cm puppet", lambda r, z: r.cylinder(0.05, 0.03, 0.045, z, z + 0.25)),
+          ("20x15x15 cm bricks", lambda r, z: r.box(0.03, 0.0, 0.20, 0.15, z, z + 0.15)))
+for name, st, cam in LOOKS:
+    for what, put in CRAFTS:
+        for wx, wy, top in TABLES[:2]:
+            room = put(Room(st, cam(top), top).table(wx, wy, top), top)
+            m = room.map()
+            a, b = three(m, room.rect(0, 0, wx, wy, top, inset=0.01)), three(m, None)
+            expect(f"{what} on a {cm(wx)}x{cm(wy)}x{cm(top)} table, {name}: outline = table {' → '.join(acts(a))}, no outline "
+                   f"{' → '.join(acts(b))}", acts(a)[2] == 'switch' and RANK[acts(b)[2]] >= RANK[acts(b)[1]]
+                   and K.action(a[2], 'craft') == K.action(b[2], 'craft') == 'keep')
+
+# …a cardboard castle almost as big as the table (its own flat top, 38 cm, isn't taken for the table), and a big block on the
+# table's near corner (it hides that corner and half the top, so it may as well stand beside the table: asked)
+for what, put, want in (("38x30x25 cm castle", lambda r, z: r.box(0, 0, 0.38, 0.30, z, z + 0.25), 'switch'),
+                        ("25x25x20 cm block on the near corner", lambda r, z: r.box(-0.15, -0.08, 0.25, 0.25, z, z + 0.20), 'suggest')):
+    room = put(Room(0.8, 1.30, 0.42).table(0.55, 0.40, 0.42), 0.42)
+    m = room.map()
+    a, b = three(m, room.rect(0, 0, 0.55, 0.40, 0.42, inset=0.01)), three(m, None)
+    expect(f"{what} on a 55x40x42 table, standing: outline = table {' → '.join(acts(a))}, no outline {' → '.join(acts(b))} "
+           f"(beside it {b[2]['s'].get('besideTable', 0):.2f})", acts(a)[2] == want and acts(b)[2] == want)
+
+# …from above that castle hides its table: its own top, 67 cm up and 38 cm long, is too narrow for a table as high as that
+# (TALL_TABLE_SHAPE), so it is none — nor is a 40x30x60 cm cardboard robot on the floor; a 60 cm desk 70–76 cm high is one
+for scale in (0.8, 1.0, 1.2):
+    castle = Room(0.999, 1.45, 0.42).table(0.55, 0.40, 0.42).box(0, 0, 0.38, 0.30, 0.42, 0.67)
+    robot = Room(0.8, 1.30, 0.60).box(0, 0, 0.40, 0.30, 0, 0.60)
+    for what, room, q in (("that castle from straight above", castle, castle.rect(0, 0, 0.55, 0.40, 0.42, inset=0.01)),
+                          ("a 40x30x60 cm robot, standing", robot, robot.rect(0, 0, 0.40, 0.30, 0.60, inset=0.01))):
+        m = room.map(scale=scale)
+        a, b = three(m, q), three(m, None)
+        expect(f"{what}, depth x{scale:.1f}: outline = {'table' if room is castle else 'its top'} {' → '.join(acts(a))}, no outline "
+               f"{' → '.join(acts(b))}", acts(a)[2] == acts(b)[2] == 'switch' and b[2]['s'].get('tableHeight') is None)
+for wx, wy, top in ((0.60, 0.40, 0.70), (0.60, 0.45, 0.76)):
+    got = []
+    for scale in (0.8, 1.0, 1.2):
+        room = Room(0.8, top + 0.75, top).table(wx, wy, top)
+        m = room.map(scale=scale)
+        got += [three(m, q) for q in (room.rect(0, 0, wx, wy, top, inset=0.01), room.rect(0, 0, 0.297, 0.21, top), None)]
+    expect(f"drawing on a {cm(wx)}x{cm(wy)}x{cm(top)} desk, standing (outline = desk / A4 / none, depth x0.8, 1, 1.2): switched "
+           f"{' → '.join(str(sum(acts(r)[i] == 'switch' for r in got)) for i in range(3))} of {len(got)}",
+           all(acts(r)[2] == 'keep' and r[2]['s'].get('tableHeight') for r in got))
+# …open underneath and too narrow for a table as high as that: a high stool, or a doll's house open to the front — asked
+stool = Room(0.8, 1.45, 0.70).table(0.40, 0.40, 0.70)
+house = Room(0.8, 1.30, 0.60).box(0, 0.14, 0.40, 0.02, 0, 0.60).box(0, 0, 0.40, 0.30, 0.58, 0.60)
+house = house.box(-0.19, 0, 0.02, 0.30, 0, 0.60).box(0.19, 0, 0.02, 0.30, 0, 0.60)
+for what, room, q in (("a 40x40x70 cm stool", stool, stool.rect(0, 0, 0.40, 0.40, 0.70, inset=0.01)),
+                      ("a 40x30x60 cm doll's house, empty and open to the front", house, house.rect(0, 0, 0.40, 0.30, 0.60, inset=0.01))):
+    m = room.map()
+    a, b = three(m, q), three(m, None)
+    expect(f"{what}, standing: outline = its top {' → '.join(acts(a))}, no outline {' → '.join(acts(b))}; now {say(b[2])}",
+           acts(a)[2] == acts(b)[2] == 'suggest')
+
+# 6. what stands beside the table, or beside the drawing on it
+for what, put in (("a chair in front", lambda r, wx, wy: r.chair(0, -wy / 2 - 0.12, -1)),
+                  ("chairs at both sides", lambda r, wx, wy: r.chair(-wx / 2 - 0.16, 0, -1).chair(wx / 2 + 0.16, 0.05, -1)),
+                  ("a child beside it", lambda r, wx, wy: r.cylinder(wx / 2 + 0.16, 0.02, 0.13, 0, 0.95))):
+    wx, wy, top = TABLES[1]
+    room = put(Room(0.8, 1.30, top).table(wx, wy, top), wx, wy)
+    m = room.map()
+    got = [three(m, q) for q in (room.rect(0, 0, wx, wy, top, inset=0.01), room.rect(0, 0, 0.297, 0.21, top), None)]
+    expect(f"drawing on a table with {what} (outline = table / A4 / none): 1.6.0 {[acts(r)[1] for r in got]}, now {[acts(r)[2] for r in got]}",
+           all(acts(r)[2] != 'switch' for r in got))
+wx, wy, top = TABLES[1]
+room = Room(0.8, 1.30, top).table(wx, wy, top).cylinder(0.20, 0.06, 0.035, top, top + 0.10)
+m = room.map()
+for trusted in (False, True):
+    rs = three(m, room.rect(-0.06, 0, 0.297, 0.21, top), trusted)
+    expect(f"an A4 drawing and a cup on the table, the outline ({'Vision' if trusted else 'detector'}) on the drawing: "
+           f"{' → '.join(acts(rs))}: asked at most", acts(rs)[1] == 'switch' and acts(rs)[2] == 'suggest')
+room = Room(0.8, 1.30, top).table(wx, wy, top).box(0, 0, 0.25, 0.20, top, top + 0.15)
+for trusted in (False, True):
+    rs = three(room.map(), room.rect(0, 0, 0.23, 0.18, top + 0.15), trusted)
+    expect(f"a 25x20x15 cm box craft on the table, the outline ({'Vision' if trusted else 'detector'}) on its top: {' → '.join(acts(rs))}",
+           acts(rs)[2] == 'switch')
 
 print("failures:", fails)
 sys.exit(1 if fails else 0)
