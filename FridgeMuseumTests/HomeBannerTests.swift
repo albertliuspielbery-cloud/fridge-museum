@@ -108,12 +108,21 @@ struct HomeBannerTests {
             return a
         }
 
+        /// 收進這次 for a new drawing: the banner, with the print that flies into Bibi.
+        func keepOne() throws {
+            let artwork = try capture()
+            #expect(app.keep(artwork, context: context, preview: Self.picture))
+        }
+
         func scroll(to y: CGFloat) {
-            func first(_ view: UIView) -> UIScrollView? {
+            func page(in view: UIView) -> UIScrollView? {
                 if let scroll = view as? UIScrollView, scroll.bounds.height > 300 { return scroll }
-                return view.subviews.lazy.compactMap(first).first
+                for child in view.subviews {
+                    if let found = page(in: child) { return found }
+                }
+                return nil
             }
-            guard let scroll = first(host.view) else { return }
+            guard let scroll = page(in: host.view) else { return }
             scroll.setContentOffset(CGPoint(x: 0, y: y - scroll.adjustedContentInset.top), animated: true)
         }
 
@@ -135,10 +144,10 @@ struct HomeBannerTests {
         try await Task.sleep(for: .milliseconds(700))
 
         // The first work on an empty fridge: the privacy line leaves, the door changes and the banner comes, all at once.
-        #expect(stage.app.keep(try stage.capture(), context: stage.context, preview: Stage.picture))
+        try stage.keepOne()
         try await Task.sleep(for: .milliseconds(300))
         // The next one while that banner is still there.
-        #expect(stage.app.keep(try stage.capture(), context: stage.context, preview: Stage.picture))
+        try stage.keepOne()
         try await Task.sleep(for: .milliseconds(300))
         // The page scrolls away under it, and back.
         stage.scroll(to: 40)
@@ -146,9 +155,8 @@ struct HomeBannerTests {
         stage.scroll(to: 0)
         try await Task.sleep(for: .milliseconds(500))
         // One more, with the sticky note (上一張還沒收進) on the door.
-        let next = try stage.capture()
         _ = try stage.capture()
-        #expect(stage.app.keep(next, context: stage.context, preview: Stage.picture))
+        try stage.keepOne()
         try await Task.sleep(for: .milliseconds(1600))   // the banner and Bibi have moved
 
         #expect(stage.app.toast?.isCelebration == true)
@@ -159,7 +167,7 @@ struct HomeBannerTests {
     /// Where the phone's home wants the banner is added up, not measured, so it stays put while the page under it
     /// animates. (It used to follow the page: a new place in every frame, each one animated again.)
     @Test func theBannersPlaceHoldsStillWhileThePageAnimates() async throws {
-        final class Log { var places: [CGFloat?] = [] }
+        @MainActor final class Log { var places: [CGFloat?] = [] }
         struct Screen: View {
             let app: AppModel
             let log: Log
@@ -177,7 +185,7 @@ struct HomeBannerTests {
         let stage = try Stage(Self.pro) { Screen(app: $0, log: log) }
         defer { stage.close() }
         try await Task.sleep(for: .milliseconds(500))
-        #expect(stage.app.keep(try stage.capture(), context: stage.context))
+        try stage.keepOne()
         try await Task.sleep(for: .milliseconds(900))
         #expect(log.places.last == 60)                   // 4 + 44 + 12: the freezer's top
         #expect(log.places.count <= 2, "\(log.places)")
