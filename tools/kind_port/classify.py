@@ -100,6 +100,8 @@ TALL_TABLE_SPAN = 0.38
 # ...parallel to the floor (within 20 degrees), filling this much of its rectangle (not a thin band of something curved)
 SURFACE_LEVEL = math.cos(math.radians(20))
 SURFACE_FILL = 0.4
+# ...(under something big standing on it: most of it is hidden)
+HIDDEN_FILL = 0.2
 # ...the outline is that table's top when they overlap this much (intersection / union), else a sheet lying on it
 OUTLINE_IS_TABLE = 0.6
 # a table is open underneath, a big box (also >= 32 cm tall) is not: where at least this share of the readings below
@@ -286,7 +288,7 @@ def plane_normal(p, w, h, focal):
     return p[0] * focal / (w / L), p[1] * focal / (h / L), p[2]
 
 
-def level_surface(m, seeds, floor, focal):
+def level_surface(m, seeds, floor, focal, fill=None):
     """KindClassifier.levelSurface: the flat surface most of the readings at `seeds` lie on, grown over every reading on
     it that is connected to them (a drawing on a table: the whole table top). `long` and `short`: the rectangle with the
     same second moments, in metres; `height`: how high it lies above `floor`, straight up (the median); `on`: its
@@ -349,7 +351,7 @@ def level_surface(m, seeds, floor, focal):
     long_ = math.sqrt(12 * ((uu + vv) / 2 + disc))
     short = math.sqrt(12 * max(0.0, (uu + vv) / 2 - disc))
     area = W * l1 * (ax / w / focal) * (ay / h / focal)
-    if not (long_ > 0 and short > 0) or area < SURFACE_FILL * long_ * short:
+    if not (long_ > 0 and short > 0) or area < (SURFACE_FILL if fill is None else fill) * long_ * short:
         return None
     up = np.sort(1 - pdisp(floor, xs[idx], ys[idx]) * z)
     # the space straight above the smallest rectangle around it (turned in steps of 2 degrees), thin strips left out (a
@@ -718,13 +720,22 @@ def on_table(r, old, t, in_middle=False):
 def find_table(m, seeds, floor, focal):
     """KindClassifier.findTable: the table most of the readings at `seeds` lie on (`is_table`), if any. When what was
     found is itself the flat top of something standing on a larger table (a 40 cm cardboard castle on a children's
-    table), that table."""
+    table), that table: the height most of the other readings have (in 2 cm steps, table-high and clearly lower)."""
     t = level_surface(m, seeds, floor, focal)
     if not is_table(t):
         return None
-    on = np.zeros(m.w * m.h, dtype=bool)
+    w, h = m.w, m.h
+    on = np.zeros(w * h, dtype=bool)
     on[t['on']] = True
-    lower = level_surface(m, [i for i in seeds if not on[i]], floor, focal)
+    rest = np.array([i for i in seeds if not on[i] and valid(m.d[i])], dtype=np.int64)
+    n0 = plane_normal(floor, w, h, focal)
+    up = (1 - pdisp(floor, (rest % w + 0.5) / w, (rest // w + 0.5) / h) / m.d[rest].astype(float)) / math.sqrt(sum(a * a for a in n0))
+    step = np.floor(up / 0.02).astype(int)
+    table_high = (up >= TALL_TABLE_HEIGHT) & (up <= t['height'] - OBJTOP_HEIGHT)
+    if not np.any(table_high):
+        return t
+    most = int(np.argmax(np.bincount(step[table_high])))
+    lower = level_surface(m, rest[(step >= most - 1) & (step <= most + 1)], floor, focal, HIDDEN_FILL)
     if lower is not None and lower['height'] >= TALL_TABLE_HEIGHT and is_table(lower) \
             and lower['height'] <= t['height'] - OBJTOP_HEIGHT and np.sum(lower['over'][t['on']] != 0) >= TALLEST_INSIDE * len(t['on']):
         return lower

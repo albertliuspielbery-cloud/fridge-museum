@@ -1520,6 +1520,16 @@ for name, st, cam in LOOKS:
                    f"{' → '.join(acts(b))}", acts(a)[2] == 'switch' and RANK[acts(b)[2]] >= RANK[acts(b)[1]]
                    and K.action(a[2], 'craft') == K.action(b[2], 'craft') == 'keep')
 
+# …a cardboard castle almost as big as the table (its own flat top, 38 cm, isn't taken for the table), and a big block on the
+# table's near corner (it hides that corner and half the top, so it may as well stand beside the table: asked)
+for what, put, want in (("38x30x25 cm castle", lambda r, z: r.box(0, 0, 0.38, 0.30, z, z + 0.25), 'switch'),
+                        ("25x25x20 cm block on the near corner", lambda r, z: r.box(-0.15, -0.08, 0.25, 0.25, z, z + 0.20), 'suggest')):
+    room = put(Room(0.8, 1.30, 0.42).table(0.55, 0.40, 0.42), 0.42)
+    m = room.map()
+    a, b = three(m, room.rect(0, 0, 0.55, 0.40, 0.42, inset=0.01)), three(m, None)
+    expect(f"{what} on a 55x40x42 table, standing: outline = table {' → '.join(acts(a))}, no outline {' → '.join(acts(b))} "
+           f"(beside it {b[2]['s'].get('besideTable', 0):.2f})", acts(a)[2] == want and acts(b)[2] == want)
+
 # 6. what stands beside the table, or beside the drawing on it
 for what, put in (("a chair in front", lambda r, wx, wy: r.chair(0, -wy / 2 - 0.12, -1)),
                   ("chairs at both sides", lambda r, wx, wy: r.chair(-wx / 2 - 0.16, 0, -1).chair(wx / 2 + 0.16, 0.05, -1)),

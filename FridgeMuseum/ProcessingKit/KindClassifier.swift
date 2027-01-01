@@ -161,6 +161,8 @@ struct KindScores: Sendable, Equatable, Encodable {
     var tableShort: Double?
     var tableSolid: Double?
     var tableInMiddle = false
+    /// …and the biggest thing standing right beside that table, all of it in the photo: its readings over the top's.
+    var besideTable = 0.0
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -240,8 +242,9 @@ struct KindScores: Sendable, Equatable, Encodable {
             }
             if let tableHeight, let tableLong, let tableShort {
                 let sides = tableSolid.map { String(format: ", sides %.0f%% solid", $0 * 100) } ?? ""
-                out.append(String(format: "table ~%.0fcm high, ~%.0f×%.0fcm%@, %@ → judged on it", tableHeight * 100,
-                                  tableLong * 100, tableShort * 100, sides,
+                let beside = besideTable > 0 ? String(format: ", beside it %.0f%%", besideTable * 100) : ""
+                out.append(String(format: "table ~%.0fcm high, ~%.0f×%.0fcm%@%@, %@ → judged on it", tableHeight * 100,
+                                  tableLong * 100, tableShort * 100, sides, beside,
                                   tableInMiddle ? "in the middle of the photo" : "under the outline"))
             }
         } else {
@@ -561,6 +564,8 @@ enum KindClassifier {
     /// things on it does; a thin band of something curved doesn't).
     static let surfaceLevel = cos(20 * Double.pi / 180)
     static let surfaceFill = 0.4
+    /// (Under something big standing on it: most of it is hidden.)
+    static let hiddenTableFill = 0.2
     /// …the outline is that table's top when the two overlap this much (intersection / union), else a sheet lying on it.
     static let outlineIsTable = 0.6
     /// A table is open underneath; a box craft as high and as big is not. When nothing stands on such a top and at least
@@ -570,6 +575,9 @@ enum KindClassifier {
     /// …and a lower top (20–32 cm) of a box craft's size that is seen to be open underneath (≤ `openSides`) is a low folding
     /// table — or a box craft open to the front: asked about too, not switched.
     static let lowTableHeight = 0.20
+    /// …and so is a big thing right beside such a top (`KindScores.besideTable`), all of it in the photo: a big craft that
+    /// hides the corner it stands on, or a child next to the table.
+    static let besideShare = 0.5
     /// The lens when neither the photo's EXIF nor the depth calibration says (focal length / long side of the frame):
     /// the 1× camera, 24 mm equivalent — depth only comes from it (or a Portrait photo).
     static let assumedFocal = 24 * 1.25 / 43.27
@@ -774,13 +782,13 @@ enum KindClassifier {
         return r
     }
 
-    /// Nothing stands on that top, and it may be a box craft's all the same: its sides are solid down to the floor (or it
-    /// is a chest with a drawing on it), or it is only as high as one (a low folding table, or a box open to the front).
-    /// Ask, rather than switch or say nothing.
+    /// Nothing stands on that top, and it may be a craft all the same: its sides are solid down to the floor (a big box; or
+    /// a chest with a drawing on it), it is only as high as a box craft (a low folding table; or a box open to the front),
+    /// or something big stands right beside it (or on its hidden corner). Ask, rather than switch or say nothing.
     private static func boxOrTable(_ r: KindSuggestion, _ table: LevelSurface) -> KindSuggestion {
         let solid = (table.solid ?? 0) >= solidSides
         let low = table.height < tallTableHeight && table.long < tableTopOpenSpan
-        guard r.kind != .craft, solid || low else { return r }
+        guard r.kind != .craft, solid || low || r.scores.besideTable >= besideShare else { return r }
         return KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "boxOrTable", scores: r.scores)
     }
 
@@ -873,7 +881,8 @@ enum KindClassifier {
         var height: Double
         /// The readings on it.
         var on: [Int]
-        /// 1: a reading on it, or in the space straight above that rectangle (what stands on a table).
+        /// 1: a reading on it, or in the space straight above the smallest rectangle around it (what stands on a table, also
+        /// where it hides a corner of it).
         var over: [UInt8]
         /// `solidShare` (nil: its sides can't be seen).
         var solid: Double?
@@ -885,8 +894,9 @@ enum KindClassifier {
 
     /// The level surface most of the readings at `points` lie on, grown over every reading on its plane connected to them (a
     /// drawing on a table: the whole table top), above `floor`. `focal`: focal length / long side of the frame. nil: no
-    /// plane, not parallel to the floor (`surfaceLevel`), not metric, or no solid surface (`surfaceFill`).
-    static func levelSurface(_ map: DepthMap, points: [Int], floor: DepthPlane, focal: Double) -> LevelSurface? {
+    /// plane, not parallel to the floor (`surfaceLevel`), not metric, or no solid surface (less than `fill` of its rectangle).
+    static func levelSurface(_ map: DepthMap, points: [Int], floor: DepthPlane, focal: Double,
+                             fill: Double = surfaceFill) -> LevelSurface? {
         guard focal > 0, let fit = TablePlane.fit(map, points: points) else { return nil }
         let w = map.width, h = map.height, n = w * h
         let down = planeNormal(floor, width: w, height: h, focal: focal)
@@ -947,17 +957,34 @@ enum KindClassifier {
         let long = (12 * ((uu + vv) / 2 + spread)).squareRoot()
         let short = (12 * max(0, (uu + vv) / 2 - spread)).squareRoot()
         let area = sum * l1 * (rays.sx / Double(w)) * (rays.sy / Double(h))
-        guard long > 0, short > 0, area >= surfaceFill * long * short else { return nil }
+        guard long > 0, short > 0, area >= fill * long * short else { return nil }
         above.sort()
         let height = above[above.count / 2] / l0
 
-        // The space straight above that rectangle: moving along the normal changes neither coordinate.
-        let turn = 0.5 * atan2(2 * uv, uu - vv), c = cos(turn), s = sin(turn)
+        // The space straight above the smallest rectangle around it (turned in steps of 2°), thin strips left out: a chair's
+        // back beside the table is on its plane where it passes the table's height (a strip about twice `strip` wide).
+        // Moving along the normal changes neither coordinate.
+        let strip = max(1, Int((Double(band) * focal * Double(max(w, h)) / 2).rounded()))
+        let core = ImageOps.morph(ImageOps.morph(seen, w, h, strip, dilate: false), w, h, strip, dilate: true)
+        var best: (a: ClosedRange<Double>, b: ClosedRange<Double>, c: Double, s: Double)?
+        var smallest = Double.infinity
+        for step in 0..<45 {
+            let c = cos(Double(step) * .pi / 90), s = sin(Double(step) * .pi / 90)
+            var a0 = Double.infinity, a1 = -Double.infinity, b0 = Double.infinity, b1 = -Double.infinity
+            for j in 0..<on.count where core[on[j]] != 0 {
+                let a = us[j] * c + vs[j] * s, b = vs[j] * c - us[j] * s
+                a0 = min(a0, a); a1 = max(a1, a); b0 = min(b0, b); b1 = max(b1, b)
+            }
+            guard a0 <= a1, (a1 - a0) * (b1 - b0) < smallest else { continue }
+            smallest = (a1 - a0) * (b1 - b0)
+            best = (a0...a1, b0...b1, c, s)
+        }
+        guard let frame = best else { return nil }
         var over = seen
         for i in 0..<n where seen[i] == 0 && rel[i] > -band {
             let p = rays.ray(i) / Double(map.disparity[i])
-            let u = (p * e1).sum() - mu, v = (p * e2).sum() - mv
-            if abs(u * c + v * s) <= long / 2 && abs(v * c - u * s) <= short / 2 { over[i] = 1 }
+            let u = (p * e1).sum(), v = (p * e2).sum()
+            if frame.a.contains(u * frame.c + v * frame.s) && frame.b.contains(v * frame.c - u * frame.s) { over[i] = 1 }
         }
         let solid = solidShare(map, seen: seen, on: on, z: zs, floor: floor, down: down, height: height, rays: rays)
         return LevelSurface(long: long, short: short, height: height, on: on, over: over, solid: solid)
@@ -989,6 +1016,42 @@ enum KindClassifier {
             }
         }
         return total >= max(40, on.count / 10) ? Double(solid) / Double(total) : nil
+    }
+
+    /// The table most of the readings at `points` lie on (`isTable`), if any. When what was found is itself the flat top of
+    /// something standing on a larger table (a 40 cm cardboard castle on a children's table), that table: at the height
+    /// most of the other readings have (in 2 cm steps, table-high and clearly lower).
+    static func findTable(_ map: DepthMap, points: [Int], floor: DepthPlane, focal: Double) -> LevelSurface? {
+        guard let top = levelSurface(map, points: points, floor: floor, focal: focal), isTable(top) else { return nil }
+        let w = map.width, h = map.height
+        let down = planeNormal(floor, width: w, height: h, focal: focal)
+        let l0 = (down * down).sum().squareRoot()
+        var isOn = [Bool](repeating: false, count: w * h)
+        for i in top.on { isOn[i] = true }
+        var rest: [(reading: Int, step: Int)] = []
+        var counts: [Int: Int] = [:]
+        for i in points where !isOn[i] && DepthMap.isValid(map.disparity[i]) {
+            let p = floor.disparity(x: (Double(i % w) + 0.5) / Double(w), y: (Double(i / w) + 0.5) / Double(h))
+            let up = (1 - p / Double(map.disparity[i])) / l0
+            guard up.isFinite, abs(up) < 100 else { continue }
+            let step = Int((up / 0.02).rounded(.down))
+            rest.append((i, step))
+            if up >= tallTableHeight, up <= top.height - objectTopHeight { counts[step, default: 0] += 1 }
+        }
+        var most = 0, mostStep = 0
+        for (step, count) in counts.sorted(by: { $0.key < $1.key }) where count > most {
+            most = count
+            mostStep = step
+        }
+        guard most > 0 else { return top }
+        let near = rest.filter { abs($0.step - mostStep) <= 1 }.map(\.reading)
+        if let lower = levelSurface(map, points: near, floor: floor, focal: focal, fill: hiddenTableFill),
+           lower.height >= tallTableHeight, isTable(lower), lower.height <= top.height - objectTopHeight {
+            var above = 0
+            for i in top.on where lower.over[i] != 0 { above += 1 }
+            if Double(above) >= tallestInside * Double(top.on.count) { return lower }
+        }
+        return top
     }
 
     /// A level surface that is furniture: table-high from `tallTableSpan`; a lower one (from `tableTopHeight`) from
@@ -1243,7 +1306,10 @@ enum KindClassifier {
             let joined = !reaches && touchesEdge(plain, plainOf[k])
             atEdge[k] = reaches || (joined && Double(inSubject[k]) < splitMinShare * total)
             // (On a table: what stands beside it — a chair's back, a child — counts like something from the photo's edge.)
-            if table != nil, Double(overTable[k]) < tallestInside * Double(cc.area[k]) { atEdge[k] = true }
+            if let table, Double(overTable[k]) < tallestInside * Double(cc.area[k]) {
+                atEdge[k] = true
+                if !reaches { s.besideTable = max(s.besideTable, Double(cc.area[k]) / Double(table.on.count)) }
+            }
             splitOff[k] = joined && !atEdge[k]
         }
         var peakOf = [Float](repeating: 0, count: cc.count + 1)
@@ -1355,7 +1421,7 @@ enum KindClassifier {
             } else if tallArea || tallPeak {
                 for i in 0..<n where Int(cc.labels[i]) == largest { points.append(i) }
             }
-            if !points.isEmpty, var found = levelSurface(map, points: points, floor: fit.plane, focal: focal), isTable(found) {
+            if !points.isEmpty, var found = findTable(map, points: points, floor: fit.plane, focal: focal) {
                 var both = 0, either = 0
                 for i in 0..<n {
                     if found.over[i] != 0 && subject[i] != 0 { both += 1 }
@@ -1428,9 +1494,10 @@ enum KindClassifier {
                 if liftedPaper {
                     return verdict(.flat, 0.65, "liftedPaper")
                 }
-            } else if s.largestHigh >= 0.3, slabShare(map, labels: cc.labels, label: largest, noise: fit.noise) >= 0.9 {
+            } else if s.largestHigh >= 0.3, table == nil || (s.peakHeight ?? 0) < splitSureHeight,
+                      slabShare(map, labels: cc.labels, label: largest, noise: fit.noise) >= 0.9 {
                 // No sheet outline and one big flat-topped block: a box craft — or a drawing on a book whose paper
-                // edge wasn't found. Ask instead of switching.
+                // edge wasn't found. Ask instead of switching. (On a table: not when it is clearly taller than a book.)
                 return verdict(.craft, 0.7, "slab")
             }
             let strong = ownHigh >= 0.10 || s.peak >= 0.10

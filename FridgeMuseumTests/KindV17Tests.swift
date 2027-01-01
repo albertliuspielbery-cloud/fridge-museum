@@ -305,6 +305,22 @@ struct KindV17Tests {
                 }
             }
         }
+        // a cardboard castle almost as big as the table: its own flat top (38 cm) isn't taken for the table
+        var castle = Self.room(standing: true, over: 0.42)
+        castle.table(0.55, 0.40, top: 0.42)
+        castle.box(0, 0, 0.38, 0.30, from: 0.42, to: 0.67)
+        for outline in [castle.outline(0, 0, 0.55, 0.40, at: 0.42, inset: 0.01), nil] {
+            let s = Self.judge(castle.map(), outline)
+            #expect(s.action(current: .flat) == .switchTo(.craft), "castle: \(s.short)")
+        }
+        // a big block on the near corner hides that corner and half the top: it may as well stand beside the table — asked
+        var corner = Self.room(standing: true, over: 0.42)
+        corner.table(0.55, 0.40, top: 0.42)
+        corner.box(-0.15, -0.08, 0.25, 0.25, from: 0.42, to: 0.62)
+        for outline in [corner.outline(0, 0, 0.55, 0.40, at: 0.42, inset: 0.01), nil] {
+            let s = Self.judge(corner.map(), outline)
+            #expect(s.action(current: .flat) == .suggest(.craft) && s.scores.besideTable >= K.besideShare, "corner: \(s.short)")
+        }
         // crouching, the table fills the middle: 1.6.0 only asked (`slab`), and knowing the table never makes it surer
         var near = Self.room(standing: false, over: 0.45)
         near.table(0.60, 0.40, top: 0.45)
