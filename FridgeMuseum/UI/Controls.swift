@@ -264,6 +264,8 @@ struct StagePill<Icon: View>: View {
     /// The outline (and the fill when on). nil: no outline (全部保留 gets a hairline).
     var accent: Color? = Palette.teal
     var on = false
+    /// false: the icon alone (round 4: 對比 beside an upright drawing while a panel is open).
+    var showsTitle = true
     @ViewBuilder var icon: Icon
     @Environment(\.colorScheme) private var scheme
 
@@ -276,7 +278,7 @@ struct StagePill<Icon: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             icon
-            title
+            if showsTitle { title }
         }
         .font(.fmSubhead(true))
         .foregroundStyle(on ? Palette.onAccent : ink)

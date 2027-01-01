@@ -222,11 +222,14 @@ struct Chip: View {
     /// The fill when selected: one of the `Palette.accent*` colours (onAccent text stays ≥ 4.5 : 1).
     var tint: Color = Palette.accentTeal
     var showsMenuIndicator = false
+    /// A taller area for the finger around the 36 pt chip (the museum's filter row: 44).
+    var tapHeight: CGFloat? = nil
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             ChipLabel(title: title, systemImage: systemImage, selected: selected, tint: tint, showsMenuIndicator: showsMenuIndicator)
+                .chipTapArea(tapHeight)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -243,6 +246,8 @@ struct ChipLabel: View {
     var tint: Color = Palette.accentTeal
     var showsMenuIndicator = false
     var suggested = false
+    /// The text when off (nil: `ink`); the museum's sort menu is teal.
+    var ink: Color? = nil
 
     var body: some View {
         HStack(spacing: 5) {
@@ -253,7 +258,7 @@ struct ChipLabel: View {
         .font(.fmFootnote(true))
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
-        .foregroundStyle(selected ? Palette.onAccent : (suggested ? Palette.muted : Palette.ink))
+        .foregroundStyle(selected ? Palette.onAccent : (suggested ? Palette.muted : ink ?? Palette.ink))
         .background {
             if selected {
                 Capsule().fill(tint).elevation(.raised)
@@ -269,23 +274,57 @@ struct ChipLabel: View {
     }
 }
 
+extension View {
+    /// 44 pt for the finger around a 36 pt chip (nil: as it is).
+    func chipTapArea(_ height: CGFloat? = 44) -> some View {
+        frame(minHeight: height).contentShape(Rectangle())
+    }
+}
+
+/// One small line under a panel's title: what to do with the tool (裁切, 筆刷).
+struct PanelCaption: Equatable {
+    /// As shown (with HintLine's invisible line-break marks) and as VoiceOver reads it.
+    var text: String
+    var spoken: String
+    /// Every line it may turn into while the panel is open: the tallest one decides the height, so the artwork above
+    /// doesn't jump when the line changes.
+    var heights: [String]
+
+    init(text: String, spoken: String, heights: [String]) {
+        self.text = text
+        self.spoken = spoken
+        var seen = Set<String>()
+        self.heights = heights.filter { seen.insert($0).inserted }
+    }
+}
+
 /// Cream card panel with a tape glyph, title and 完成 (the web's bottom sheet, inline).
+/// Round 4 (B4): a 44 pt title row (完成 and the accessory take taps over all of it), the caption under it and 20 pt less
+/// padding in all, so the artwork above gets the room. VoiceOver: the title is a header; the two-finger scrub closes it.
 struct PanelCard<Content: View>: View {
     var title: String
+    var caption: PanelCaption? = nil
     var onDone: () -> Void
     /// Optional small action next to 完成 (e.g. 重新自動找四角 in the crop panel).
     var accessoryIcon: String? = nil
     var accessoryLabel: String = ""
     var onAccessory: (() -> Void)? = nil
     @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Image("tape-mint").resizable().frame(width: 42, height: 14).rotationEffect(.degrees(-8))
-                    .accessibilityHidden(true)
+                // Decoration: with accessibility text sizes its room goes to the title.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image("tape-mint").resizable().frame(width: 42, height: 14).rotationEffect(.degrees(-8))
+                        .accessibilityHidden(true)
+                }
                 Text(verbatim: title).font(.fmTitle3).foregroundStyle(Palette.ink)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
                 if let accessoryIcon, let onAccessory {
                     Button(action: onAccessory) {
                         Image(systemName: accessoryIcon)
@@ -293,21 +332,114 @@ struct PanelCard<Content: View>: View {
                             .foregroundStyle(Palette.tealInk)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(Palette.tealSoft))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .hoverEffect(.lift)
                     .accessibilityLabel(Text(verbatim: accessoryLabel))
-                    .padding(.trailing, 6)
                 }
                 Button(action: onDone) {
                     Text("完成").font(.fmBody(true)).foregroundStyle(Palette.tealInk)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+            }
+            if let caption {
+                PanelCaptionLine(caption: caption)
+                    .padding(.top, -4)   // the title row's 44 pt leave some air under the title already
+                    .padding(.bottom, 10)
             }
             content
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
         .surfaceCard(radius: Radius.l, elevation: .card)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onDone)
+    }
+}
+
+/// A `PanelCaption` as drawn: as tall as its tallest line.
+struct PanelCaptionLine: View {
+    var caption: PanelCaption
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(caption.heights, id: \.self) { line in
+                text(line).hidden().accessibilityHidden(true)
+            }
+            text(caption.text)
+                .accessibilityLabel(Text(verbatim: caption.spoken))
+        }
+    }
+
+    private func text(_ line: String) -> some View {
+        Text(verbatim: CJKType.bindNumbers(line))
+            .font(.fmCaption())
+            .foregroundStyle(Palette.muted)
+            .lineSpacing(FMFont.relaxedLineSpacing)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A scroll view as tall as its content, up to `cap` — beyond it the content scrolls, and its last points fade out so a
+/// cut row reads as "more below". (A Layout, so the height is right in the first pass: nothing is measured and set
+/// again.)
+struct FittedScroll<Content: View>: View {
+    var cap: CGFloat
+    @ViewBuilder var content: Content
+    @State private var overflows = false
+
+    private static var fade: CGFloat { 24 }
+
+    var body: some View {
+        CappedHeight(cap: cap) {
+            ScrollView(.vertical) {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, overflows ? Self.fade : 0)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollClipDisabled(!overflows)   // the knobs' shadows reach past the content while nothing scrolls
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentSize.height > geo.containerSize.height + 1
+            } action: { _, over in
+                overflows = over
+            }
+            .mask {
+                if overflows {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.fade)
+                    }
+                } else {
+                    Rectangle().padding(-40)
+                }
+            }
+        }
+    }
+
+    private struct CappedHeight: Layout {
+        var cap: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let scroll = subviews.first else { return .zero }
+            let ideal = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: proposal.width ?? ideal.width,
+                          height: EditLayout.panelContentHeight(content: ideal.height, cap: cap))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }
 

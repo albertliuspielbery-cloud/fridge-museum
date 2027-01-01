@@ -6,9 +6,25 @@ struct CropPanel: View {
     @Bindable var model: EditModel
     var onTurn: () -> Void = {}
     var onCorners: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        // One row; with accessibility text sizes the slider goes under the knobs (its name needs the width).
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 12) {
+                knobs
+                straighten
+            }
+        } else {
+            HStack(alignment: .center, spacing: 14) {
+                knobs
+                straighten
+            }
+        }
+    }
+
+    private var knobs: some View {
+        HStack(spacing: 10) {
             knob("arrow.up.left.and.arrow.down.right", String(localized: "用整張照片")) {
                 onCorners()
                 model.useWholePhoto()
@@ -21,20 +37,25 @@ struct CropPanel: View {
                 model.rotate(clockwise: true)
                 onTurn()
             }
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("拉直").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
-                    Spacer(minLength: 4)
-                    ValueBadge(text: "\(Int(model.recipe.straightenDegrees.rounded()))°")
-                }
-                Slider(value: Binding(get: { model.recipe.straightenDegrees },
-                                      set: { model.straighten($0.rounded()); onTurn() }),
-                       in: -15...15, step: 1)
-                    .tint(Palette.track)
-                    .accessibilityLabel(Text("拉直"))
-                    .accessibilityValue(Text(verbatim: "\(Int(model.recipe.straightenDegrees))°"))
+        }
+    }
+
+    private var straighten: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("拉直").font(.fmSubhead(true)).foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                ValueBadge(text: "\(Int(model.recipe.straightenDegrees.rounded()))°")
             }
-            .padding(.leading, 4)
+            .accessibilityHidden(true)   // the slider says both
+            Slider(value: Binding(get: { model.recipe.straightenDegrees },
+                                  set: { model.straighten($0.rounded()); onTurn() }),
+                   in: -15...15, step: 1)
+                .tint(Palette.track)
+                .accessibilityLabel(Text("拉直"))
+                .accessibilityValue(Text(verbatim: "\(Int(model.recipe.straightenDegrees))°"))
         }
     }
 
@@ -47,87 +68,230 @@ struct CropPanel: View {
     }
 }
 
-/// A titled 0...100 slider bound to a 0...1 recipe value; re-renders (debounced) while dragging.
-struct RecipeSlider: View {
+/// One slider of a panel (SliderRows).
+struct SliderRow: Identifiable {
+    let id: String
     let title: String
-    var footnote: String?
     @Binding var value: Double
-    let onChange: () -> Void
+    var range: ClosedRange<Double> = 0...1
+    var step: Double? = nil
+    /// The number in the badge (and what VoiceOver says).
+    var display: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }
+    /// What it does, when the name isn't enough: VoiceOver's hint, and a small line under the row when `showsNote`.
+    var note: String? = nil
+    var showsNote = false
+}
+
+/// A panel's sliders, one row each: name, slider, value (round 4, B4: 44 pt a row, so three sliders and a switch fit
+/// without scrolling and the artwork keeps its room). The names share one column, so the sliders start together. When
+/// the longest name leaves the sliders less than `EditLayout.minInlineSlider`, every name goes above its slider. The
+/// value's column never changes width, so a row can't switch layout while it is dragged. (`SliderRowsLayout` does this, not a
+/// ViewThatFits: see RowOrStack.)
+struct SliderRows: View {
+    let rows: [SliderRow]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(verbatim: title).font(.fmCallout(true)).foregroundStyle(Palette.ink)
-                Spacer()
-                ValueBadge(text: "\(Int((value * 100).rounded()))")
+        SliderRowsLayout {
+            ForEach(rows) { row in
+                name(row).sliderRowPart(.name)
+                slider(row).sliderRowPart(.slider)
+                value(row).sliderRowPart(.value)
+                if let note = row.note, row.showsNote { noteText(note).sliderRowPart(.note) }
             }
-            Slider(value: $value, in: 0...1)
-                .tint(Palette.track)
-                .onChange(of: value) { onChange() }
-                .accessibilityLabel(Text(verbatim: title))
-                .accessibilityValue(Text(verbatim: "\(Int((value * 100).rounded()))"))
-            if let footnote {
-                Text(verbatim: footnote).font(.fmCaption()).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func name(_ row: SliderRow) -> some View {
+        Text(verbatim: row.title)
+            .font(.fmCallout(true))
+            .foregroundStyle(Palette.ink)
+            .accessibilityHidden(true)   // the slider says it
+    }
+
+    @ViewBuilder
+    private func slider(_ row: SliderRow) -> some View {
+        Group {
+            if let step = row.step {
+                Slider(value: row.$value, in: row.range, step: step)
+            } else {
+                Slider(value: row.$value, in: row.range)
             }
+        }
+        .tint(Palette.track)
+        .accessibilityLabel(Text(verbatim: row.title))
+        .accessibilityValue(Text(verbatim: row.display(row.value)))
+        .accessibilityHint(Text(verbatim: row.note ?? ""))
+    }
+
+    private func value(_ row: SliderRow) -> some View {
+        ValueBadge(text: row.display(row.value))
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+
+    private func noteText(_ note: String) -> some View {
+        Text(verbatim: note)
+            .font(.fmCaption())
+            .foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 4)
+            .accessibilityHidden(true)   // the slider's hint
+    }
+}
+
+private enum SliderRowPart: Sendable { case name, slider, value, note }
+
+private struct SliderRowPartKey: LayoutValueKey {
+    static let defaultValue: SliderRowPart = .note
+}
+
+private extension View {
+    func sliderRowPart(_ part: SliderRowPart) -> some View { layoutValue(key: SliderRowPartKey.self, value: part) }
+}
+
+/// See `SliderRows`: each row is a name, its slider, its value, and a note when it has one.
+private struct SliderRowsLayout: Layout {
+    private struct Plan {
+        var frames: [CGRect]
+        var size: CGSize
+    }
+
+    private func plan(width proposed: CGFloat?, subviews: Subviews) -> Plan {
+        let parts = subviews.map { $0[SliderRowPartKey.self] }
+        func widest(_ part: SliderRowPart) -> CGFloat {
+            subviews.indices.filter { parts[$0] == part }.map { subviews[$0].sizeThatFits(.unspecified).width }.max() ?? 0
+        }
+        let gap = EditLayout.sliderGap, names = widest(.name), values = widest(.value)
+        let width = proposed ?? names + values + 2 * gap + EditLayout.minInlineSlider
+        let inline = EditLayout.slidersSitInline(width: width, names: names, values: values)
+        // The slider between its name and its value, or under its name.
+        let left = inline ? names + gap : 0, room = max(0, width - left - values - gap)
+        var frames = [CGRect](repeating: .zero, count: subviews.count)
+        var y: CGFloat = 0
+        for i in subviews.indices where parts[i] == .name && i + 2 < subviews.count {
+            let top = y
+            let name = subviews[i].sizeThatFits(ProposedViewSize(width: inline ? names : width, height: nil))
+            let slider = subviews[i + 1].sizeThatFits(ProposedViewSize(width: room, height: nil))
+            let value = subviews[i + 2].sizeThatFits(.unspecified)
+            var height = max(slider.height, value.height)
+            if inline {
+                height = max(height, name.height, EditLayout.sliderRow)
+                frames[i] = CGRect(x: 0, y: y + (height - name.height) / 2, width: name.width, height: name.height)
+            } else {
+                frames[i] = CGRect(x: 0, y: y, width: name.width, height: name.height)
+                y += name.height
+            }
+            frames[i + 1] = CGRect(x: left, y: y + (height - slider.height) / 2, width: room, height: slider.height)
+            frames[i + 2] = CGRect(x: width - values, y: y + (height - value.height) / 2, width: value.width, height: value.height)
+            y = max(y + height, top + EditLayout.sliderRow)
+            if i + 3 < subviews.count, parts[i + 3] == .note {
+                let note = subviews[i + 3].sizeThatFits(ProposedViewSize(width: width, height: nil))
+                frames[i + 3] = CGRect(x: 0, y: y, width: width, height: note.height)
+                y += note.height
+            }
+            if !inline { y += 4 }
+        }
+        return Plan(frames: frames, size: CGSize(width: width, height: inline ? y : max(0, y - 4)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        plan(width: proposal.width, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = plan(width: bounds.width, subviews: subviews).frames
+        for (i, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + frames[i].minX, y: bounds.minY + frames[i].minY),
+                       proposal: ProposedViewSize(frames[i].size))
         }
     }
 }
 
 struct AdjustPanel: View {
     @Bindable var model: EditModel
+    /// iPad: room for the small line under 保護淡色 (EditLayout.showsProtectNote).
+    var showsNotes = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             if model.recipe.kind == .flat {
-                RecipeSlider(title: String(localized: "紙張變白"), value: $model.recipe.strength) { model.render(debounceMilliseconds: 120) }
-                RecipeSlider(title: String(localized: "保護淡色"), footnote: String(localized: "淡黃蠟筆、水彩、鉛筆不會被洗掉"),
-                             value: $model.recipe.protect) { model.render(debounceMilliseconds: 120) }
-                RecipeSlider(title: String(localized: "色彩鮮豔"), value: $model.recipe.vivid) { model.render(debounceMilliseconds: 120) }
+                SliderRows(rows: [
+                    SliderRow(id: "strength", title: String(localized: "紙張變白"), value: $model.recipe.strength),
+                    SliderRow(id: "protect", title: String(localized: "保護淡色"), value: $model.recipe.protect,
+                              note: String(localized: "淡黃蠟筆、水彩、鉛筆不會被洗掉"), showsNote: showsNotes),
+                    SliderRow(id: "vivid", title: String(localized: "色彩鮮豔"), value: $model.recipe.vivid),
+                ])
                 Toggle(isOn: $model.recipe.removeSpecks) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("自動清掉紙上的小黑點").font(.fmCallout(true)).foregroundStyle(Palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         if model.recipe.removeSpecks && model.specksRemoved > 0 {
                             Text("這張清掉了 \(model.specksRemoved) 個").font(.fmCaption()).foregroundStyle(Palette.muted)
                         }
                     }
                 }
                 .tint(Palette.track)
+                .frame(minHeight: 44)
             } else {
-                RecipeSlider(title: String(localized: "去背範圍"), value: $model.recipe.sensitivity) { model.render(debounceMilliseconds: 200) }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("背景").font(.fmCallout(true)).foregroundStyle(Palette.ink)
-                    HStack(spacing: 14) {
-                        ForEach(CraftBackground.allCases) { bg in
-                            Button {
-                                model.recipe.background = bg
-                                model.render()
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Circle()
-                                        .fill(bg == .gradient
-                                              ? AnyShapeStyle(RadialGradient(colors: [.white, Color(bg.edgeColor)], center: .center, startRadius: 2, endRadius: 20))
-                                              : AnyShapeStyle(Color(bg.color)))
-                                        .frame(width: 38, height: 38)
-                                        .overlay(Circle().strokeBorder(model.recipe.background == bg ? Palette.teal : Palette.line,
-                                                                       lineWidth: model.recipe.background == bg ? Border.selection : Border.hairline))
-                                    Text(verbatim: bg.title).font(.fmCaption2()).foregroundStyle(Palette.muted)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text(verbatim: bg.title))
-                            .accessibilityAddTraits(model.recipe.background == bg ? .isSelected : [])
-                        }
-                    }
+                SliderRows(rows: [
+                    SliderRow(id: "sensitivity", title: String(localized: "去背範圍"), value: $model.recipe.sensitivity),
+                ])
+                // The swatches beside their name when they fit (Chinese, Japanese; level with the circles), else under it.
+                RowOrStack(gap: 12, stackGap: 6, firstCentre: 18) {
+                    backgroundName
+                    swatches
                 }
+                .padding(.vertical, 4)
                 Toggle(isOn: $model.recipe.shadow) {
                     Text("加上自然陰影").font(.fmCallout(true)).foregroundStyle(Palette.ink)
                 }
                 .tint(Palette.track)
+                .frame(minHeight: 44)
             }
         }
+        .onChange(of: [model.recipe.strength, model.recipe.protect, model.recipe.vivid]) {
+            model.render(debounceMilliseconds: 120)
+        }
+        .onChange(of: model.recipe.sensitivity) { model.render(debounceMilliseconds: 200) }
         .onChange(of: model.recipe.removeSpecks) { model.render() }
         .onChange(of: model.recipe.shadow) { model.render() }
+    }
+
+    private var backgroundName: some View {
+        Text("背景").font(.fmCallout(true)).foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private var swatches: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(CraftBackground.allCases) { bg in
+                let selected = model.recipe.background == bg
+                Button {
+                    model.recipe.background = bg
+                    model.render()
+                } label: {
+                    VStack(spacing: 4) {
+                        Circle()
+                            .fill(bg == .gradient
+                                  ? AnyShapeStyle(RadialGradient(colors: [.white, Color(bg.edgeColor)], center: .center, startRadius: 2, endRadius: 20))
+                                  : AnyShapeStyle(Color(bg.color)))
+                            .frame(width: 36, height: 36)
+                            .overlay(Circle().strokeBorder(selected ? Palette.teal : Palette.line,
+                                                           lineWidth: selected ? Border.selection : Border.hairline))
+                        Text(verbatim: bg.title)
+                            .font(.fmCaption2(selected))
+                            .foregroundStyle(selected ? Palette.ink : Palette.muted)
+                            .lineLimit(1)
+                    }
+                    .frame(minWidth: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: bg.title))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
     }
 }
 
@@ -169,23 +333,17 @@ struct BrushPanel: View {
     @Binding var brushSize: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
             if model.recipe.kind == .craft {
                 SoftSegmented(selection: $brushMode, options: [
                     (BrushStroke.Mode.erase, String(localized: "擦掉背景")),
                     (BrushStroke.Mode.restore, String(localized: "補回作品")),
                 ])
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("筆刷大小").font(.fmCallout(true)).foregroundStyle(Palette.ink)
-                    Spacer()
-                    ValueBadge(text: "\(Int(brushSize))")
-                }
-                Slider(value: $brushSize, in: 1...10, step: 1)
-                    .tint(Palette.track)
-                    .accessibilityLabel(Text("筆刷大小"))
-            }
+            SliderRows(rows: [
+                SliderRow(id: "size", title: String(localized: "筆刷大小"), value: $brushSize, range: 1...10, step: 1,
+                          display: { "\(Int($0))" }),
+            ])
             HStack(spacing: 10) {
                 Button {
                     model.undoStroke()
@@ -523,7 +681,7 @@ struct VoiceNoteRow: View {
             HStack(spacing: 10) {
                 Button {
                     if recorder.isRecording {
-                        stopAndTranscribe()
+                        recorder.finish(for: artwork, context: modelContext)
                     } else {
                         Task { await recorder.start() }
                     }
@@ -559,19 +717,23 @@ struct VoiceNoteRow: View {
             }
         }
     }
+}
 
-    private func stopAndTranscribe() {
-        guard let data = recorder.stop() else { return }
+extension VoiceNoteRecorder {
+    /// Stops recording and keeps the sound with the artwork, then the words in it when the phone can make them out
+    /// (`onWords`). Shared by 作品說明牌's 錄音 row and 作品頁's card (ChildWords).
+    func finish(for artwork: Artwork, context: ModelContext, onWords: @escaping () -> Void = {}) {
+        guard let data = stop() else { return }
         artwork.voiceNoteData = data
         artwork.touch()
-        try? modelContext.save()
-        let artwork = self.artwork, recorder = self.recorder, context = modelContext
+        try? context.save()
         Task {
             // The artwork may have been thrown away (不要這張 / 重拍) while the speech was being transcribed.
-            if let text = await recorder.transcribe(data), AppModel.isAlive(artwork) {
+            if let text = await self.transcribe(data), AppModel.isAlive(artwork) {
                 artwork.voiceTranscript = text
                 artwork.touch()
                 try? context.save()
+                onWords()
             }
         }
     }

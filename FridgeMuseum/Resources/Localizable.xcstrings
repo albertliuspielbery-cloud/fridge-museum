@@ -70,35 +70,6 @@
         }
       }
     },
-    "%lld 張" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "1 artwork"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld artworks"
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld点"
-          }
-        }
-      }
-    },
     "%lld 歲" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1990,6 +1961,57 @@
         }
       }
     },
+    "要重新錄音嗎？" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Again?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音し直しますか？"
+          }
+        }
+      }
+    },
+    "重新錄音" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Again"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音し直す"
+          }
+        }
+      }
+    },
+    "新的錄音會取代原本的。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new recording will replace this one."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい録音に置き換わります。"
+          }
+        }
+      }
+    },
     "備份到照片" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2445,35 +2467,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "2本指で拡大・移動できます"
-          }
-        }
-      }
-    },
-    "共 %lld 件" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "1 artwork"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld artworks"
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全%lld点"
           }
         }
       }

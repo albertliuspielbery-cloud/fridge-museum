@@ -17,8 +17,11 @@ enum DemoMode {
     /// The paywall scenario forces the keep/save gate shut.
     static var forcePaywall: Bool { scenario == "paywall" }
 
-    /// The detail screen shows a smaller print so the placard and 孩子說 fit above the bottom bar.
-    static var compactDetail: Bool { scenario == "detail" }
+    /// 作品頁: `detail`, and the cases UI round 4 has to hold up in (`only:` them; not in the default list) — a landscape
+    /// drawing, a long upright strip, a recording with its words, nothing said yet, and long names and words everywhere.
+    static var isDetailScene: Bool {
+        scene("detail", "detail-wide", "detail-tall", "detail-voice", "detail-empty", "detail-long", "back-menu")
+    }
 
     /// `xcodebuild test` doesn't apply the scheme's StoreKit configuration, so the simulator's sandbox storefront (USA,
     /// $5.99) would show up in the screenshots. Demo launches show the base price (Taiwan, NT$190; StoreKit/API.md).
@@ -55,7 +58,7 @@ enum DemoMode {
         switch scenario {
         case "museum-small": .small
         case "museum-large": .large
-        case "museum", "museum-filter", "trash", "duplicates": .standard
+        case "museum", "museum-filter", "museum-long", "trash", "duplicates": .standard
         default: nil
         }
     }
@@ -93,7 +96,7 @@ enum DemoMode {
                 await model.loadSource()
                 if scenario == "crop-loupe" { activeCorner.wrappedValue = 1 }
             }
-        case "adjust":
+        case "adjust", "adjust-craft", "adjust-wide":
             tool.wrappedValue = .adjust
         case "brush", "brush-craft":
             tool.wrappedValue = .brush
@@ -153,15 +156,18 @@ enum DemoMode {
                      milestone: scenario == "milestone" ? 10 : nil)
         case "pending":
             app.sessionArtworkIDs = seeded.session
-        case "edit-flat", "crop", "crop-loupe", "adjust", "label", "kind-ask":
+        case "edit-flat", "crop", "crop-loupe", "adjust", "adjust-wide", "brush", "label", "kind-ask":
             path.wrappedValue.append(Route.edit(seeded.pendingFlat))
-        case "edit-craft", "brush-craft", "kind-switched":
+        case "edit-craft", "brush-craft", "adjust-craft", "kind-switched":
             path.wrappedValue.append(Route.edit(seeded.pendingCraft))
         case "paywall":
             path.wrappedValue.append(Route.edit(seeded.pendingFlat))
             try? await Task.sleep(for: .seconds(2))
             app.paywall = PaywallRequest(kind: .flat, artworkID: seeded.pendingFlat, action: .keep)
         case "museum", "museum-filter", "museum-small", "museum-large":
+            path.wrappedValue.append(Route.museum)
+        case "museum-long":
+            lengthenNames(context: context)
             path.wrappedValue.append(Route.museum)
         case "duplicates":
             // The demo museum reuses the sample photos: give them fingerprints so the look-alikes are found.
@@ -188,6 +194,9 @@ enum DemoMode {
             path.wrappedValue.append(Route.museum)
         case "detail", "share-card":
             path.wrappedValue.append(Route.detail(seeded.featured))
+        case "detail-wide", "detail-tall", "detail-voice", "detail-empty", "detail-long":
+            await dress(seeded.featured, app: app, context: context)
+            path.wrappedValue.append(Route.detail(seeded.featured))
         case "settings", "school-calendar":
             showSettings.wrappedValue = true
         default:
@@ -203,6 +212,62 @@ enum DemoMode {
         #if DEBUG
         app.store.quota.resetForTesting()
         #endif
+    }
+
+    /// The featured artwork for 作品頁's edge cases (`isDetailScene`).
+    @MainActor
+    private static func dress(_ id: UUID, app: AppModel, context: ModelContext) async {
+        guard let a = (try? context.fetch(FetchDescriptor<Artwork>()))?.first(where: { $0.id == id }) else { return }
+        switch scenario {
+        case "detail-wide":
+            var turned = a.recipe
+            turned.rotateClockwise()
+            a.recipe = turned
+            await app.rerender(a, context: context)
+        case "detail-tall":
+            // The middle of the drawing over its whole height: about 1 to 4.
+            guard let data = a.renderedImageData, let whole = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 2400),
+                  let strip = whole.cropping(to: CGRect(x: whole.width * 31 / 100, y: 0, width: whole.width * 36 / 100,
+                                                        height: whole.height)),
+                  let jpeg = ImageEncoding.jpegData(strip, quality: 0.9) else { return }
+            a.renderedImageData = jpeg
+            a.thumbnailData = jpeg
+            a.pixelWidth = strip.width
+            a.pixelHeight = strip.height
+            a.renderVersion += 1
+        case "detail-voice":
+            a.voiceNoteData = Data([0])   // only its being there shows
+            a.voiceTranscript = AppLanguage.pick(zh: "這個紅色的是最大的氣球，我拿著它，弟弟在旁邊一直跳。",
+                                                 en: "The red one is the biggest balloon. I’m holding it and my brother keeps jumping.",
+                                                 ja: "この赤いのがいちばん大きいふうせんで、わたしがもってるの。")
+        case "detail-empty":
+            a.note = ""
+            a.medium = ""
+        case "detail-long":
+            lengthenNames(context: context)
+            a.title = AppLanguage.pick(zh: "我和全家人一起去動物園看大象和長頸鹿", en: "Our Whole Family at the Zoo Looking at the Elephants",
+                                       ja: "かぞくみんなでどうぶつえんにいってぞうをみたよ")
+            a.medium = AppLanguage.pick(zh: "彩色筆、蠟筆、色鉛筆、圖畫紙", en: "Markers, crayons, colored pencils", ja: "サインペン、クレヨン、色えんぴつ、画用紙")
+            a.note = AppLanguage.pick(zh: "這是我生日那天，大家一起玩氣球！爸爸把紅色的綁在椅子上，媽媽說要小心，不然會飛走，後來真的飛走了一個。",
+                                      en: "It was my birthday and we all played with balloons! Dad tied the red one to a chair so it wouldn’t fly away, but the purple one did.",
+                                      ja: "わたしのたんじょうびに、みんなでふうせんであそんだよ！パパが赤いのをいすにむすんだけど、むらさきのはとんでいっちゃった。")
+        default:
+            return
+        }
+        try? context.save()
+    }
+
+    /// Long names, and more children than fit in one row.
+    @MainActor
+    private static func lengthenNames(context: ModelContext) {
+        let kids = ((try? context.fetch(FetchDescriptor<Child>(sortBy: [SortDescriptor(\.createdAt)]))) ?? [])
+        let names: [String] = AppLanguage.pick(zh: ["歐陽小明明", "司徒小美"], en: ["Alexander", "Charlotte"], ja: ["はるとくん", "ひまりちゃん"])
+        for (kid, name) in zip(kids, names) { kid.name = name }
+        let more: [String] = AppLanguage.pick(zh: ["安安", "小寶"], en: ["Bartholomew", "Ava"], ja: ["さくら", "ゆうと"])
+        for (i, name) in more.enumerated() {
+            context.insert(Child(name: name, birthday: day(2021 + i, 3, 8), avatarColorHex: Palette.avatarHexes[3 + i * 2]))
+        }
+        try? context.save()
     }
 
     struct Seeded {
@@ -389,11 +454,13 @@ enum DemoMode {
 
         // Fresh captures still in the editor (上一張還沒收進) — only for the scenarios that show one.
         var pendingFlatID = ids[0], pendingCraftID = ids[1]
-        if ["edit-flat", "crop", "crop-loupe", "adjust", "label", "paywall", "pending"].contains(scenario ?? "") {
+        if ["edit-flat", "crop", "crop-loupe", "adjust", "adjust-wide", "brush", "label", "paywall", "pending"].contains(scenario ?? "") {
             let p = Artwork(kind: .flat, child: kid1, capturedAt: Date(), originalImageData: flatData)
             context.insert(p)
             p.isKept = false
-            p.recipe = flatSource.recipe
+            var recipe = flatSource.recipe
+            if scenario == "adjust-wide" { recipe.rotateClockwise() }   // UI round 4: a landscape drawing with a panel open
+            p.recipe = recipe
             p.renderedImageData = flatSource.renderedImageData
             p.thumbnailData = flatSource.thumbnailData
             p.pixelWidth = flatSource.pixelWidth
@@ -401,7 +468,7 @@ enum DemoMode {
             p.processingState = .done
             pendingFlatID = p.id
         }
-        if ["edit-craft", "brush-craft", "kind-switched"].contains(scenario ?? "") {
+        if ["edit-craft", "brush-craft", "adjust-craft", "kind-switched"].contains(scenario ?? "") {
             let p = Artwork(kind: .craft, child: kid2, capturedAt: Date(), originalImageData: craftData)
             context.insert(p)
             p.isKept = false
