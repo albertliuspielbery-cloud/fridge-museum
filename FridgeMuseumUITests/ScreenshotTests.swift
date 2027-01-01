@@ -23,6 +23,16 @@ final class ScreenshotTests: XCTestCase {
         "home-butter": ("home-full", ["-fridgeColor", "butter"]),
         "home-one": ("home-full", ["-FMDemoSessionCount", "1"]),
         "home-five": ("home-full", ["-FMDemoSessionCount", "5"]),
+        // Round 4, the home's other states (only when `only` names them): works of every shape, a long name, no child,
+        // new works for nobody, no free drawings left, the backup card, larger text.
+        "home-shapes": ("home-full", ["-FMDemoSessionCount", "6", "-FMDemoShapes", "mixed"]),
+        "home-name": ("home-full", ["-FMDemoSessionCount", "4", "-FMDemoChild", "Charlotte"]),
+        "home-nochild": ("home-full", ["-FMDemoHome", "nochild"]),
+        "home-unassigned": ("home-full", ["-FMDemoHome", "unassigned"]),
+        "home-out": ("home-full", ["-FMDemoHome", "out"]),
+        "home-backup": ("home-full", ["-FMDemoHome", "backup"]),
+        "home-xxxl": ("home-full", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]),
+        "home-ax5": ("home-full", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
         // 1.6: Settings scrolled to 關於 (給冰箱美術館評分). Only when `only` names it.
         "settings-about": ("settings", []),
     ]

@@ -271,6 +271,10 @@ struct FridgeDoorShape: View {
 
 /// The two-door fridge: freezer (Bibi's face lives here) on top, main door below, the cabinet showing in the seam.
 struct Fridge<Freezer: View, Main: View>: View {
+    /// The freezer door's handle and highlight strip, for a freezer shorter than about 110 pt (the phone's home, round
+    /// 4): the usual strip reaches further down than such a door and would make it draw past its own edges.
+    var freezerHandle: CGFloat = 64
+    var freezerStrip: CGRect? = nil
     @ViewBuilder var freezer: Freezer
     @ViewBuilder var main: Main
 
@@ -281,7 +285,8 @@ struct Fridge<Freezer: View, Main: View>: View {
         VStack(spacing: Self.seam) {
             freezer
                 .frame(maxWidth: .infinity)
-                .background(DoorSurface(top: 40, bottom: 12, handleHeight: 64, castsGapShadow: true))
+                .background(DoorSurface(top: 40, bottom: 12, handleHeight: freezerHandle, castsGapShadow: true,
+                                        strip: freezerStrip))
             main
                 .frame(maxWidth: .infinity)
                 .background(DoorSurface(top: 12, bottom: 40, handleHeight: 120))

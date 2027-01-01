@@ -1,0 +1,438 @@
+import CoreGraphics
+import SwiftUI
+import Testing
+import UIKit
+@testable import FridgeMuseum
+
+/// Round 4: a print's paper hugs its artwork (HomeLayout.swift).
+struct PrintFitTests {
+    private let width: CGFloat = 132
+
+    @Test func anA4PageFillsTheColumn() {
+        let a4 = PrintFit.artwork(aspect: 1 / 1.414, width: width)
+        #expect(abs(a4.width - width) < 0.01)
+        #expect(abs(a4.height - width * 1.414) < 0.01)
+        #expect(a4.height < width * PrintFit.tallest)
+    }
+
+    @Test func longerPagesAreLimitedByTheHeightAndKeepTheirShape() {
+        // A bookmark (1 : 4): the height stops, the paper gets narrower than the column.
+        let strip = PrintFit.artwork(aspect: 0.25, width: width)
+        #expect(abs(strip.height - width * PrintFit.tallest) < 0.01)
+        #expect(abs(strip.width - strip.height * 0.25) < 0.01)
+        #expect(strip.width < width / 2)
+    }
+
+    @Test func landscapesSquaresAndBannersFillTheWidth() {
+        #expect(PrintFit.artwork(aspect: 1, width: width) == CGSize(width: width, height: width))
+        let landscape = PrintFit.artwork(aspect: 1.414, width: width)
+        #expect(abs(landscape.width - width) < 0.01 && abs(landscape.height - width / 1.414) < 0.01)
+        let banner = PrintFit.artwork(aspect: 6, width: width)
+        #expect(abs(banner.width - width) < 0.01 && abs(banner.height - width / 6) < 0.01)
+    }
+
+    @Test func aLimitOnlyEverShrinksAndKeepsTheShape() {
+        for aspect: CGFloat in [0.1, 0.25, 0.5, 0.7072, 0.75, 1, 1.333, 1.414, 3, 10] {
+            let free = PrintFit.artwork(aspect: aspect, width: width)
+            for cap: CGFloat in [0, 20, 90, 145, 191, 400, .infinity] {
+                let size = PrintFit.artwork(aspect: aspect, width: width, cap: cap)
+                #expect(size.width <= width && size.height <= min(cap, width * PrintFit.tallest) + 0.001)
+                #expect(size.height <= free.height + 0.001)
+                #expect(abs(size.width - size.height * aspect) < 0.01)
+            }
+        }
+    }
+
+    @Test func nonsenseShapesFallBackToAPage() {
+        for aspect: CGFloat in [0, -1, .nan, .infinity] {
+            let size = PrintFit.artwork(aspect: aspect, width: width)
+            #expect(abs(size.height - width / 0.75) < 0.01)
+        }
+        #expect(PrintFit.artwork(aspect: 0.7, width: 0) == .zero)
+        #expect(PrintFit.artwork(aspect: 0.7, width: -14) == .zero)
+    }
+
+    @Test func aRowTakesTheFirstWishThatFits() {
+        // Fits as it is: no limit.
+        #expect(PrintFit.rowCap(natural: 260, fixed: 77, room: 300, wants: [(free: 10, least: 145)]) == nil)
+        // A little too tall: the artwork gives.
+        #expect(PrintFit.rowCap(natural: 264, fixed: 77, room: 260, wants: [(free: 10, least: 145)]) == 173)
+        // Not at any size allowed: natural size (the counter cuts it; the page scrolls).
+        #expect(PrintFit.rowCap(natural: 264, fixed: 77, room: 200, wants: [(free: 10, least: 145)]) == nil)
+        // The more generous wish costs too much, the next one does not.
+        #expect(PrintFit.rowCap(natural: 264, fixed: 77, room: 300,
+                                wants: [(free: 90, least: 165), (free: 10, least: 145)]) == nil)
+        #expect(PrintFit.rowCap(natural: 264, fixed: 77, room: 270,
+                                wants: [(free: 90, least: 165), (free: 10, least: 145)]) == 183)
+    }
+}
+
+/// The phone's main door, for real phones. Heights as the views have them at the default text size.
+struct PhoneDoorPlanTests {
+    /// A phone: the width of its door's content, and how much of the door shows above the counter with a title row, a
+    /// freezer and (an empty fridge) the privacy line above it.
+    struct Phone: CustomTestStringConvertible, Sendable {
+        var name: String
+        var size: CGSize
+        var safeTop: CGFloat
+        var safeBottom: CGFloat
+
+        /// Screen − 2 × 16 (wall) − 10 (the fridge's side) − 16 − 40 (the door's margins).
+        var content: CGFloat { size.width - 98 }
+        var counter: CGFloat { size.height - safeBottom - 178 }
+        var tight: Bool { counter - safeTop < 520 }
+        func visible(empty: Bool = false) -> CGFloat {
+            let gap: CGFloat = tight ? 10 : 12
+            let header: CGFloat = 4 + 44 + (empty ? 8 + 15 : 0)
+            return counter - safeTop - header - gap - (tight ? 84 : 100) - 7 - (tight ? 16 : 20)
+        }
+        var testDescription: String { name }
+    }
+
+    static let pro = Phone(name: "18 Pro", size: CGSize(width: 402, height: 874), safeTop: 62, safeBottom: 34)
+    static let se = Phone(name: "SE", size: CGSize(width: 375, height: 667), safeTop: 20, safeBottom: 0)
+    static let phones = [
+        pro, se,
+        Phone(name: "13 mini", size: CGSize(width: 375, height: 812), safeTop: 50, safeBottom: 34),
+        Phone(name: "14", size: CGSize(width: 390, height: 844), safeTop: 47, safeBottom: 34),
+        Phone(name: "16", size: CGSize(width: 393, height: 852), safeTop: 59, safeBottom: 34),
+        Phone(name: "11", size: CGSize(width: 414, height: 896), safeTop: 48, safeBottom: 34),
+        Phone(name: "18 Pro Max", size: CGSize(width: 440, height: 956), safeTop: 62, safeBottom: 34),
+    ]
+    static let a4: CGFloat = 1 / 1.414
+    static let mats: CGFloat = 14
+    /// The gap and a two-line placard.
+    static let label: CGFloat = 12 + 51
+
+    /// The views' heights: a work is its artwork (PrintFit) plus mats, gap and placard; the samples follow their photos.
+    private static func heights(_ pieces: [DoorPiece], placards: [Int: CGFloat] = [:], tips: CGFloat = 49)
+        -> (Int, CGFloat, CGFloat?) -> CGFloat {
+        { i, width, offer in
+            switch pieces[i] {
+            case .note: 137
+            case .title: 25
+            case .work(let aspect):
+                PrintFit.artwork(aspect: aspect, width: width - mats, cap: offer).height + mats + (placards[i] ?? label)
+            case .headline: 41
+            case .samples:
+                (SamplePhotos.heights.first { $0 + 113 <= offer ?? .infinity } ?? SamplePhotos.least) + 113
+            case .howTo: 64
+            case .museum: 54
+            case .tips: tips
+            }
+        }
+    }
+
+    private static func works(_ aspects: [CGFloat], note: Bool = false) -> [DoorPiece] {
+        (note ? [.note] : []) + [.title] + aspects.map { .work(aspect: $0) } + [.museum, .tips]
+    }
+
+    private static let empty: [DoorPiece] = [.headline, .samples, .howTo, .tips]
+
+    private static func plan(_ pieces: [DoorPiece], on phone: Phone, visible: CGFloat? = nil, columns: Int = 2,
+                             placards: [Int: CGFloat] = [:], tips: CGFloat = 49) -> PhoneDoorPlan {
+        PhoneDoorPlan.make(pieces, width: phone.content, visible: visible ?? phone.visible(empty: pieces == empty),
+                           columns: columns, tight: phone.tight, measure: heights(pieces, placards: placards, tips: tips))
+    }
+
+    private static func artworkHeight(_ plan: PhoneDoorPlan, _ i: Int) -> CGFloat { plan.places[i].frame.height - mats - label }
+
+    // MARK: The first row
+
+    @Test func theProShowsTwoA4PagesAtFullWidth() {
+        let plan = Self.plan(Self.works([Self.a4, Self.a4]), on: Self.pro)
+        let width = (Self.pro.content - 12) / 2
+        #expect(width == 146)
+        #expect(abs(Self.artworkHeight(plan, 1) - 132 * 1.414) < 0.5)   // 132 × 187 (before: 99 × 140)
+        #expect(plan.places[1].frame.width == width && plan.places[2].frame.minX == width + 12)
+        // The row, and the way to the museum under it, end above the counter.
+        let visible = Self.pro.visible()
+        #expect(plan.places[1].frame.maxY < visible - 10)
+        #expect(plan.places[3].frame.maxY < visible)
+    }
+
+    @Test func theSEShowsTheWholeFirstRow() {
+        let plan = Self.plan(Self.works([Self.a4, Self.a4]), on: Self.se)
+        #expect(plan.places[1].frame.maxY <= Self.se.visible() - PhoneDoorPlan.clearance + 0.5)
+        #expect(Self.artworkHeight(plan, 1) >= 118 * PrintFit.shortest)
+    }
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func theFirstRowEndsAboveTheCounterAndTheSecondPeeks(phone: Phone) {
+        let shapes: [[CGFloat]] = [
+            [Self.a4, Self.a4, Self.a4, Self.a4], [0.25, Self.a4, 1, 1], [1, 1, 1, 1, 1, 1], [0.1, 0.1, 0.1],
+            [1.414, 1.414, 1.414, 1.414], [6, Self.a4, 6, 6],
+        ]
+        for aspects in shapes {
+            let plan = Self.plan(Self.works(aspects), on: phone)
+            let visible = phone.visible()
+            let firstRow = plan.places[1...2].map(\.frame.maxY).max() ?? 0
+            #expect(firstRow <= visible, "\(phone.name) \(aspects)")
+            // The second row's paper shows at least 20 pt: there is more, scroll down.
+            #expect(plan.places[3].frame.minY <= visible - PhoneDoorPlan.secondRowPeek + 1, "\(phone.name) \(aspects)")
+            // A portrait page never drops under 1.1 × its column's width.
+            let column = plan.places[1].frame.width - Self.mats
+            if aspects[1] == Self.a4 { #expect(Self.artworkHeight(plan, 2) >= column * PrintFit.shortest - 1) }
+        }
+    }
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func placardsOfDifferentHeightsShareOneLimit(phone: Phone) {
+        // The second placard takes three lines: both artworks get the same limit and the row still ends above the counter.
+        let pieces = Self.works([Self.a4, Self.a4, Self.a4])
+        let plan = Self.plan(pieces, on: phone, placards: [2: 12 + 51 + 34])
+        #expect(plan.places[1].offer == plan.places[2].offer)
+        #expect(plan.places[2].frame.maxY <= phone.visible())
+    }
+
+    @Test func aNoteAboveKeepsThePrintsTheirSize() {
+        // 上一張還沒收進 on top: even the smallest row would not fit, so the prints stay as wide as their column.
+        for phone in Self.phones {
+            let plan = Self.plan(Self.works([Self.a4, Self.a4], note: true), on: phone)
+            let free = Self.plan(Self.works([Self.a4, Self.a4], note: true), on: phone, visible: 5000)
+            #expect(plan.places[2].frame.height == free.places[2].frame.height || plan.places[2].frame.maxY <= phone.visible())
+        }
+    }
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func aSingleWorkIsTheBiggestPrint(phone: Phone) {
+        for aspect in [Self.a4, 1, 1.414, 0.25, 6] {
+            let plan = Self.plan(Self.works([aspect]), on: phone)
+            let pair = Self.plan(Self.works([aspect, aspect]), on: phone)
+            let frame = plan.places[1].frame
+            #expect(frame.maxY <= phone.visible())
+            #expect(abs(frame.midX - phone.content / 2) < 0.01)
+            #expect(frame.width <= phone.content * 0.75 && frame.width >= pair.places[1].frame.width)
+            #expect(Self.artworkHeight(plan, 1) >= Self.artworkHeight(pair, 1) - 1)
+        }
+    }
+
+    // MARK: What follows
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func nothingShowsOnlyItsTopEdgeOverTheCounter(phone: Phone) {
+        let doors = [Self.works([Self.a4]), Self.works([Self.a4, Self.a4]), Self.works([1, 1.414]), Self.works([1.414, 6]),
+                     Self.works([Self.a4, 1, 1]), Self.works([6, 6], note: true), Self.empty]
+        for pieces in doors {
+            let plan = Self.plan(pieces, on: phone)
+            let visible = phone.visible(empty: pieces == Self.empty)
+            for (piece, place) in zip(pieces, plan.places) {
+                guard let least = piece.leastShown(height: place.frame.height) else { continue }
+                let shown = visible - place.frame.minY
+                #expect(shown >= least || shown <= -piece.overhang, "\(phone.name) \(piece) \(shown)")
+            }
+        }
+    }
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func openingTheTipsMovesNothingElse(phone: Phone) {
+        for pieces in [Self.works([Self.a4]), Self.works([Self.a4, 1]), Self.works([1, 1, 1]), Self.empty] {
+            let closed = Self.plan(pieces, on: phone)
+            let open = Self.plan(pieces, on: phone, tips: 210)
+            #expect(closed.places.dropLast() == open.places.dropLast())
+            #expect(closed.places.last?.frame.minY == open.places.last?.frame.minY)
+        }
+    }
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func piecesNeverOverlapAndStayOnTheDoor(phone: Phone) {
+        for columns in [1, 2, 4] {
+            for pieces in [Self.works([0.1, 6, 1, Self.a4, 1.414, 0.7], note: true), Self.works([1]), Self.works([1, 0.2, 3]), Self.empty] {
+                for visible in [nil, phone.visible(), 80, 2000] as [CGFloat?] {
+                    let plan = PhoneDoorPlan.make(pieces, width: phone.content, visible: visible, columns: columns,
+                                                  measure: Self.heights(pieces))
+                    let frames = plan.places.map(\.frame)
+                    for (i, a) in frames.enumerated() {
+                        #expect(a.minX >= -0.01 && a.maxX <= phone.content + 0.01 && a.minY >= 0 && a.maxY <= plan.height + 0.01)
+                        for b in frames[(i + 1)...] { #expect(!a.insetBy(dx: 0.5, dy: 0.5).intersects(b)) }
+                    }
+                    #expect(plan.height >= visible ?? 0)   // the fridge reaches the counter
+                }
+            }
+        }
+    }
+
+    // MARK: The empty fridge
+
+    @Test(arguments: PhoneDoorPlanTests.phones)
+    func theSamplesAreWholeOnEveryPhone(phone: Phone) {
+        let plan = Self.plan(Self.empty, on: phone)
+        let visible = phone.visible(empty: true)
+        #expect(plan.places[1].frame.maxY <= visible - 8)
+        // Their photos are never smaller than the smallest strip, and use the room a big phone has.
+        #expect(plan.places[1].frame.height >= SamplePhotos.least + 113)
+        if phone.size.height > 800 { #expect(plan.places[2].frame.maxY <= visible) }   // the how-to too
+    }
+
+    @Test func largeTextHasOneColumn() {
+        let plan = Self.plan(Self.works([Self.a4, 1]), on: Self.pro, columns: 1)
+        #expect(plan.places[1].frame.width == Self.pro.content)
+        #expect(plan.places[2].frame.minY > plan.places[1].frame.maxY)
+        // The print itself is not a full-width poster.
+        #expect(Self.artworkHeight(plan, 1) * Self.a4 <= Self.pro.content * 0.75)
+    }
+
+    @Test func beforeTheCounterIsKnownEverythingHasItsOwnSize() {
+        let pieces = Self.works([Self.a4, Self.a4])
+        let plan = PhoneDoorPlan.make(pieces, width: 304, visible: nil, measure: Self.heights(pieces))
+        #expect(plan.places[1].offer == nil)
+        #expect(plan.places.last?.frame.maxY == plan.height)
+    }
+}
+
+/// The iPad's wall of prints: as tall as the door has room for, between its limits.
+struct PadWallPlanTests {
+    private static let a4: CGFloat = 1 / 1.414
+    private static let mats: CGFloat = 14
+    private static let bigLabel: CGFloat = 16 + 70
+    private static let smallLabel: CGFloat = 12 + 51
+
+    private static func heights(_ pieces: [WallPiece], _ aspects: [CGFloat], placards: Bool = true)
+        -> (Int, CGFloat, CGFloat?) -> CGFloat {
+        { i, width, offer in
+            let label = pieces[i] == .big ? bigLabel : (placards ? smallLabel : 0)
+            return PrintFit.artwork(aspect: aspects[i], width: width - mats, cap: offer).height + mats + label
+        }
+    }
+
+    @Test func twoBigPrintsTakeTheHeightTheDoorHas() {
+        // 13-inch upright: 842 pt of wall; the door leaves it about 600.
+        let pieces: [WallPiece] = [.big, .big]
+        let measure = Self.heights(pieces, [Self.a4, 1.414])
+        let tall = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 300, measure: measure)
+        #expect(tall.height == 480 + Self.mats + Self.bigLabel)
+        #expect(tall.places[0].frame.width == 407 && tall.places[1].frame.minX == 435)
+        // An 11-inch one has less: the prints get smaller instead of the fridge longer.
+        let short = PadWallPlan.make(pieces, width: 644, height: 437, tallest: 480, shortest: 300, measure: measure)
+        #expect(short.height <= 437)
+        // No room at all: not below the limit (the page scrolls then).
+        let none = PadWallPlan.make(pieces, width: 644, height: 0, tallest: 480, shortest: 300, measure: measure)
+        #expect(none.height == 300 + Self.mats + Self.bigLabel)
+    }
+
+    @Test func theSlotIsAsTallAsThePaperBesideIt() {
+        let pieces: [WallPiece] = [.big, .slot]
+        let plan = PadWallPlan.make(pieces, width: 842, height: 560, tallest: 480, shortest: 300,
+                                    measure: Self.heights(pieces, [Self.a4, 1]))
+        #expect(abs(plan.places[1].frame.height - (plan.places[0].frame.height - Self.bigLabel)) < 0.01)
+        #expect(plan.places[1].frame.width == plan.places[0].frame.width)
+        // Alone (landscape before anything is kept): the whole width.
+        let alone = PadWallPlan.make([.slot], width: 664, height: 430, tallest: 380, shortest: 220) { _, _, _ in 0 }
+        #expect(alone.places[0].frame.width == 664 && alone.places[0].frame.height == 380 + Self.mats)
+    }
+
+    @Test func theSmallPrintsEndWhereTheBigOneDoes() {
+        let pieces: [WallPiece] = [.big, .small, .small, .small, .small]
+        let plan = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 300,
+                                    measure: Self.heights(pieces, [Self.a4, Self.a4, 1, Self.a4, Self.a4]))
+        let hero = plan.places[0].frame
+        #expect(plan.places[1...].allSatisfy { $0.frame.minX >= 435 && $0.frame.maxX <= 842.01 })
+        #expect(abs(plan.places[3].frame.maxY - hero.maxY) < 2 && plan.places[3].frame.maxY <= hero.maxY + 0.01)
+        #expect(plan.places[1].frame.minY == 0 && plan.places[2].frame.minX > plan.places[1].frame.maxX)
+        // Two small ones: one row, no taller than the big print.
+        let two = PadWallPlan.make([.big, .small, .small], width: 842, height: 600, tallest: 480, shortest: 300,
+                                   measure: Self.heights([.big, .small, .small], [Self.a4, Self.a4, Self.a4]))
+        #expect(two.places[1].frame.maxY <= two.places[0].frame.maxY && two.places[1].frame.minY == two.places[2].frame.minY)
+    }
+
+    @Test func theMuseumDoorsGridSharesTheHeight() {
+        let aspects = [CGFloat](repeating: Self.a4, count: 6)
+        let pieces = [WallPiece](repeating: .small, count: 6)
+        let measure = Self.heights(pieces, aspects, placards: false)
+        let grid = GridPlan.make(count: 6, columns: 3, width: 442, height: 369, gap: 16, rowGap: 24, shortest: 90, measure: measure)
+        #expect(grid.height <= 369 && grid.height > 360)
+        #expect(Set(grid.places.map(\.frame.minY)).count == 2)
+        // A single row keeps its natural size; nothing is smaller than the limit.
+        let row = GridPlan.make(count: 2, columns: 3, width: 442, height: 369, gap: 16, rowGap: 24, shortest: 90, measure: measure)
+        #expect(row.height < 200)
+        let low = GridPlan.make(count: 6, columns: 3, width: 442, height: 10, gap: 16, rowGap: 24, shortest: 90, measure: measure)
+        #expect(low.height == 2 * (90 + Self.mats) + 24)
+        #expect(GridPlan.make(count: 0, columns: 3, width: 442, height: 10, gap: 16, rowGap: 24, shortest: 90, measure: measure).height == 0)
+    }
+}
+
+/// The phone's title row: magnets, the child's capsule, Settings — one row for every language and name.
+@MainActor
+struct TitleRowFitTests {
+    @Test func theMagnetsGiveFirstThenTheNameThenTheMagnetsAgain() {
+        let steps = TitleRowFit.steps
+        let firstWithout = steps.firstIndex { !$0.name } ?? 0
+        #expect(firstWithout > 1 && steps[firstWithout...].allSatisfy { !$0.name })
+        for part in [steps[..<firstWithout], steps[firstWithout...]] {
+            #expect(part.map(\.magnets) == part.map(\.magnets).sorted(by: >))
+        }
+        // The name only costs the magnets a little; without it they start big again.
+        #expect(steps[firstWithout - 1].magnets >= 0.75 && steps[firstWithout].magnets > steps[firstWithout - 1].magnets)
+        #expect(steps.map(\.id) == Array(steps.indices))
+    }
+
+    private func width(_ text: String, _ font: String, _ size: CGFloat) -> CGFloat {
+        let font = UIFont(name: font, size: size) ?? .systemFont(ofSize: size)
+        return (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// The row's width at a step, from the fonts and MagnetLetters' / CaptureChildPicker's own numbers.
+    private func rowWidth(_ step: TitleRowFit.Step, title: [String], name: String, scale: CGFloat = 1) -> CGFloat {
+        let cjk = title.count > 3
+        let letters = title.map { piece in
+            let text = width(piece, cjk ? "HiraMaruProN-W4" : "Huninn-Regular", (cjk ? 26 : 21) * step.magnets * scale)
+            return cjk ? max(text, 40 * step.magnets) : text + 18 * step.magnets
+        }
+        let magnets = letters.reduce(0, +) + CGFloat(title.count - 1) * (cjk ? 4 : 6) * step.magnets
+        let label = step.name ? 6 + width(name, "HiraginoSans-W6", 14 * scale) : 0
+        return magnets + TitleRowFit.gap + 5 + 26 + label + 6 + 13 + 10
+    }
+
+    @Test func everyLanguageAndNameFitsTheNarrowestPhone() {
+        let titles = [["冰", "箱", "美", "術", "館"], ["冷", "蔵", "庫", "美", "術", "館"], ["My", "Fridge", "Museum"]]
+        let names = ["小明", "はると", "Mia", "Charlotte", "Alexander", "Maximiliana-Josephine", "未分類"]
+        for screen: CGFloat in [375, 393, 402, 440] {
+            let room = screen - 2 * 18 - 44 - 8
+            for title in titles {
+                for name in names {
+                    for scale: CGFloat in [1, 1.76] {   // default and the largest accessibility size (largeTitle)
+                        let step = TitleRowFit.steps.first { rowWidth($0, title: title, name: name, scale: scale) <= room }
+                        #expect(step != nil, "\(title) \(name) \(screen) × \(scale)")
+                    }
+                }
+            }
+        }
+        // On a 6.3-inch phone the usual names stay.
+        let room: CGFloat = 402 - 36 - 52
+        for (title, name) in [(titles[0], "小明"), (titles[2], "Mia")] {
+            let step = TitleRowFit.steps.first { rowWidth($0, title: title, name: name) <= room }
+            #expect(step?.name == true)
+        }
+    }
+
+    /// The real row in a real width: one line, never wider than it is given.
+    @Test func theRowStaysOnOneLine() {
+        let child = Child(name: "Charlotte", birthday: nil, avatarColorHex: Palette.avatarHexes[0])
+        let app = AppModel()
+        for width: CGFloat in [287, 314, 352] {
+            for children in [[], [child]] {
+                let host = UIHostingController(rootView: HomeTitleRow(children: children).environment(app))
+                let size = host.sizeThatFits(in: CGSize(width: width, height: 400))
+                #expect(size.width <= width + 0.5 && size.height < 60)
+            }
+        }
+    }
+}
+
+/// WorkCellLayout with real views: the paper hugs the artwork, the placard keeps the column's width.
+@MainActor
+struct WorkCellLayoutTests {
+    private func height(aspect: CGFloat, width: CGFloat, offered: CGFloat) -> CGFloat {
+        let cell = WorkCellLayout(aspect: aspect, gap: 12) {
+            Color.clear
+            Color.clear.frame(height: 51)
+        }
+        return UIHostingController(rootView: cell).sizeThatFits(in: CGSize(width: width, height: offered)).height
+    }
+
+    @Test func itsHeightIsTheArtworkPlusTheRest() {
+        #expect(abs(height(aspect: 1, width: 146, offered: 5000) - (132 + 14 + 12 + 51)) < 1)
+        // The offered height is the artwork's limit.
+        #expect(abs(height(aspect: 1 / 1.414, width: 146, offered: 150) - (150 + 14 + 12 + 51)) < 1)
+    }
+}

@@ -20,6 +20,17 @@ enum DemoMode {
     /// The detail screen shows a smaller print so the placard and 孩子說 fit above the bottom bar.
     static var compactDetail: Bool { scenario == "detail" }
 
+    // MARK: Home states (round 4): arguments of the screenshot variants (ScreenshotTests.variants), for UI review
+
+    /// `-FMDemoHome`: `nochild` (no child profile), `unassigned` (new works go to nobody), `out` (today's free drawings are
+    /// used up), `backup` (the 備份提醒 card, which demo runs otherwise never show).
+    private static var homeState: String? { value(after: "-FMDemoHome") }
+    static var showsBackupCard: Bool { homeState == "backup" }
+    /// `-FMDemoChild Charlotte`: the first child's name (long names in the title row and on the placards).
+    private static var childName: String? { value(after: "-FMDemoChild") }
+    /// `-FMDemoShapes mixed`: the works get other shapes (a wide banner, a square, a tall strip…).
+    private static var mixedShapes: Bool { value(after: "-FMDemoShapes") == "mixed" }
+
     /// `xcodebuild test` doesn't apply the scheme's StoreKit configuration, so the simulator's sandbox storefront (USA,
     /// $5.99) would show up in the screenshots. Demo launches show the base price (Taiwan, NT$190; StoreKit/API.md).
     static var storePrice: String? { isActive ? "NT$190" : nil }
@@ -120,7 +131,9 @@ enum DemoMode {
         let seeded = await seed(app: app, context: context)
         if ["home-full", "success", "milestone", "pending"].contains(scenario) {
             for id in seeded.session { app.store.recordKeep(kind: .flat, artworkID: id) }
+            if homeState == "out" { app.store.recordKeep(kind: .flat, artworkID: UUID()) }
         }
+        if homeState == "unassigned" { app.currentChildID = nil }
         switch scenario {
         case "home-full":
             app.sessionArtworkIDs = seeded.session
@@ -247,25 +260,47 @@ enum DemoMode {
         return out.jpegData(compressionQuality: 0.92) ?? data
     }
 
+    /// `-FMDemoShapes mixed`: cuts some of the finished pictures to other shapes (fractions of the page), so the home
+    /// shows a page and a craft, then a landscape and a tall strip, then a banner and a page.
+    @MainActor
+    private static func reshape(_ works: [Artwork]) {
+        let cuts: [Int: CGRect] = [1: CGRect(x: 0, y: 0.4, width: 1, height: 0.22), 2: CGRect(x: 0.36, y: 0, width: 0.27, height: 1),
+                                   3: CGRect(x: 0, y: 0.5, width: 1, height: 0.5)]
+        for (i, cut) in cuts where works.indices.contains(i) {
+            guard let data = works[i].renderedImageData, let page = UIImage(data: data)?.cgImage else { continue }
+            let box = CGRect(x: cut.minX * CGFloat(page.width), y: cut.minY * CGFloat(page.height),
+                             width: cut.width * CGFloat(page.width), height: cut.height * CGFloat(page.height)).integral
+            guard let piece = page.cropping(to: box),
+                  let jpeg = UIImage(cgImage: piece).jpegData(compressionQuality: 0.9) else { continue }
+            works[i].renderedImageData = jpeg
+            works[i].thumbnailData = jpeg
+            works[i].pixelWidth = piece.width
+            works[i].pixelHeight = piece.height
+        }
+    }
+
     private static func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
         Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12)) ?? Date()
     }
 
     @MainActor
     private static func seed(app: AppModel, context: ModelContext) async -> Seeded {
-        let kid1 = Child(name: AppLanguage.pick(zh: "小明", en: "Mia", ja: "はると"), birthday: day(2020, 5, 3),
+        let kid1 = Child(name: childName ?? AppLanguage.pick(zh: "小明", en: "Mia", ja: "はると"), birthday: day(2020, 5, 3),
                          avatarColorHex: Palette.avatarHexes[0])
         let kid2 = Child(name: AppLanguage.pick(zh: "小美", en: "Leo", ja: "ひまり"), birthday: day(2022, 9, 12),
                          avatarColorHex: Palette.avatarHexes[4])
-        context.insert(kid1)
-        context.insert(kid2)
+        let hasChildren = homeState != "nochild"
+        if hasChildren {
+            context.insert(kid1)
+            context.insert(kid2)
+        }
         // New photos go to 小明 (the 拍給 chip shows a name, not 未分類).
-        app.currentChildID = kid1.id
+        app.currentChildID = hasChildren ? kid1.id : nil
 
         // Process each sample once, then reuse the rendered output for the other demo works.
         let flatData = sampleData(.flat), craftData = paddedCraft(sampleData(.craft))
-        let flatSource = Artwork(kind: .flat, child: kid1, capturedAt: day(2026, 3, 14), originalImageData: flatData)
-        let craftSource = Artwork(kind: .craft, child: kid1, capturedAt: day(2025, 10, 8), originalImageData: craftData)
+        let flatSource = Artwork(kind: .flat, child: hasChildren ? kid1 : nil, capturedAt: day(2026, 3, 14), originalImageData: flatData)
+        let craftSource = Artwork(kind: .craft, child: hasChildren ? kid1 : nil, capturedAt: day(2025, 10, 8), originalImageData: craftData)
         context.insert(flatSource)
         context.insert(craftSource)
         await app.autoProcess(flatSource, context: context)
@@ -307,6 +342,7 @@ enum DemoMode {
                  date: day(2025, 4, 18), tags: [Text3(zh: "恐龍", en: "Dinosaurs", ja: "恐竜")]),
         ]
         var ids: [UUID] = []
+        var works: [Artwork] = []
         for (i, s) in specs.enumerated() {
             let a: Artwork
             if i == 0 {
@@ -315,7 +351,8 @@ enum DemoMode {
                 a = craftSource
             } else {
                 let src = s.kind == .flat ? flatSource : craftSource
-                a = Artwork(kind: s.kind, child: s.child, capturedAt: s.date, originalImageData: src.originalImageData ?? Data())
+                a = Artwork(kind: s.kind, child: hasChildren ? s.child : nil, capturedAt: s.date,
+                            originalImageData: src.originalImageData ?? Data())
                 a.recipe = src.recipe
                 a.renderedImageData = src.renderedImageData
                 a.thumbnailData = src.thumbnailData
@@ -325,7 +362,7 @@ enum DemoMode {
                 a.processingState = src.processingState
                 context.insert(a)
             }
-            a.child = s.child
+            a.child = hasChildren ? s.child : nil
             a.capturedAt = s.date
             a.title = s.title.value
             a.tags = s.tags.map(\.value)
@@ -334,7 +371,9 @@ enum DemoMode {
             a.isKept = true
             a.keptAt = Date().addingTimeInterval(Double(-i) * 3600)
             ids.append(a.id)
+            works.append(a)
         }
+        if mixedShapes { reshape(works) }
         // 孩子說 on the featured placard.
         flatSource.note = AppLanguage.pick(zh: "這是我生日那天，大家一起玩氣球！",
                                            en: "It was my birthday and we all played with balloons!",

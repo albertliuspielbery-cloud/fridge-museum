@@ -21,12 +21,14 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The toast banner's bottom edge, from the top of the window, for the fade behind it (P1-6).
     @State private var toastBottom: CGFloat = 0
+    /// Where the phone's home wants the celebration banner (HomeView.bannerSpot); nil: the usual place.
+    @State private var homeBannerTop: CGFloat?
 
     var body: some View {
         @Bindable var app = app
         @Bindable var family = app.family
         NavigationStack(path: $path) {
-            HomeView(open: open, showSettings: { showSettings = true })
+            HomeView(open: open, showSettings: { showSettings = true }, bannerTop: $homeBannerTop)
                 .inkBackButton()   // iOS 26+: the back chevron in ink, not black (Theme.swift)
                 .navigationDestination(for: Route.self) { route in
                     Group {
@@ -50,13 +52,17 @@ struct RootView: View {
                 if let toast = app.toast {
                     // P1-6 (UI polish round 3): the wall fades in behind the banner, so no half-cut line of text
                     // peeks out under it. Full width, under the banner; it only fades (also with Reduce Motion).
-                    ToastScrim(bannerBottom: toastBottom)
-                        .transition(.opacity)
+                    // Round 4: not on the phone's home, where the banner covers the freezer door (a celebration) or the
+                    // title row (one line of news) whole: nothing is cut, and the wall would fade out half the freezer.
+                    if homeSpot == nil {
+                        ToastScrim(bannerBottom: toastBottom)
+                            .transition(.opacity)
+                    }
                     // 1.6: iPad (regular width) keeps the banner at 560 pt, centred; with Reduce Motion it fades in.
                     ToastBanner(toast: toast)
                         .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
                         .padding(.horizontal, 14)
-                        .padding(.top, 4)
+                        .padding(.top, toast.isCelebration ? homeSpot ?? 4 : 4)
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { toastBottom = $0 }
                         .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                                     ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
@@ -67,6 +73,7 @@ struct RootView: View {
         }
         .animation(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                    ? .spring(duration: 0.35, bounce: 0.3) : .easeInOut(duration: 0.25), value: app.toast)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: homeSpot)
         .sensoryFeedback(trigger: app.toast) { _, new in
             guard let new else { return nil }
             switch new.style {
@@ -148,6 +155,9 @@ struct RootView: View {
             await DemoMode.prepare(app: app, context: modelContext, path: $path, showSettings: $showSettings)
         }
     }
+
+    /// The phone's home is showing, unscrolled: where its freezer door starts (HomeView.bannerSpot).
+    private var homeSpot: CGFloat? { path.isEmpty ? homeBannerTop : nil }
 
     /// Full Version and never asked: explain iCloud sync once, on the home screen with nothing else open.
     private func offerSyncIntroIfNeeded() {

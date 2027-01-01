@@ -14,13 +14,17 @@ enum TapeStyle: String, CaseIterable {
 
 struct Tape: View {
     var style: TapeStyle = .stripe
+    /// Narrower when what it is on has less room (a bookmark-thin print).
     var width: CGFloat = 86
     var angle: Double = -3
+
+    /// The artwork's shape (tape-*.svg, 120 × 26).
+    static let shape: CGFloat = 120 / 26
 
     var body: some View {
         Image(style.rawValue)
             .resizable()
-            .frame(width: width, height: width * 26 / 120)
+            .aspectRatio(Self.shape, contentMode: .fit)
             .overlay {
                 // UI polish phase 2: a sheen across the tape (masked by the tape itself), like light on washi.
                 LinearGradient(stops: [.init(color: PaperFinish.tapeGlossTop, location: 0),
@@ -29,6 +33,7 @@ struct Tape: View {
                                startPoint: .top, endPoint: .bottom)
                     .mask(Image(style.rawValue).resizable())
             }
+            .frame(maxWidth: width)
             .rotationEffect(.degrees(angle))
             // Close and tight: tape lies flat on the paper.
             .elevation(.tape)
@@ -40,12 +45,16 @@ struct Tape: View {
 /// UI polish phase 2: paper lifted at its lower corners (PaperLift), a 0.5 pt edge by day, tape with a sheen, a magnet
 /// that casts a shadow. Round 3 (T1): pure white paper (the cream lower half read as a mat); the curl is a faint
 /// neutral shade along the bottom edge, in the paper's margin behind the artwork. The artwork itself is untouched.
+/// Round 4: the tape and the magnet can be smaller (the home fridge, where the artwork fills its paper); the tape
+/// never gets wider than the paper.
 struct HungPrint<Content: View>: View {
     var id: UUID
     var tilt: Double = 2.2
     var magnet: String? = nil
     var tape: TapeStyle? = nil
     var padding: CGFloat = HungPrintMetrics.homeMat
+    var tapeWidth: CGFloat = 80
+    var magnetWidth: CGFloat = 34
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -64,11 +73,14 @@ struct HungPrint<Content: View>: View {
             .modifier(PaperLift())
             .overlay(alignment: .top) {
                 if let magnet {
-                    Image(magnet).resizable().scaledToFit().frame(width: 34)
+                    Image(magnet).resizable().scaledToFit().frame(width: magnetWidth)
                         .elevation(.magnet)
-                        .offset(y: -16).accessibilityHidden(true)
+                        .offset(y: -magnetWidth * 0.47).accessibilityHidden(true)
                 } else {
-                    Tape(style: tape ?? TapeStyle.pick(id), width: 80, angle: wobble(id, salt: 7) * 4).offset(y: -9)
+                    // Half on the paper, half on the door.
+                    Tape(style: tape ?? TapeStyle.pick(id), width: tapeWidth, angle: wobble(id, salt: 7) * 4)
+                        .padding(.horizontal, 6)
+                        .offset(y: -tapeWidth / Tape.shape * 0.52)
                 }
             }
             .rotationEffect(.degrees(wobble(id) * tilt))

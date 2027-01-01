@@ -225,20 +225,34 @@ struct BatchDateSheet: View {
     }
 }
 
-/// 拍給：小明 — which child new captures and imports go to (AppModel.currentChildID). Shown on the home screen and
-/// the camera; hidden until there is at least one child profile.
+/// Which child new captures and imports go to (AppModel.currentChildID), with its own list of the children. Shown on the
+/// home screen and the camera; hidden until there is at least one child profile.
 struct CaptureChildMenu: View {
+    var style: CaptureChildPicker.Style
+    @Query(sort: \Child.createdAt) private var children: [Child]
+
+    var body: some View {
+        CaptureChildPicker(style: style, children: children)
+    }
+}
+
+/// CaptureChildMenu for a screen that already has the children (the phone's title row tries it in several sizes).
+struct CaptureChildPicker: View {
     enum Style {
-        /// Capsule under the home title.
+        /// The capsule in the phone's title row (round 4): avatar, name, chevron. What it is for is the menu's title.
         case home
+        /// The same without the name, when the row is too narrow for it.
+        case homeAvatar
+        /// 拍給：小明, in the iPad's title row.
+        case pad
         /// Avatar + name beside the camera shutter.
         case camera
     }
 
-    var style: Style = .home
+    let style: Style
+    let children: [Child]
 
     @Environment(AppModel.self) private var app
-    @Query(sort: \Child.createdAt) private var children: [Child]
 
     private var current: Child? { children.first { $0.id == app.currentChildID } }
     private var name: String { current?.displayName ?? String(localized: "未分類") }
@@ -248,17 +262,22 @@ struct CaptureChildMenu: View {
             if style == .camera { Color.clear.frame(width: 72, height: 58) }
         } else {
             Menu {
-                Button { app.setCaptureChild(nil) } label: {
-                    if current == nil { Label("未分類", systemImage: "checkmark") } else { Text("未分類") }
-                }
-                ForEach(children) { c in
-                    Button { app.setCaptureChild(c.id) } label: {
-                        if current?.id == c.id { Label(c.displayName, systemImage: "checkmark") } else { Text(verbatim: c.displayName) }
+                Section {
+                    Button { app.setCaptureChild(nil) } label: {
+                        if current == nil { Label("未分類", systemImage: "checkmark") } else { Text("未分類") }
                     }
+                    ForEach(children) { c in
+                        Button { app.setCaptureChild(c.id) } label: {
+                            if current?.id == c.id { Label(c.displayName, systemImage: "checkmark") } else { Text(verbatim: c.displayName) }
+                        }
+                    }
+                } header: {
+                    Text("新作品的小朋友")
                 }
             } label: {
                 switch style {
-                case .home: homeLabel
+                case .home, .homeAvatar: homeLabel
+                case .pad: padLabel
                 case .camera: cameraLabel
                 }
             }
@@ -267,22 +286,48 @@ struct CaptureChildMenu: View {
         }
     }
 
+    /// The child's avatar, or a blank person for 未分類.
     @ViewBuilder
-    private var avatar: some View {
+    private func avatar(_ size: CGFloat) -> some View {
         if let c = current {
-            ChildAvatar(child: c, size: style == .camera ? 44 : 24)
+            ChildAvatar(child: c, size: size)
         } else {
+            // (In the title row the symbol takes an avatar's place exactly; it is 1.2 × its point size wide.)
+            let inRow = style == .home || style == .homeAvatar
             Image(systemName: "person.crop.circle")
                 .font(.system(size: style == .camera ? 40 : 22, weight: .regular))
+                .frame(width: inRow ? size : nil, height: inRow ? size : nil)
                 .accessibilityHidden(true)
         }
     }
 
+    private var chevron: some View {
+        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+    }
+
     private var homeLabel: some View {
         HStack(spacing: 6) {
-            avatar
+            avatar(26)
+            if style == .home { Text(verbatim: name).lineLimit(1) }
+            chevron
+        }
+        .font(.fmFootnote(true))
+        .foregroundStyle(Palette.ink)
+        .padding(.leading, 5)
+        .padding(.trailing, 10)
+        .frame(minHeight: 36)
+        .background(Capsule().fill(Palette.surface))
+        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
+        // 36 pt to the eye, 44 to the finger.
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    private var padLabel: some View {
+        HStack(spacing: 6) {
+            avatar(24)
             Text("拍給：\(name)").lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+            chevron
         }
         .font(.fmFootnote(true))
         .foregroundStyle(Palette.ink)
@@ -291,12 +336,13 @@ struct CaptureChildMenu: View {
         .frame(minHeight: 36)
         .background(Capsule().fill(Palette.surface))
         .overlay(Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline))
-        .contentShape(Capsule())
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     private var cameraLabel: some View {
         VStack(spacing: 4) {
-            avatar
+            avatar(44)
             Text(verbatim: name)
                 .font(.fmCaption(true))
                 .lineLimit(1)
