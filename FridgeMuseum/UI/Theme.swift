@@ -410,7 +410,7 @@ extension FMFont {
 enum Radius {
     /// Value badges, small thumbnail frames.
     static let xs: CGFloat = 8
-    /// Thumbnails, text fields, the version plate.
+    /// Thumbnails, text fields, the small placards on the fridge.
     static let s: CGFloat = 12
     /// Every card; the Photos / museum square buttons.
     static let m: CGFloat = 16
