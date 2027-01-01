@@ -103,6 +103,7 @@
 | App Store 上架資料（文字、類別、年齡分級、審查備註、截圖；不送審；可勾「只預覽」） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-metadata.yml | Albert |
 | 準備 App 識別碼 | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/bundle-id.yml | 已完成 |
 | iOS Screenshots（模擬器拍 18 畫面 × 中英（`langs` 填 ja 才拍日文）× 淺深，推到 `ci-shots` 分支） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/ios-shots.yml | Claude 可跑 |
+| Kind Eval（畫作／勞作「沒有深度」判斷的離線評估，公開照片，只印數字；開發用，平常不用按，推送不會觸發；`fix/kind-labels` 併進 main 才會出現） | https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/kind-eval.yml | Claude 可跑 |
 
 - Secrets（Albert 設的）：
   - `ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`：App Store Connect API 金鑰（Admin 權限）。上傳、上架資料、內購、準備識別碼都用這組。
@@ -278,6 +279,7 @@
   - 回歸測試在 `KindRealDataTests.swift` 的 `KindCardTests`（用卡片的幾何做的合成場景；原圖是孩子的照片，不放 repo）；`tools/kind_port/check.py` 會印出舊規則和新規則的結果。門檻還是只用這幾張卡片和合成資料定的，下一輪請擁有者用「匯出原始照片（含深度）」傳原圖再調。
   - 有把握（≥ 0.75，只有深度能到）才自動切換；0.55–0.75 只問；沒有深度只問，不會自己切。
   - 貼紙、棉花算畫作；黏土算勞作；捲起或折起的紙、整張放在書上的畫只問不切；從畫面邊緣伸進來的手不算；Vision 找到紙時，本子的厚度、透明套的邊、一層層翹起來的拼貼算畫作（12/9 第三輪 `liftedPaper`）。
+  - 沒有深度時還會看 Vision 的圖片標籤（`fix/kind-labels`，見下面「沒有深度時看 Vision 標籤」）。
   - 沒有深度、拍成畫作時的新線索（`fix/camera-1x`，`KindClassifier.looksLikeObjectOnTable`）：1.5.0 實機的「白大理石桌上的麥克筆盒」沒有深度時，亮度偵測器把半張白桌子（47.5%）當成紙、整片刷白，盒子擠在角落，也沒問。現在：外框只有亮度偵測器找到（Vision 的文件外框沒給）、Vision 前景是一個小東西（1–35% 畫面、≤ 3 塊、最多碰到照片一邊）、不是外框本身（IoU < 0.3）而且外框至少大 3 倍、它不在外框正中間（縮成 75% 的外框裡不到 90%）、也沒有 Vision 文件外框（≥ 0.5）對上它（那是白桌上的白紙）→ 問「這張像是立體勞作嗎？」，不會自己切。故意保守：Vision 找到紙的畫（包括 15–20% 的貼紙著色本）、畫在紙中間的圖、盒子剛好在白桌正中間，都不問。
 - 編輯器（`UI/KindAdviceBanner.swift`、`UI/EditView.swift`）：
   - 自動切換時，提示列換成「看起來是立體勞作，已切換成「勞作」」＋「改回畫作」，免費版多一行「勞作免費試用剩 N 次」。不確定時是「這張像是立體勞作嗎？」＋「改成勞作」「保持畫作」。
@@ -295,9 +297,10 @@
   - 12/9（`fix/kind-realdata`）：分數卡第一行是 EXIF 的鏡頭（例如 `lens "back triple camera 6.765mm f/1.78" · 24mm`），工具開著時拍的照片多一行相機紀錄 `shot by WideAngleCamera · zoom 2.0 (1×) · depth on→WITH · lensPos 0.12`（哪一顆鏡頭真的拍的；存在 App 裡的 `Diagnostics/captures.json`，最多 80 筆，關掉測試工具就清掉；App Store 版不寫）。分數卡最下面「匯出原始照片（含深度）」：用系統分享把原圖（相機原樣的 HEIC，含深度圖）和一個 JSON（裝置、鏡頭、倍率、深度、對焦、判斷分數）傳出去。**這些原圖是孩子的照片，不要放進公開 repo**，只放在本機或專案附件。
   - 「相機改用 1 倍（測試用）」取代「相機改用 0.5 倍（測試用）」：有切換鈕的 iPhone 打開相機時從 1 倍開始（有深度），測深度用。**1.6（`fix/v16-camera`）反過來**：預設已是 1 倍，這個開關換成「相機改用 0.5 倍（測試用）」（從 .5 開，對照用）。
   - 「顯示畫作／勞作判斷的分數」：編輯器提示列上方的黑底小字，相機上方幾行深度狀態：ON 或為什麼沒開、`zoom 2.0 = 1×`、`switch auto/restricted/locked`（虛擬裝置的鏡頭切換設定）、`now WideAngleCamera／UltraWideCamera`（iOS 現在用哪顆，近拍時會變）、`last photo WITH/NO depth`（剛拍的那張有沒有深度）。編輯器的分數卡多了 `paper detector area 47.5% det 0.62`（area 是外框面積，不是信心；det 是亮度偵測器自己的分數）和 `fg … mid … doc …`（下面「判斷」）。
+  - `fix/kind-labels`：分數卡多一行 Vision 標籤，例如 `labels craft 0.88 flat 0.03 · 21 ms · toy 0.88, blocks 0.86, …`（像勞作、像畫的分數，Vision 花的時間，前 6 個標籤）；匯出的 JSON 在 `scores.labels`（前 15 個，加上判斷用到的）和 `labelMilliseconds`。測試工具開著時，前景和標籤就算沒用到也會量，所以匯出的照片可以在電腦上兩個方向（拍成畫作、拍成勞作）都重算。
   - （`fix/camera-1x` 的「相機改用 0.5 倍（測試用）」已經拿掉，換成上面的「相機改用 1 倍（測試用）」；舊開關的設定值打開或關掉測試工具時會清掉。）
   - App Store 版連點沒有反應；從 TestFlight 換成 App Store 版時，開 App 會自動清掉（只在 StoreKit 確定是 App Store 版時才清；沒網路、查不到就保留）。
-- 沒有 Swift 編譯器時：`python3 tools/kind_port/check.py`（numpy、scipy；裝了 pillow、pillow-heif 才會跑 `run_real.py` 的自我測試）用判斷程式的 Python 逐行移植跑同樣的深度場景和預期，改門檻前先在這裡試；真照片用 `run_real.py`（見下面「1.6 實拍照片離線測試」）；改了 Swift 的 `KindClassifier` 要同步改 `tools/kind_port/classify.py`（12/9 第二輪起照片線索也移植了；只有視角檢查沒移植）。
+- 沒有 Swift 編譯器時：`python3 tools/kind_port/check.py`（numpy、scipy；裝了 pillow、pillow-heif 才會跑 `run_real.py` 的自我測試）用判斷程式的 Python 逐行移植跑同樣的深度場景和預期，改門檻前先在這裡試；真照片用 `run_real.py`（見下面「1.6 實拍照片離線測試」）；改了 Swift 的 `KindClassifier` 要同步改 `tools/kind_port/classify.py`（12/9 第二輪起照片線索也移植了；只有視角檢查沒移植）。標籤那部分的案例在 `python3 tools/kind_port/check_labels.py`（和 `KindLabelTests.swift` 同一組）。
 - 單元測試：`FridgeMuseumTests/KindRealDataTests.swift`（12/9：紙杯場景的回歸測試——外框在杯子上、後面有牆，舊程式找到牆、放棄；新程式量得到 relief、判成勞作；外框退回畫面中間、外框說平但中間有高東西、沒量到不印 0、整張同值、視角不同、maker note 0x0C 只是診斷（12/9 第二輪改：以前測「對焦距離不合只問」）、兩個杯子的真實數字會問、畫作不問、用遮罩量的杯子、深度沒答案時照片線索照樣問、「太近了」偵測、相機紀錄、EXIF 鏡頭、匯出檔案；12/9 第二輪的 `KindCardTests`：卡片 A 小包會切、B 杯子插進假外框會切、C 杯子前有電扇筆電會問、D 會問、E 不問、「在外框旁邊」不問貼紙書／整張紙／斜放的紙／從旁邊伸進來的手臂、從照片邊伸進假外框的高東西會問、深度跳一段就分開；12/9 第三輪的 `KindRound3Tests`，見上面）。`FridgeMuseumTests/DepthKindTests.swift`（合成深度圖：平面、傾斜、凸起、雜訊加破洞、貼紙和棉花、黏土、捲紙、書上的畫、手、地板、去背補洞、相機開深度的規則；`fix/camera-1x` 加了 0.5／1 倍的規則、白桌上的盒子會問、畫作不會問（合成數值和合成遮罩各一組））。
 - **只能實機驗證**（12/9 起多了）：第七輪：Vision 前景遮罩在真的摺頁上是不是乾淨的一塊（銀白斜帶、白字有沒有被挖掉；fit 門檻 0.88）、從正上方拍的方盒子勞作沒深度時會不會被當成紙；第六輪：偵測器在真的大理石桌面上找不找得到那張畫（`detectInside`，只用合成圖測過）、家具大小的門檻（15 cm、40%、碰邊 50%）、資料夾那張的高點到底是什麼（0.1% 門檻）、行動杯那條（10%、5 cm）會不會讓「碰邊的東西前面的小擺設」被切；第五輪的「中間夠乾淨」門檻（桌面 70%、照片邊 < 1%、最大的東西 5%、3.5 cm）會不會讓「外框被退回、旁邊有杯子的畫」被自動切；「浮起來的面是彎的」（3%）會不會把手拿著、彎得厲害的畫判成要問；2–3.5 cm 那段會不會常問到放在書上的畫；第四輪的去背修剪（`trimBackground`）在真的照片上會不會把勞作本身切掉一塊（例如勞作前面放著別的東西、勞作很大又超出照片邊）；愛心那條（高 ≥ 3.5 cm、≥ 80% 高出）會不會把放在 3.5 cm 以上的盒子上、被亮度偵測器框到的畫判成勞作；去背時去背範圍底下高出桌面的讀數不到 16 個就不用深度補（`DepthCutout.union` 的 `minSubjectReadings`）——例如 Vision 只抓到平平的底座、白勞作在去背範圍的洞裡，以前會補，現在不補，要看實機會不會常遇到；第三輪的 `liftedPaper` 門檻（只用三張卡和合成資料定）在別的本子、作業簿、厚卡紙、立體卡片上會不會漏問或多問；去背分塊（深度跳 5%、遠 8%、25% 在去背範圍上）在真的深度圖上會不會把勞作本身切掉一塊（例如很長、往後延伸的勞作）；「太近了」提示的門檻（lensPosition 0.03／0.8 秒、一直對焦 2.5 秒）在真機上會不會太敏感或太遲鈍；12/9 第二輪的新門檻（深度跳 8% 就分開、下半部桌面、`tallAtEdge`、「在外框旁邊」）在真的深度圖上準不準，尤其是背景很亂、沒找到紙時會不會多問；深度相機焦距（calibration）和照片焦距的比例實際是多少。以下是原本的：哪些手機真的拿得到深度；開深度後的快門延遲、發熱、近拍鏡頭切換（近拍時那張有沒有深度、會不會糊）；0.5／1 切換時預覽頓多久、手電筒會不會被關掉、連拍中切換；真實深度的雜訊和門檻；照片變多大；人像照片匯入；「白桌上的盒子會問」的門檻（只用合成數值測過）。
 - iPad：編輯器提示列的位置多了一張卡片（和「這張好像收過了」同一個位置），UI/UX 專家代理審過（GO）。卡片上的按鈕點擊範圍 44 pt。
@@ -350,13 +353,46 @@
   - `--dump-xmp`：印出深度圖的 XMP。讀不到深度範圍時用（見下面）。
   - `--selftest`：用程式產生的合成 HEIC 自我測試（不需要任何照片），`check.py` 最後也會跑一次（沒裝 pillow-heif 就跳過）。
 - 每列的欄位：結果（畫作／勞作＝自動切／問勞作／問畫作）、信心、理由（level、tall、liftedPaper…，和分數卡一樣）、依據（depth／imageCues）、深度尺寸、外框（JSON 的方法和面積）、主要分數（距離、桌面 inliers、p50／p98、raised、high、edge、obj、peak、高度 cm、外框浮起、外框實際大小、桌面）、App（JSON 裡 App 當時的動作和理由）、一致（這裡用 JSON 的 kindNow 算出的動作和 App 的一樣不一樣）、自檢、方向。
+- 「標籤」欄（`fix/kind-labels`）：JSON 有 `scores.labels` 時印像勞作／像畫的分數和前幾個標籤，判斷也會用到；舊版 App 匯出的沒有這欄，就照沒有標籤的規則算（和當時的 App 一樣）。
 - **自檢**：和 JSON 裡 App 自己量的比——深度圖轉正後的尺寸（`depthSize` 括號裡那個）和整張圖的中位距離（`mapDistance`）。顯示「尺寸一致；距離一致 0.41m」才表示這支工具讀深度的方式和 App 一樣；「尺寸不同（方向？）」或「距離不同」代表讀法有問題，那張的結果不能信，先修讀法再看門檻。
 - 隱私保護：`.gitignore` 擋 `*.heic`、`*-capture.json`、`kind_results*`、`labels.csv`；照片資料夾或輸出資料夾在 repo 裡面時，工具直接拒絕執行（`--preview` 會寫照片做的圖）。
 - 每張各自處理：JSON 壞掉、HEIC 讀不到、檔案是空的，都寫在那張的「自檢」欄，繼續下一張。
 - 「拍成」欄：每張用它 JSON 的 kindNow 當成拍的時候選的類型（沒有 JSON 當畫作）；`--current flat` 或 `craft` 可以整批改成同一種，例如想看「如果都拍成畫作會不會問」。
-- 子資料夾也會讀（例如 `draw/`、`craft/`）；加 `--answer-by-folder` 時子資料夾名稱就是答案（draw／畫作 → 畫作，craft／勞作 → 勞作），不用寫 `labels.csv`。JPEG（匯入的照片）有 JSON 才算，不讀它的深度。沒有深度的照片照樣判斷：用 JSON 的紙張外框和前景遮罩數字跑照片線索（和 App 一樣）。「App」欄寫 App 當時的類型（kindNow）、動作和理由；「一致」是用同一個 kindNow 重算，比 kind、理由、信心、動作四樣。注意：App 只在「會影響答案」時才量前景遮罩（`ImageProcessor.foregroundCues`），所以拍成勞作、又沒找到紙的照片，JSON 裡沒有前景數字，這裡也沒辦法替它算「如果拍成畫作會不會問」。
+- 子資料夾也會讀（例如 `draw/`、`craft/`）；加 `--answer-by-folder` 時子資料夾名稱就是答案（draw／畫作 → 畫作，craft／勞作 → 勞作），不用寫 `labels.csv`。JPEG（匯入的照片）有 JSON 才算，不讀它的深度。沒有深度的照片照樣判斷：用 JSON 的紙張外框和前景遮罩數字跑照片線索（和 App 一樣）。「App」欄寫 App 當時的類型（kindNow）、動作和理由；「一致」是用同一個 kindNow 重算，比 kind、理由、信心、動作四樣。注意：App 只在「會影響答案」時才量前景遮罩（`ImageProcessor.foregroundCues`），所以拍成勞作、又沒找到紙的照片，JSON 裡沒有前景數字，這裡也沒辦法替它算「如果拍成畫作會不會問」。（`fix/kind-labels` 起，測試工具開著時一律會量，新匯出的照片沒有這個問題。）
 - 它怎麼讀深度（`tools/kind_port/heic_depth.py`）：App 的相機用 `embedsDepthDataInPhoto` 讓 iOS 把深度寫進 HEIC（`CameraController`），App 用 ImageIO＋AVDepthData 讀回來（`DepthReader`，再依照片方向轉正）。這裡自己解析 HEIF 的盒子：找主圖的輔助影像（`auxl`）裡類型是深度的那個（MPEG 的 `urn:mpeg:hevc:2015:auxid:2`，或類型名稱有 depth／disparity），用 pillow-heif 解出整數像素，再用那個影像自己的 XMP 裡的 `FloatMinValue`／`FloatMaxValue`（和 `IntMinValue`／`IntMaxValue`、`NativeFormat`）換回 disparity（1/公尺；存成深度的就取倒數）；方向：深度影像自己有 irot／imir 就照 pillow-heif 的，否則套主圖的 irot／imir，再不然套 EXIF 的 Orientation（和 App 一樣）。鏡頭視角用 EXIF 的等效焦距（和 App 一樣）。**12/30 用擁有者的真檔（iPhone 16 Pro、1 倍）驗證過**：主圖是 grid、帶 irot 3；深度是 `urn:mpeg:hevc:2015:auxid:2`、768×576、8 位元，自己也帶 irot 3；XMP 有 `NativeFormat`（hdis）、`FloatMinValue`／`FloatMaxValue`、`IntMinValue`／`IntMaxValue`、`IntrinsicMatrix`；5 張的尺寸、中位距離、視角比（×1.07）和判斷都和 App 一模一樣。另外也用合成 HEIC 測過 EXIF 6、8、irot 3 三種方向。以後的機型如果 XMP 名稱不一樣，會顯示「讀不到深度：…沒有 FloatMinValue…」，用 `--dump-xmp` 看實際的名稱再改 `heic_depth.py`。
 - 判斷：`judge()` 照 App 的 `suggestKind` 跑：深度判斷（JSON 的紙張外框；`method == vision` 才算可信），鏡頭視角不合（深度焦距／照片焦距差 1.25 倍以上）時不看外框、最多只問；深度需要時再用 JSON 的前景遮罩數字跑照片線索。和 App 不同的地方：Vision、亮度偵測器、前景遮罩都沒重跑（用 JSON 記下的結果），所以改了找紙的程式，這裡看不出來。
+
+### 沒有深度時看 Vision 標籤（`fix/kind-labels`，2027-01-01，從 main `9f7ea7a` 開）
+- **問題**：沒有深度的照片（iPad mini、.5 倍、單鏡頭 iPhone、匯入的照片）只看幾何，「桌子中間放一個勞作」和「紙中間畫了一個人」數字一模一樣，12/30 那批沒深度的勞作 5 張只問到 1 張。
+- **做法**：多看一個線索——iOS 內建的圖片分類（`VNClassifyImageRequest`，1,303 種標籤，固定用第 2 版），在裝置上跑，不附模型、不連網、不存任何東西。**永遠只問、不自動切**（信心 0.6）；有深度而且有把握時照舊以深度為準。沒改資料模型、版本號、UI、文案。
+  - 程式：`ProcessingKit/KindLabels.swift`（標籤 → 像勞作／像畫的分數，純邏輯）、`VisionPaths.imageLabels`（呼叫 Vision）、`KindClassifier.imageCues(labels:)`（規則）、`ImageProcessor.imageLabels`（640 px 影像，每張算一次、快取）。細節在 `ProcessingKit/API.md`。
+  - 像勞作 = toy、origami、statue、jack_o_lantern、pumpkin、easter_egg、christmas_decoration、gingerbread、snowman 裡最高的。像畫 = illustrations、painting、graffiti、document 裡最高的。標籤是樹狀的，上層分數 ≥ 下層：toy 已經包含積木、布偶、公仔、娃娃，document 包含手寫字、印刷頁、書、便利貼。art 兩邊都有，布、木頭、家具是墊在下面的東西，都不算。
+  - **拍成畫作、Vision 沒找到紙時**：(1) 像勞作 ≥ 0.2、又比像畫高 → 問（`objectLabels`）；(2) 完全不像畫（< 0.05）、前景是單純的一個東西（2–70% 畫面、最多碰兩邊、≤ 4 塊、不是方方的一張）→ 問（`noPictureLabels`）；(3) 幾何規則本來要問，但像畫 ≥ 0.1、又比像勞作高 → 不問（`pictureLabels`）。
+  - **Vision 找到紙就照舊不問，標籤連算都不算**：印著玩具照片的型錄、積木說明書、貼紙書會被標成 toy，公開資料裡沒有這種，不冒險。
+  - **拍成勞作**：像畫 ≥ 0.5、又是像勞作的兩倍以上 → 問「平面畫作嗎？」，不用找到紙；像勞作時，原本的 `sheetOnly` 也不問。
+  - 拿不到標籤（Vision 失敗；模擬器會回假標籤，所以程式在模擬器不用）就和 1.6 完全一樣。
+- **成績**（公開照片 1,628 張；規則只看調參半定，定案 commit `7cd40f3` 之後才看驗證半）：
+
+| 被問的比例 | 調參半 1.6 → 現在 | 驗證半 1.6 → 現在 |
+|---|---|---|
+| 畫作拍成畫作（多問，越低越好） | 68 → 4／342（19.9% → 1.2%） | 66 → 5／341（19.4% → **1.5%**，95% 區間 0.6–3.4%） |
+| 勞作拍成畫作（抓到，越高越好） | 144 → 409／470（30.6% → 87.0%） | 147 → 430／475（30.9% → **90.5%**） |
+| 畫作拍成勞作（抓到） | 89 → 281／342（26.0% → 82.2%） | 81 → 277／341（23.8% → 81.2%） |
+| 勞作拍成勞作（多問） | 4 → 2／470 | 8 → 4／475（1.7% → 0.8%） |
+
+  - 驗證半各類抓到：積木 58／65、大型積木或組裝 47／53、黏土 28／35、紙勞作 22／26、摺紙 29／30、布偶 64／69、手偶 33／37、公仔娃娃 48／51、南瓜燈 26／27、薑餅屋和節慶裝飾 52／57、其他立體 23／25。
+  - 另外把 174 張公開的畫合成到真的桌面照片上（斜放、陰影、暗光、白桌子一半）：看標籤前後都是 0 張多問（Vision 找得到 155 張的紙）。
+  - 變差的（兩半合計）：945 張勞作有 8 張以前會問、現在不問（浮雕字畫、捲紙畫、紙的喜帖這類又像紙的東西）；683 張畫有 2 張以前不問、現在會問。
+  - 還抓不到的：Vision 在上面找到「紙」的勞作（約 5%，積木底板、方方的蓋子）、原木積木條和大堆積木（被當成木頭、布）、有些黏土盤子和布偶（被當成植物、布、真的動物）。
+- **耗時**：GitHub 的 Mac（沒有神經引擎）每張多約 60 毫秒，旁邊本來就要跑的前景遮罩約 215–235 毫秒；手機估 10–40 毫秒，打開 App 第一次會多一點（載入模型）。在背景、第一張預覽出來後才跑，不擋編輯頁。實際數字看分數卡。
+- **單元測試**：`FridgeMuseumTests/KindLabelTests.swift`（10 個 `@Test`，合成的標籤分數＋12/30 那批的幾何數字）；Python 版 `tools/kind_port/check_labels.py`。`check.py` 原本 268 項輸出逐字不變。
+- **評估工具（`tools/kind_eval/`）怎麼用**：改標籤或照片線索的規則前後，用公開照片看有沒有變好。
+  - `manifest.tsv`：1,628 張照片的編號、答案（flat／craft）、組別、哪一半、授權、標題（Open Images 1,003 張 CC BY 2.0、Wikimedia Commons 625 張）。**只有編號，repo 裡沒有任何圖片**；想看照片用 `contact.html`（直接從來源網站載入，說明在檔頭）。答案是看圖定的，在看結果之前就定好；很像的照片放在同一半。
+  - **改規則只要電腦**：`python3 tools/kind_eval/report.py <log 檔…> --half tune --wrong` 讀以前跑過的數字，用移植版 `classify.py` 重算成績（各組、兩個拍攝方向、合成照片、多問的清單）。調規則只看 `tune`，定案後才看 `check`，看過就不要再回頭調。log 這樣拿：`gh api repos/albertliuspielbery-cloud/fridge-museum/actions/jobs/<id>/logs > eval.log`（`<id>` 在 `…/actions/runs/<run>/jobs` 裡）；這次的全部 1,628 張是 run 53083259468（三個 job），1,003 張＋合成是 run 53100701868（GitHub 的 log 留 90 天，過期就重跑一次）。
+  - **改了 Swift、或換新的 macOS／Xcode 才要重跑**：上面表格的「Kind Eval」→ Run workflow。`build.sh` 把 App 真正的 `ProcessingKit` 編成 macOS 命令列工具（`KindEval.swift`），`fetch.py` 下載公開照片到暫存資料夾，`compose.py` 合成「畫作放在桌上」，跑完就刪；log 只有編號和數字。預設只跑 Open Images（約 20 分鐘，占一台 Mac）；全部要一個半小時以上，Commons 對雲端電腦限流。`report.py` 會列出 Swift 和移植版答案不一樣的照片（應該是 0）。
+  - **擁有者的照片絕對不能放進來**（公開 repo 的 log 任何人都看得到）；擁有者的照片用上面「1.6 實拍照片離線測試」的 `run_real.py`，在他自己的電腦上跑。
+  - 找照片的程式（`discover.py`）用完就刪了，要再加照片時從 commit `b6c058e` 找回來。
+- **只能實機驗證**：真的 iPhone／iPad 上標籤的分數和 Mac 一不一樣、花多久；12/30 漏掉的那三張（沒有深度的桌上勞作、散成幾片的）現在問不問；孩子畫的玩具、貼滿立體貼紙的畫會不會多問；印著照片的型錄、說明書（Vision 沒找到紙時）會不會問。
 
 ### UI 質感提升（`fix/ui-polish`，12/31）
 - 原則和理由見 DECISIONS 四之八：不換風格、不加美術、不改功能／文案意思／資料模型、分享卡片不動、沒有新動畫（截圖模式照常）。

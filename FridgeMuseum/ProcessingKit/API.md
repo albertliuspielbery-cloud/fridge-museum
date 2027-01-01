@@ -217,13 +217,15 @@ enum TablePlane {                            // disparity of a plane is affine i
 enum KindClassifier {
     static func classify(depth: DepthMap, paperQuad: Quad?, outlineTrusted: Bool = true,
                          photo: PhotoInfo? = nil) -> KindSuggestion                    // depth verdict (+ sanity gates)
-    static func imageCues(current:paper:foreground:scores:) -> KindSuggestion          // no depth: ≤ 0.6, asks only
+    static func imageCues(current:paper:foreground:labels:scores:) -> KindSuggestion   // no depth: ≤ 0.6, asks only
     static func looksLikeObjectOnTable(paper:foreground:) -> Bool                      // flat, detector outline (below)
     static func looksLikeObjectAcrossOutline(paper:foreground:) -> Bool                // flat, outline half on an object
     static func needsImageCues(_:) -> Bool; static func combine(depth:cues:) -> KindSuggestion
 }
 struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument?
                         func overlap(quadArea:) -> (outside, uncovered)? }   // from IoU + both areas
+struct KindLabels { scores: [String: Double]; craft, flat (best label of each kind); showsObject, showsPicture,
+                    clearlyPicture, showsNoPicture; exported: [Label] }   // fix/kind-labels, see below
 struct PhotoInfo { read(from:) — EXIF lens / focal (35 mm), maker-note 0x000C pair (diagnostics only), aux depth;
                    focalOverLongSide }
 // KindClassifier.linkedComponents(_:disparity:_:_:jump:) -> Components   // 4-connected, split at depth jumps
@@ -239,6 +241,8 @@ enum DepthCutout { raisedRegion(_:), union(alpha:…region:), reliefAlpha(region
 func depthMap(id: UUID, originalData: Data) -> DepthMap?     // cached per artwork
 func hasDepth(id: UUID, originalData: Data) -> Bool
 func suggestKind(id: UUID, originalData: Data, current: ArtworkKind, imageCues: Bool) -> KindSuggestion
+func imageLabels(id: UUID, originalData: Data) -> KindLabels?   // Vision's labels, cached; nil = none to be had
+func withAllCues(_ scores: KindScores, id: UUID, originalData: Data) -> KindScores   // test tools: every cue filled in
 ```
 
 fix/kind-realdata (TestFlight 1.5.0, two takeaway cups "unsure", relief printed as 0.0 %): those zeros were never
@@ -420,7 +424,7 @@ pixels sit on the outer band (curled edges → 0.65) or the object is a long cre
 big flat-topped block → craft 0.7 (ask). High objects running off the photo edge (a hand) → no opinion (detector
 outline and very tall: `tallAtEdge`, ask). Low relief only
 (stickers, cotton) → flat 0.8 on an outline, 0.6 without. Noise > 1 % or a low-quality map caps at 0.7; > 2 % noise,
-< 50 % readings or < 45 % plane inliers (35 % for a `weakPlane`) → no opinion. Without depth (`imageCues`): flat capture, no sheet found, Vision
+< 50 % readings or < 45 % plane inliers (35 % for a `weakPlane`) → no opinion. Without depth (`imageCues`; Vision's labels: below): flat capture, no sheet found, Vision
 sees a compact non-rectangular object → ask craft; flat capture, the outline came from the brightness detector only and
 Vision's foreground is one compact object (1–35 % of the photo, ≤ 3 instances, ≤ 1 photo side) that is not the outline
 (IoU < 0.3, outline ≥ 3× its area — or ≥ 1× when the object lies ≥ 85 % beside it, see above), not in its middle (< 90 % inside the outline shrunk to 75 %) and not matched by a
@@ -430,6 +434,39 @@ ask flat. The diagnostics card prints `paper <method> area <outline share> det <
 `fg … iou mid doc out unc`, the EXIF lens line, the camera's `CaptureRecord` (TestFlight `CaptureLog`: constituent camera
 that took the photo, zoom, depth, lens position) and 「匯出原始照片（含深度）」 (`UI/DiagnosticsExport.swift`: the stored
 bytes + a JSON, system share sheet).
+
+fix/kind-labels (the check without depth; `KindLabelTests`, `tools/kind_port/check_labels.py`, numbers from
+`tools/kind_eval`):
+- `VisionPaths.imageLabels`: `VNClassifyImageRequest`, revision pinned to 2 (1 303 labels), on the same upright 640 px copy
+  as the foreground mask; part of iOS, on the device, nothing stored or sent. nil in the Simulator (it makes labels up)
+  and when the request fails: `imageCues(labels: nil)` is exactly the check as it was.
+- `KindLabels.craft` = the best of toy, origami, statue, jack_o_lantern, pumpkin, easter_egg, christmas_decoration,
+  gingerbread, snowman; `.flat` = the best of illustrations, painting, graffiti, document. Labels are a tree (a parent
+  scores at least as high as its children): toy covers blocks, stuffed_animals, figurine, doll, puppet, diorama…,
+  document covers handwriting, printed_page, book, chart, map, sticky_note. "art" is the parent of both sides; textile,
+  wood_processed, structure, furniture are what lies under a drawing: none of them count.
+- Flat capture (Vision found no sheet: `labelsMayAsk`): geometry's question (`objectNoSheet`, `objectOnTable`,
+  `objectAcrossOutline`) is dropped when `showsPicture` (flat ≥ 0.1 and > craft; reason `pictureLabels`); no question from
+  geometry → ask when `showsObject` (craft ≥ 0.2 and > flat; `objectLabels`, needs no foreground mask) or when
+  `showsNoPicture` (flat < 0.05) and the foreground is one plain thing (`looksLikeOneThing`: 2–70 % of the photo, ≤ 2
+  sides, ≤ 4 pieces, no sheet; `noPictureLabels`). A sheet Vision found is never asked about, labels aren't even
+  computed: a page with a photo of a toy on it (catalogue, building instructions, sticker book) would be called a toy.
+- Craft capture: `showsObject` → no question; else `sheetOnly` as before, or `clearlyPicture` (flat ≥ 0.5 and > 2 × craft)
+  → ask flat (`pictureLabels`), with or without an outline.
+- Confidence stays 0.6: always a question, never a switch. Depth goes first (`needsImageCues`, `combine`) as before.
+- Cost: one classification per capture, after the first preview, on the processor actor: 60 ms median (p95 90–110) on a CI
+  Mac without a Neural Engine (the foreground mask it runs beside: 215–235 ms); on a phone probably 10–40 ms, the first
+  one of a launch more (model load) — not measured on a device yet: the scores card prints it ("labels craft 0.88 flat
+  0.03 · 21 ms · …").
+- Scores card and capture.json: `KindScores.labels` (the best 15, plus the ones the decision uses) and
+  `labelMilliseconds`; with the test tools on, `withAllCues` fills in labels and foreground also where the answer didn't
+  need them.
+- Public photos (`tools/kind_eval`: 683 drawings and papers, 945 made things; rules and thresholds chosen on one half, the
+  other half looked at once they were fixed). Without labels → with labels, on that other half: drawings captured as 畫作
+  asked 66 → 5 of 341 (19.4 % → 1.5 %), made things captured as 畫作 asked 147 → 430 of 475 (30.9 % → 90.5 %); drawings
+  captured as 勞作 asked 81 → 277 of 341, made things captured as 勞作 asked 8 → 4 of 475. 174 drawings laid on real table
+  surfaces by `compose.py`: none asked, before or after. Still missed: mostly things Vision draws an outline around (never
+  asked), plain wooden planks, piles of bricks, rag dolls and figures it takes for cloth or a real animal.
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
 before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks
