@@ -145,8 +145,8 @@ struct HomeView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, scrolled in
             isScrolled = scrolled
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0 }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { homeSize = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0; print("GEO scrollTop", $0) }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { homeSize = $0; print("GEO homeSize", $0) }
         .ignoresSafeArea(.keyboard)  // a sheet's keyboard must not reshuffle the fridge underneath
         .scrollIndicators(.hidden)
         .background(Wallpaper())
@@ -161,7 +161,7 @@ struct HomeView: View {
                 onShutter: { showCamera = true },
                 onMuseum: { open(.museum) }
             )
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0; print("GEO counterTop", $0) }
         }
         .toolbar(.hidden, for: .navigationBar)
         // Again with every banner: of two changes in one frame (a window that changes its size) onChange leaves out the
@@ -835,7 +835,7 @@ private struct FridgeArtworkImage: View {
                 ArtworkImage(artwork: artwork)
             }
         }
-        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0 }
+        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0; print("GEO pixels", $0) }
         .task(id: Need(version: artwork.renderVersion, pixels: pixels)) {
             let version = artwork.renderVersion
             guard pixels > 0 else { sharp = nil; return }

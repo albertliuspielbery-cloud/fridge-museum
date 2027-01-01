@@ -14,6 +14,9 @@ on:
   push:
     branches: [main, 'fix/**']
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: false
@@ -27,12 +30,12 @@ env:
 jobs:
   test:
     name: 模擬器編譯＋單元測試
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: 用 Xcode 27（iOS 27 SDK）
-        run: ci/select_xcode.sh
+      - name: 用 Xcode 26（暫時分支，只畫快照）
+        run: XCODE_MAJOR=26 ci/select_xcode.sh
       - name: 產生 Xcode 專案（XcodeGen）
         run: |
           brew install xcodegen
@@ -40,19 +43,40 @@ jobs:
       - name: 挑一台 iPhone 模擬器
         id: sim
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py)
+          UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py "iPhone 18 Pro" "iPhone 17 Pro")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: 編譯並跑單元測試（不簽名）
         run: |
           mkdir -p build
           set +e
-          xcodebuild test -project FridgeMuseum.xcodeproj -scheme FridgeMuseum -configuration Debug \
-            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/DerivedData \
-            -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO \
+          xcodebuild build-for-testing -project FridgeMuseum.xcodeproj -scheme FridgeMuseum -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO \
             > build/test.log 2>&1
           status=$?
+          if [ $status = 0 ]; then
+            for l in zh-Hant:TW en:US ja:JP; do
+              xcodebuild test-without-building -project FridgeMuseum.xcodeproj -scheme FridgeMuseum -configuration Debug \
+                -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/DerivedData \
+                -testLanguage "${l%%:*}" -testRegion "${l##*:}" CODE_SIGNING_ALLOWED=NO >> build/test.log 2>&1 || status=$?
+            done
+          fi
           set -e
           ci/summarize_log.sh build/test.log "$status" 測試
+      - name: 快照紀錄（名稱、循環警告）
+        if: always()
+        run: |
+          grep -aE "SHOT |SNAP |GEO |cycling|multiple times per frame|✘|recorded an issue" build/test.log | cut -c1-260 > build/geo.txt || true
+          grep -c . build/geo.txt || true; grep -n "cycling" -B12 -A3 build/geo.txt | head -260
+      - name: 快照推到暫時分支
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d build/snaps ] || exit 0
+          cd build/snaps
+          git init -q && git checkout -q -b ui4-home-snaps && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Snapshots for ${GITHUB_SHA::7} (run ${GITHUB_RUN_ID})"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ui4-home-snaps
       - name: 保存紀錄
         if: always()
         uses: actions/upload-artifact@v6
@@ -60,7 +84,7 @@ jobs:
           name: test-logs
           path: |
             build/test.log
-            build/TestResults.xcresult
+            build/snaps
           if-no-files-found: ignore
 
   upload:

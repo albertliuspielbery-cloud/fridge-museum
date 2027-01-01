@@ -57,7 +57,7 @@ struct MuseumSelectionBar: View {
     }
 
     @ViewBuilder
-    private var items: some View {
+    var items: some View {
         Menu {
             ForEach(children) { c in
                 Button { onChild(c) } label: { Text(verbatim: c.displayName) }

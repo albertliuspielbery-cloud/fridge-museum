@@ -223,6 +223,8 @@ schemes:
       storeKitConfiguration: FridgeMuseum/StoreKit/FridgeMuseum.storekit
     test:
       config: Debug
+      language: zh-Hant
+      region: TW
       targets:
         - FridgeMuseumTests
     archive:
