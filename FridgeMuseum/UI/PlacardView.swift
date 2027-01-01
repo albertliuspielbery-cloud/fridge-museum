@@ -92,6 +92,8 @@ struct Placard: View {
         if parts.count > 1 {
             ViewThatFits(in: .horizontal) {
                 Text(verbatim: line).lineLimit(1)
+                // The small card: a point smaller rather than another line (「はると · 5歳10か月」 on an iPhone SE).
+                if compact { Text(verbatim: line).font(.fmCaption2()).lineLimit(1) }
                 Text(verbatim: parts.joined(separator: "\n"))
                     .lineSpacing(FMFont.relaxedLineSpacing + lineGap)
                     .lineLimit(parts.count * 2)

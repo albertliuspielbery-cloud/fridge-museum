@@ -160,7 +160,9 @@ struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0 }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: bannerSpot, initial: true) { bannerTop = bannerSpot }
+        // Not onChange: of two changes in one frame (an iPad's first layout, a window that changes its size) it leaves out
+        // the second, and the iPad kept the phone's spot.
+        .task(id: bannerSpot) { bannerTop = bannerSpot }
         .onChange(of: app.captureKind) { app.persistPreferences() }
         .onChange(of: app.cameraRequest) { showCamera = true }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems, maxSelectionCount: 10, matching: .images)
@@ -294,15 +296,15 @@ struct HomeView: View {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
-                .frame(width: large ? 84 : 116)
+                .frame(width: large ? 84 : isTight ? 96 : 116)
                 .padding(.leading, large ? 14 : 20)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
             // 「今天還能再收／1 張畫作喔！」.
-            // On a short phone a point smaller and 8 pt wider: English and Japanese took a third line there, which cost the
-            // works below 20 pt.
+            // On a short phone a smaller face, words a point smaller and 8 pt wider: English and Japanese took a third line
+            // there, which cost the works below 20 pt.
             Text(verbatim: large ? words : CJKType.bindNumbers(words, leading: false))
                 .font(isTight ? .fmSubhead(true) : .fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
@@ -682,9 +684,12 @@ struct HomeView: View {
 
     private var howToRow: some View {
         let large = pad != nil && padSizes.largeTiles
-        return HStack(alignment: .center, spacing: large ? Space.m : 10) {
+        return HStack(alignment: .center, spacing: large ? Space.m : pad == nil ? Space.xs : 10) {
             Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
                 .resizable().scaledToFit().frame(height: large ? 88 : 64)
+                // Phone: without the picture's empty margin Bibi stands under the tile's edge, and the words get 12 pt more
+                // (English left 「here.」 alone on a fourth line).
+                .padding(.leading, pad == nil ? -10 : 0)
                 .accessibilityHidden(true)
             // Round 3 (T6): 「收進這次」 never splits across the two lines.
             let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
@@ -880,8 +885,14 @@ struct PendingCard: View {
     /// 全部收進 (shown when more than one capture is pending).
     let keepAll: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
+        // Accessibility text sizes: the little print stands over the words, which then have the whole width
+        // (「上一張／還沒收／進」 beside it).
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                                         : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        layout {
             // Its little print hugs the artwork as well (round 4); the text keeps its place whatever the shape.
             let photo = PrintFit.artwork(aspect: artwork.aspectRatio, width: 64, cap: 76)
             ArtworkImage(artwork: artwork)
@@ -914,7 +925,7 @@ struct PendingCard: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         // Round 3 (P2-5): paper — a little lighter at the top by day, and its lower corners lift like the prints'.

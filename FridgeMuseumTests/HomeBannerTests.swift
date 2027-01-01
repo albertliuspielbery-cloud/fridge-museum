@@ -164,25 +164,30 @@ struct HomeBannerTests {
         #expect(AppModel.museumCount(context: stage.context) == 3)
     }
 
+    /// Where the home wants the banner, every time it says so.
+    @MainActor
+    private final class Log { var places: [CGFloat?] = [] }
+
+    /// The home on its own, telling a log instead of RootView.
+    private struct Home: View {
+        let app: AppModel
+        let log: Log
+        @State private var place: CGFloat?
+
+        var body: some View {
+            NavigationStack {
+                HomeView(open: { _ in }, showSettings: {},
+                         bannerTop: Binding(get: { place }, set: { place = $0; log.places.append($0) }))
+            }
+            .animation(.spring(duration: 0.35, bounce: 0.3), value: app.toast)
+        }
+    }
+
     /// Where the phone's home wants the banner is added up, not measured, so it stays put while the page under it
     /// animates.
     @Test func theBannersPlaceHoldsStillWhileThePageAnimates() async throws {
-        @MainActor final class Log { var places: [CGFloat?] = [] }
-        struct Screen: View {
-            let app: AppModel
-            let log: Log
-            @State private var place: CGFloat?
-
-            var body: some View {
-                NavigationStack {
-                    HomeView(open: { _ in }, showSettings: {},
-                             bannerTop: Binding(get: { place }, set: { place = $0; log.places.append($0) }))
-                }
-                .animation(.spring(duration: 0.35, bounce: 0.3), value: app.toast)
-            }
-        }
         let log = Log()
-        let stage = try Stage(Self.pro) { Screen(app: $0, log: log) }
+        let stage = try Stage(Self.pro) { Home(app: $0, log: log) }
         defer { stage.close() }
         // (While the screen opens its navigation bar goes away under it, which counts as scrolling for a moment.)
         try await Task.sleep(for: .milliseconds(700))
@@ -198,5 +203,16 @@ struct HomeBannerTests {
         stage.scroll(to: 0)
         try await Task.sleep(for: .milliseconds(700))
         #expect(log.places.last == 60 && log.places.count == open + 2, "\(log.places)")
+    }
+
+    /// On an iPad it is the top of the screen, whatever the first layouts looked like (one of them was a phone's, and its
+    /// place stayed).
+    @Test(arguments: HomeBannerTests.devices.filter(\.regular))
+    func onAnIPadTheBannerIsAtTheTop(device: Device) async throws {
+        let log = Log()
+        let stage = try Stage(device) { Home(app: $0, log: log) }
+        defer { stage.close() }
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(log.places.last == .some(nil), "\(log.places)")
     }
 }
