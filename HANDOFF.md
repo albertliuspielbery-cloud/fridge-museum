@@ -389,7 +389,7 @@
 - **評估工具（`tools/kind_eval/`）怎麼用**：改標籤或照片線索的規則前後，用公開照片看有沒有變好。
   - `manifest.tsv`：1,628 張照片的編號、答案（flat／craft）、組別、哪一半、授權、標題（Open Images 1,003 張 CC BY 2.0、Wikimedia Commons 625 張）。**只有編號，repo 裡沒有任何圖片**；想看照片用 `contact.html`（直接從來源網站載入，說明在檔頭）。答案是看圖定的，在看結果之前就定好；很像的照片放在同一半。
   - **改規則只要電腦**：`python3 tools/kind_eval/report.py <log 檔…> --half tune --wrong` 讀以前跑過的數字，用移植版 `classify.py` 重算成績（各組、兩個拍攝方向、合成照片、多問的清單）。調規則只看 `tune`，定案後才看 `check`，看過就不要再回頭調。log 這樣拿：`gh api repos/albertliuspielbery-cloud/fridge-museum/actions/jobs/<id>/logs > eval.log`（`<id>` 在 `…/actions/runs/<run>/jobs` 裡）；這次的全部 1,628 張是 run 53083259468（三個 job），1,003 張＋合成是 run 53100701868（GitHub 的 log 留 90 天，過期就重跑一次）。
-  - **改了 Swift、或換新的 macOS／Xcode 才要重跑**：上面表格的「Kind Eval」→ Run workflow。`build.sh` 把 App 真正的 `ProcessingKit` 編成 macOS 命令列工具（`KindEval.swift`），`fetch.py` 下載公開照片到暫存資料夾，`compose.py` 合成「畫作放在桌上」，跑完就刪；log 只有編號和數字。預設只跑 Open Images（約 20 分鐘，占一台 Mac）；全部要一個半小時以上，Commons 對雲端電腦限流。`report.py` 會列出 Swift 和移植版答案不一樣的照片（應該是 0）。
+  - **改了 Swift、或換新的 macOS／Xcode 才要重跑**：上面表格的「Kind Eval」→ Run workflow。`build.sh` 把 App 真正的 `ProcessingKit` 編成 macOS 命令列工具（`KindEval.swift`），`fetch.py` 下載公開照片到暫存資料夾，`compose.py` 合成「畫作放在桌上」，跑完就刪；log 只有編號和數字。預設只跑 Open Images（約 20 分鐘，占一台 Mac）；全部要一個半小時以上，Commons 對雲端電腦限流。`report.py` 會列出 Swift 和移植版答案不一樣的照片（應該是 0；定案的程式在 run 53103594936 是 348／348 一樣）。
   - **擁有者的照片絕對不能放進來**（公開 repo 的 log 任何人都看得到）；擁有者的照片用上面「1.6 實拍照片離線測試」的 `run_real.py`，在他自己的電腦上跑。
   - 找照片的程式（`discover.py`）用完就刪了，要再加照片時從 commit `b6c058e` 找回來。
 - **只能實機驗證**：真的 iPhone／iPad 上標籤的分數和 Mac 一不一樣、花多久；12/30 漏掉的那三張（沒有深度的桌上勞作、散成幾片的）現在問不問；孩子畫的玩具、貼滿立體貼紙的畫會不會多問；印著照片的型錄、說明書（Vision 沒找到紙時）會不會問。

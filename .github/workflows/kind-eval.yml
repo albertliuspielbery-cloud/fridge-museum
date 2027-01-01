@@ -14,9 +14,6 @@ on:
       mac:
         description: 'macOS 機器（系統版本不同，Vision 的分數可能不同）'
         default: 'macos-26'
-  push:          # TEMPORARY: the last check on the branch (the final code), removed before merging
-    branches: ['fix/kind-labels']
-    paths: ['.github/workflows/kind-eval.yml']
 
 permissions:
   contents: read
@@ -28,7 +25,7 @@ concurrency:
 jobs:
   eval:
     name: 跑判斷
-    runs-on: ${{ inputs.mac || 'macos-26' }}     # 只用一台：整個帳號同時只有 5 台 Mac
+    runs-on: ${{ inputs.mac }}     # 只用一台：整個帳號同時只有 5 台 Mac
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
@@ -36,7 +33,7 @@ jobs:
         run: tools/kind_eval/build.sh build/kind-eval
       - name: 下載公開照片到暫存資料夾
         env:
-          GROUPS_ONLY: ${{ github.event_name == 'push' && 'childart,drawnoctx' || inputs.groups }}
+          GROUPS_ONLY: ${{ inputs.groups }}
         run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --groups "$GROUPS_ONLY"
       - name: 合成「畫作放在桌上」的照片
         run: |
