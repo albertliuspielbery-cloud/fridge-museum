@@ -238,6 +238,8 @@ enum KindClassifier {
     static func looksLikeObjectOnTable(paper:foreground:) -> Bool                      // flat, detector outline (below)
     static func looksLikeObjectAcrossOutline(paper:foreground:) -> Bool                // flat, outline half on an object
     static func needsImageCues(_:) -> Bool; static func combine(depth:cues:) -> KindSuggestion
+    static func looksLikeAThing(paper:foreground:) -> Bool                             // geometry alone, for the render:
+    static func flatRenderSkipsOutline(depth:thing:answer:) -> Bool                    // whole photo, not that outline
     static func outlineSize(…), levelSurface(…), findTable(…), isTable(_:)            // tables: see 1.6, fix/kind-tables
 }
 struct ForegroundCues { area, fill, touchedSides, instances, iouWithQuad, centralShare?, iouWithDocument?
@@ -501,13 +503,21 @@ fix/kind-labels (the check without depth; `KindLabelTests`, `tools/kind_port/che
   document covers handwriting, printed_page, book, chart, map, sticky_note. "art" is the parent of both sides; textile,
   wood_processed, structure, furniture are what lies under a drawing: none of them count.
 - Flat capture (Vision found no sheet: `labelsMayAsk`): geometry's question (`objectNoSheet`, `objectOnTable`,
-  `objectAcrossOutline`) is dropped when `showsPicture` (flat ≥ 0.1 and > craft; reason `pictureLabels`); no question from
-  geometry → ask when `showsObject` (craft ≥ 0.2 and > flat; `objectLabels`, needs no foreground mask) or when
-  `showsNoPicture` (flat < 0.05) and the foreground is one plain thing (`looksLikeOneThing`: 2–70 % of the photo, ≤ 2
-  sides, ≤ 4 pieces, no sheet; `noPictureLabels`). A sheet Vision found is never asked about, labels aren't even
-  computed: a page with a photo of a toy on it (catalogue, building instructions, sticker book) would be called a toy.
+  `objectAcrossOutline`) is dropped when `showsPicture` (flat ≥ 0.1 and > craft, craft < 0.2; reason `pictureLabels` — a toy
+  car on a map shows both: asked); no question from geometry → ask when `showsObject` (craft ≥ 0.2 and > flat;
+  `objectLabels`, needs no foreground mask) or when `showsNoPicture` (flat < 0.05) and the foreground is one plain thing
+  (`looksLikeOneThing`: 2–70 % of the photo, ≤ 2 sides, ≤ 4 pieces, no sheet; `noPictureLabels`). A sheet Vision found is
+  never asked about, labels aren't even computed: a page with a photo of a toy on it (catalogue, building instructions,
+  sticker book) would be called a toy.
 - Craft capture: `showsObject` → no question; else `sheetOnly` as before, or `clearlyPicture` (flat ≥ 0.5 and > 2 × craft)
   → ask flat (`pictureLabels`), with or without an outline.
+- On an empty table (`KindScores.emptyTable`, fix/round4-kind) shapes don't ask: no geometry, no `noPictureLabels`, only
+  `objectLabels` (else reason `emptyTable`). Depth knows a whole table in the photo and nothing tall on it — judged on all
+  of the table, also when the outline is only the sheet on it (then the verdict is `outlineDisagrees`, and `middle` is asked
+  once more) — so the thing Vision lifts out is the table itself, or the sheet. Without depth nothing tells.
+- The flat render (`flatRenderSkipsOutline(depth:thing:answer:)`, fix/round4-kind): where depth rejected the outline and
+  has no sure verdict, geometry alone (`looksLikeAThing`: no labels, no table) or the editor's answer saying 勞作 keeps the
+  preview off it. A label that drops the question doesn't bring the rejected outline back.
 - Confidence stays 0.6: always a question, never a switch. Depth goes first (`needsImageCues`, `combine`) as before.
 - Cost: one classification per capture, on the processor actor, after the first preview — before it only where the flat
   render waits for the cues anyway (depth rejected the outline and has no verdict: `renderDetection`). 60 ms median (p95
@@ -520,9 +530,11 @@ fix/kind-labels (the check without depth; `KindLabelTests`, `tools/kind_port/che
 - Public photos (`tools/kind_eval`: 683 drawings and papers, 945 made things; rules and thresholds chosen on one half, the
   other half looked at once they were fixed). Without labels → with labels, on that other half: drawings captured as 畫作
   asked 66 → 5 of 341 (19.4 % → 1.5 %), made things captured as 畫作 asked 147 → 430 of 475 (30.9 % → 90.5 %); drawings
-  captured as 勞作 asked 81 → 277 of 341, made things captured as 勞作 asked 8 → 4 of 475. 174 drawings laid on real table
-  surfaces by `compose.py`: none asked, before or after. Still missed: mostly things Vision draws an outline around (never
-  asked), plain wooden planks, piles of bricks, rag dolls and figures it takes for cloth or a real animal.
+  captured as 勞作 asked 81 → 277 of 341, made things captured as 勞作 asked 8 → 4 of 475. (Before the review's `craft < 0.2`
+  in `showsPicture`, added after that half had been seen: two more made things asked, no drawing.) 174 drawings laid on
+  real table surfaces by `compose.py`: none asked, before or after — but Vision found the sheet in 155, so labels had a say
+  in 19 only. Still missed: mostly things Vision draws an outline around (never asked), plain wooden planks, piles of
+  bricks, rag dolls and figures it takes for cloth or a real animal.
 
 Cut-out: `ProcessingRecipe.usesDepthAssist` (`version >= 2`, every recipe made by 1.5; older recipes render exactly as
 before; JSON without `version`, and `Artwork.recipe` when nothing readable is stored, count as 1 — `legacy(for:)`). Raised regions (> max(2.5 %, 5σ) over a table fitted on the 12 % border, opened, small holes filled, specks

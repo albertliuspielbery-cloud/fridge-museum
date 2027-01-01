@@ -3,7 +3,8 @@
 # author and landing page of each id: the "image information" CSVs at storage.googleapis.com/openimages/web) and
 # Wikimedia Commons (the file page of each page id: commons.wikimedia.org/?curid=<page id>, licence as listed).
 # kind: what it is, checked by eye on contact.html before any result was seen. half: tune = rules and thresholds were
-# chosen on it, check = only used to report; near-duplicates (same upload series / title) are in the same half.
+# chosen on it, check = only used to report; near-duplicates (same upload series / title) are in the same half
+# (wc/68537968 was in check until fix/round4-kind: it is the drawing of wc/52626130).
 id	kind	group	half	license	title
 oi/t/01d9c3326766da09	flat	childart	check	CC BY 2.0	Melanie Lazarow &quot;oil pastel drawing fruit bowl&quot; 19
 oi/t/024e8cf1a7aa084f	flat	childart	tune	CC BY 2.0	4th grade: FIGURE DRAWINGS
@@ -511,7 +512,7 @@ wc/61754621	flat	kidphoto	tune	Public domain	Child's Watercolor of the Battle of
 wc/62356073	flat	kidphoto	check	CC BY-SA 4.0	Wc yellow house child drawing.jpg
 wc/64069526	flat	kidphoto	check	CC BY-SA 4.0	Gjøvik panorama barnetegning.jpg
 wc/66209506	flat	kidphoto	check	CC BY-SA 4.0	IMG 9933 - tilbud.jpg
-wc/68537968	flat	kidphoto	check	CC BY-SA 4.0	Mam dad forest-2.jpg
+wc/68537968	flat	kidphoto	tune	CC BY-SA 4.0	Mam dad forest-2.jpg
 wc/68988477	flat	kidphoto	check	Public domain	A little girl is proud to showcase her artwork at Western Monarch Day in Pismo Beach, Calif. (32368255220).jpg
 wc/68997672	flat	kidphoto	check	CC BY-SA 4.0	Elisabeth - 4 jaar.jpg
 wc/691008	flat	kidphoto	tune	CC BY-SA 3.0	Children art.JPG
