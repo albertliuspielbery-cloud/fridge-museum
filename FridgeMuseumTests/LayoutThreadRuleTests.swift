@@ -9,6 +9,9 @@ import UIKit
 /// main actor: Swift 6 checks it and stops the app (1/1: 已掛上冰箱！ over the home, with a placard whose line had to
 /// break). So nothing in a choice — written there, in a property or function it uses, or in one of our views it shows —
 /// has a `ForEach` or another container that calls our closures later. Choices are written out (`Text.choices`).
+/// Tried out on iOS 26.5: a view of our own around the ForEach doesn't help (its body runs on the main thread, the rows
+/// don't), nor does a ScrollView, a lazy stack or a menu's label. Only a menu's content is never built by the layout, and
+/// GeometryReader and Canvas wait for the main thread; they are on the list anyway, so there is one rule (DECISIONS).
 struct LayoutThreadRuleTests {
     /// Call a closure of ours when they are laid out, not when the body is worked out.
     private static let late: Set<String> = ["ForEach", "GeometryReader", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid",
@@ -51,33 +54,25 @@ struct LayoutThreadRuleTests {
         #expect(sources.uses(of: ["Canvas", "List"]) == ["D.swift:3: Canvas in framed", "D.swift:3: List in lines"])
     }
 
-    /// The same with the real card. Something moves (as the banner does when it comes in), so SwiftUI draws the frames on
-    /// its display link's own thread; the cards get narrower meanwhile, one step at a time, and their lines break for the
-    /// first time there.
+    /// The same with the real card, in a row whose width animates: every frame of that is laid out on the display link's
+    /// own thread, and the card's line breaks for the first time there. (With round 3's ForEach this stopped the app.)
     @MainActor
-    @Test func aPlacardMayGetNarrowerWhileSomethingMoves() async throws {
+    @Test func aPlacardMayGetNarrowerInAnAnimation() async throws {
         struct Screen: View {
             let passes: Passes
-            @State private var moved = false
-            @State private var width: CGFloat = 340
+            @State private var narrow = false
 
             var body: some View {
                 VStack {
-                    Color.teal.frame(width: 12, height: 12).offset(x: moved ? 120 : -120)
                     ForEach(0..<8, id: \.self) { i in
-                        Watched(passes: passes) {
+                        Squeezed(width: (narrow ? 130 : 340) - CGFloat(i) * 6, passes: passes) {
                             Placard(title: "氣球派對", lines: ["小明 · 5歲\(i)個月 · 彩色筆、紙"], compact: true)
                         }
-                        .frame(width: width - CGFloat(i) * 6)
                     }
                 }
                 .task {
-                    withAnimation(.linear(duration: 1.6)) { moved = true }
-                    try? await Task.sleep(for: .milliseconds(400))
-                    while width > 120 {
-                        width -= 11
-                        try? await Task.sleep(for: .milliseconds(50))
-                    }
+                    try? await Task.sleep(for: .milliseconds(200))
+                    withAnimation(.linear(duration: 0.8)) { narrow = true }
                 }
             }
         }
@@ -86,36 +81,41 @@ struct LayoutThreadRuleTests {
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: Screen(passes: passes))
         window.isHidden = false
-        try await Task.sleep(for: .milliseconds(1900))
-        #expect(!window.isHidden)   // and the app is still here
-        window.isHidden = true
-        print("Layout passes: \(passes.count(onMain: true)) on the main thread, \(passes.count(onMain: false)) on another")
+        try await Task.sleep(for: .milliseconds(1400))
+        window.isHidden = true   // and the app is still here
+        #expect(passes.elsewhere > 0, "every frame was laid out on the main thread: this tested nothing")
     }
 }
 
-/// Where a layout ran.
+/// How often a layout ran off the main thread.
 private final class Passes: Sendable {
-    private let counts = OSAllocatedUnfairLock(initialState: [Bool: Int]())
+    private let count = OSAllocatedUnfairLock(initialState: 0)
 
     func note() {
-        let main = pthread_main_np() == 1
-        counts.withLock { $0[main, default: 0] += 1 }
+        if pthread_main_np() == 0 { count.withLock { $0 += 1 } }
     }
 
-    func count(onMain main: Bool) -> Int { counts.withLock { $0[main] ?? 0 } }
+    var elsewhere: Int { count.withLock { $0 } }
 }
 
-/// Its content, and a note of every pass.
-private struct Watched: Layout {
+/// As wide as it says; the width animates.
+private struct Squeezed: Layout {
+    var width: CGFloat
     let passes: Passes
+
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         passes.note()
-        return subviews.first?.sizeThatFits(proposal) ?? .zero
+        let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return CGSize(width: width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: proposal)
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
