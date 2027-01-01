@@ -621,15 +621,18 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: padSizes.titleGap) {
             CrayonHeader(title: title, count: items.count, size: padSizes.title - 4)
             if items.isEmpty {
-                HStack(spacing: 12) {
+                // In the middle of the door, not a small line under the title over a bare one.
+                VStack(spacing: Space.s) {
                     Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
-                        .resizable().scaledToFit().frame(height: 72)
+                        .resizable().scaledToFit().frame(height: padSizes.largeTiles ? 120 : 88)
                         .accessibilityHidden(true)
                     Text("收進美術館的作品，會掛在這扇門上。")
-                        .font(.fmCallout())
+                        .font(padSizes.largeTiles ? .fmBody() : .fmCallout())
                         .foregroundStyle(Palette.doorMuted)
+                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 PrintGridLayout(columns: 3) {
                     ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { i, a in
