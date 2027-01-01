@@ -97,6 +97,10 @@ OPEN_SIDES = 0.5
 # read 20 % short is 33.6 cm, a 25 cm box read 20 % long 30 cm; 55 cm read 20 % short is 44 cm, less its blurred edges
 TALL_TABLE_HEIGHT = 0.32
 TALL_TABLE_SPAN = 0.38
+# ...and at least this long for its height (a ratio: depth's scale doesn't matter), unless it is seen to be open underneath:
+# tables are 0.79 (a 60x40 cm desk 76 cm high) and up, children's tables 1.06; the flat top of a cardboard castle on a
+# children's table (it hides the table when seen from above) 0.49-0.63, a 40x30x60 cm cardboard robot 0.67
+TALL_TABLE_SHAPE = 2 / 3
 # ...parallel to the floor (within 20 degrees), filling this much of its rectangle (not a thin band of something curved)
 SURFACE_LEVEL = math.cos(math.radians(20))
 SURFACE_FILL = 0.4
@@ -403,13 +407,18 @@ def solid_share(m, seen, z, rx, ry, floor, n0, l0, height, sx, sy):
     return solid / total if total >= 40 else None
 
 
+def table_shaped(t):
+    """LevelSurface.isTableShaped: table-high, and as long as a table of that height is."""
+    return t['height'] >= TALL_TABLE_HEIGHT and t['long'] >= max(TALL_TABLE_SPAN, TALL_TABLE_SHAPE * t['height'])
+
+
 def is_table(t):
-    """KindClassifier.isTable: a level surface that is furniture -- table-high from TALL_TABLE_SPAN; a lower one (from
+    """KindClassifier.isTable: a level surface that is furniture -- shaped like a table (`table_shaped`); any other one (from
     TABLE_TOP_HEIGHT) from TABLE_TOP_BIG_SPAN, or, when it is seen to be open underneath, from TABLE_TOP_OPEN_SPAN or (from
     LOW_TABLE_HEIGHT) from TALL_TABLE_SPAN."""
     if t is None or t['height'] < TABLE_TOP_HEIGHT:
         return False
-    if (t['height'] >= TALL_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN) or t['long'] >= TABLE_TOP_BIG_SPAN:
+    if table_shaped(t) or t['long'] >= TABLE_TOP_BIG_SPAN:
         return True
     return t['solid'] is not None and t['solid'] <= OPEN_SIDES and (
         t['long'] >= TABLE_TOP_OPEN_SPAN or (t['height'] >= LOW_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN))
@@ -744,12 +753,13 @@ def find_table(m, seeds, floor, focal):
 
 def box_or_table(r, t):
     """KindClassifier.boxOrTable: nothing stands on that top, and it may be a craft all the same -- its sides are solid
-    down to the floor (a big box; or a chest with a drawing on it), it is only as high as a box craft (a low folding
-    table; or a box open to the front), or something big stands right beside it (or on its hidden corner): ask."""
+    down to the floor (a big box; or a chest with a drawing on it), it is open underneath but not shaped like a table (a
+    low folding table or a high stool; or a box open to the front), or something big stands right beside it (or on its
+    hidden corner): ask."""
     solid = t['solid'] is not None and t['solid'] >= SOLID_SIDES
-    low = t['height'] < TALL_TABLE_HEIGHT and t['long'] < TABLE_TOP_OPEN_SPAN
+    odd = not table_shaped(t) and t['long'] < TABLE_TOP_OPEN_SPAN
     beside = (r['s'].get('besideTable') or 0) >= BESIDE_TABLE
-    if r['kind'] != 'craft' and (solid or low or beside):
+    if r['kind'] != 'craft' and (solid or odd or beside):
         return dict(kind='craft', conf=0.6, reason='boxOrTable', s=r['s'])
     return r
 

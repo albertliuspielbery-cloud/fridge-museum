@@ -559,6 +559,10 @@ enum KindClassifier {
     /// a 42 cm table is at least 33.6 cm, a 25 cm box at most 30 cm; 55 cm is at least 44 cm, less its blurred edges.
     static let tallTableHeight = 0.32
     static let tallTableSpan = 0.38
+    /// …and at least this long for its height (a ratio: depth's scale doesn't matter), unless it is seen to be open
+    /// underneath. Tables are 0.79 (a 60 × 40 cm desk 76 cm high) and up, children's tables 1.06; the flat top of a cardboard
+    /// castle on a children's table (it hides that table when seen from above) 0.49–0.63, a 40 × 30 × 60 cm robot 0.67.
+    static let tallTableShape = 2.0 / 3
     /// …parallel to the floor (within 20°: the cosine), and filling at least this much of its rectangle (a table top with
     /// things on it does; a thin band of something curved doesn't).
     static let surfaceLevel = cos(20 * Double.pi / 180)
@@ -572,7 +576,7 @@ enum KindClassifier {
     /// Synthetic scenes: tables 0.02–0.31, with storage bins or a chair in front up to 0.84, boxes 0.98–1.
     static let solidSides = 0.85
     /// …and a lower top (20–32 cm) of a box craft's size that is seen to be open underneath (≤ `openSides`) is a low folding
-    /// table — or a box craft open to the front: asked about too, not switched.
+    /// table — or a box craft open to the front: asked about too, not switched. (So is a high one too narrow for a table.)
     static let lowTableHeight = 0.20
     /// …and so is a big thing right beside such a top (`KindScores.besideTable`), all of it in the photo: a big craft that
     /// hides the corner it stands on, or a child next to the table.
@@ -787,12 +791,13 @@ enum KindClassifier {
     }
 
     /// Nothing stands on that top, and it may be a craft all the same: its sides are solid down to the floor (a big box; or
-    /// a chest with a drawing on it), it is only as high as a box craft (a low folding table; or a box open to the front),
-    /// or something big stands right beside it (or on its hidden corner). Ask, rather than switch or say nothing.
+    /// a chest with a drawing on it), it is open underneath but not shaped like a table (a low folding table or a high stool;
+    /// or a box open to the front), or something big stands right beside it (or on its hidden corner). Ask, rather than
+    /// switch or say nothing.
     private static func boxOrTable(_ r: KindSuggestion, _ table: LevelSurface) -> KindSuggestion {
         let solid = (table.solid ?? 0) >= solidSides
-        let low = table.height < tallTableHeight && table.long < tableTopOpenSpan
-        guard r.kind != .craft, solid || low || r.scores.besideTable >= besideShare else { return r }
+        let odd = !table.isTableShaped && table.long < tableTopOpenSpan
+        guard r.kind != .craft, solid || odd || r.scores.besideTable >= besideShare else { return r }
         return KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "boxOrTable", scores: r.scores)
     }
 
@@ -894,6 +899,12 @@ enum KindClassifier {
         /// an outline, or when only a part of it does), and how much the two overlap (intersection / union).
         var floats = 0.0
         var outline = 0.0
+
+        /// Table-high, and as long as a table of that height is (`tallTableHeight`, `tallTableSpan`, `tallTableShape`).
+        var isTableShaped: Bool {
+            height >= KindClassifier.tallTableHeight
+                && long >= max(KindClassifier.tallTableSpan, KindClassifier.tallTableShape * height)
+        }
     }
 
     /// The level surface most of the readings at `points` lie on, grown over every reading on its plane connected to them (a
@@ -1058,13 +1069,12 @@ enum KindClassifier {
         return top
     }
 
-    /// A level surface that is furniture: table-high from `tallTableSpan`; a lower one (from `tableTopHeight`) from
-    /// `tableTopBigSpan`, or, when it is seen to be open underneath, from `tableTopOpenSpan` or (from `lowTableHeight`) from
-    /// `tallTableSpan`.
+    /// A level surface that is furniture: shaped like a table (`LevelSurface.isTableShaped`); any other one (from
+    /// `tableTopHeight`) from `tableTopBigSpan`, or, when it is seen to be open underneath, from `tableTopOpenSpan` or (from
+    /// `lowTableHeight`) from `tallTableSpan`.
     static func isTable(_ t: LevelSurface) -> Bool {
         guard t.height >= tableTopHeight else { return false }
-        if t.height >= tallTableHeight, t.long >= tallTableSpan { return true }
-        if t.long >= tableTopBigSpan { return true }
+        if t.isTableShaped || t.long >= tableTopBigSpan { return true }
         guard (t.solid ?? 1) <= openSides else { return false }
         return t.long >= tableTopOpenSpan || (t.height >= lowTableHeight && t.long >= tallTableSpan)
     }

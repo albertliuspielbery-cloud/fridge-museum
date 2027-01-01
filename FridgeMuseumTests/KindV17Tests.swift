@@ -277,6 +277,11 @@ struct KindV17Tests {
                 #expect(s.action(current: .flat) == want, "\(w)×\(l)×\(tall) \(trusted): \(s.short)")
             }
         }
+        // …and so is one too narrow for a table as high as that (a high stool; or a doll's house open to the front)
+        var stool = Room(sin: 0.8, camera: 1.45, aim: 0.70)
+        stool.table(0.40, 0.40, top: 0.70)
+        let narrow = Self.judge(stool.map(), nil)
+        #expect(narrow.reason == "boxOrTable" && narrow.action(current: .flat) == .suggest(.craft), "stool: \(narrow.short)")
     }
 
     /// A craft really standing on a children's table still switches — on its own verdict now, not the table's.
@@ -321,6 +326,36 @@ struct KindV17Tests {
         near.table(0.60, 0.40, top: 0.45)
         near.cylinder(0.05, 0.03, radius: 0.035, from: 0.45, to: 0.60)
         #expect(Self.judge(near.map(), nil).action(current: .flat) == .suggest(.craft))
+    }
+
+    /// A table that high is longer: the flat top of a cardboard castle that hides its table (seen from above: 67 cm up, 38 cm
+    /// long) is none, nor is a 40 × 30 × 60 cm cardboard robot on the floor — both switch as in 1.6.0, depth reading 20 %
+    /// short to 20 % long. A 60 × 40 cm desk 70 cm high is a table.
+    @Test(arguments: [0.8, 1.0, 1.2])
+    func narrowForItsHeightIsNoTable(scale: Double) {
+        var castle = Room(sin: 0.999, camera: 1.45, aim: 0.42)
+        castle.table(0.55, 0.40, top: 0.42)
+        castle.box(0, 0, 0.38, 0.30, from: 0.42, to: 0.67)
+        var robot = Room(sin: 0.8, camera: 1.30, aim: 0.60)
+        robot.box(0, 0, 0.40, 0.30, from: 0, to: 0.60)
+        let crafts: [(name: String, map: DepthMap, outline: Quad)] = [
+            ("castle", castle.map(scale: scale), castle.outline(0, 0, 0.55, 0.40, at: 0.42, inset: 0.01)),
+            ("robot", robot.map(scale: scale), robot.outline(0, 0, 0.40, 0.30, at: 0.60, inset: 0.01)),
+        ]
+        for craft in crafts {
+            for outline in [craft.outline, nil] {
+                let s = Self.judge(craft.map, outline)
+                #expect(s.kind == .craft && s.action(current: .flat) == .switchTo(.craft), "\(craft.name) ×\(scale): \(s.short)")
+                #expect(s.scores.tableHeight == nil, "\(craft.name) ×\(scale)")
+            }
+        }
+        var desk = Room(sin: 0.8, camera: 1.45, aim: 0.70)
+        desk.table(0.60, 0.40, top: 0.70)
+        let map = desk.map(scale: scale)
+        for outline in [desk.outline(0, 0, 0.60, 0.40, at: 0.70, inset: 0.01), desk.outline(0, 0, 0.297, 0.21, at: 0.70), nil] {
+            let s = Self.judge(map, outline)
+            #expect(s.kind == nil && s.scores.tableHeight != nil, "desk ×\(scale): \(s.short)")
+        }
     }
 
     /// Things beside the table (a chair's back, a child) don't stand on it; something tall beside the drawing on it (a cup)

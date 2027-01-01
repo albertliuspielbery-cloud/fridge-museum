@@ -1530,6 +1530,37 @@ for what, put, want in (("38x30x25 cm castle", lambda r, z: r.box(0, 0, 0.38, 0.
     expect(f"{what} on a 55x40x42 table, standing: outline = table {' → '.join(acts(a))}, no outline {' → '.join(acts(b))} "
            f"(beside it {b[2]['s'].get('besideTable', 0):.2f})", acts(a)[2] == want and acts(b)[2] == want)
 
+# …from above that castle hides its table: its own top, 67 cm up and 38 cm long, is too narrow for a table as high as that
+# (TALL_TABLE_SHAPE), so it is none — nor is a 40x30x60 cm cardboard robot on the floor; a 60 cm desk 70–76 cm high is one
+for scale in (0.8, 1.0, 1.2):
+    castle = Room(0.999, 1.45, 0.42).table(0.55, 0.40, 0.42).box(0, 0, 0.38, 0.30, 0.42, 0.67)
+    robot = Room(0.8, 1.30, 0.60).box(0, 0, 0.40, 0.30, 0, 0.60)
+    for what, room, q in (("that castle from straight above", castle, castle.rect(0, 0, 0.55, 0.40, 0.42, inset=0.01)),
+                          ("a 40x30x60 cm robot, standing", robot, robot.rect(0, 0, 0.40, 0.30, 0.60, inset=0.01))):
+        m = room.map(scale=scale)
+        a, b = three(m, q), three(m, None)
+        expect(f"{what}, depth x{scale:.1f}: outline = {'table' if room is castle else 'its top'} {' → '.join(acts(a))}, no outline "
+               f"{' → '.join(acts(b))}", acts(a)[2] == acts(b)[2] == 'switch' and b[2]['s'].get('tableHeight') is None)
+for wx, wy, top in ((0.60, 0.40, 0.70), (0.60, 0.45, 0.76)):
+    got = []
+    for scale in (0.8, 1.0, 1.2):
+        room = Room(0.8, top + 0.75, top).table(wx, wy, top)
+        m = room.map(scale=scale)
+        got += [three(m, q) for q in (room.rect(0, 0, wx, wy, top, inset=0.01), room.rect(0, 0, 0.297, 0.21, top), None)]
+    expect(f"drawing on a {cm(wx)}x{cm(wy)}x{cm(top)} desk, standing (outline = desk / A4 / none, depth x0.8, 1, 1.2): switched "
+           f"{' → '.join(str(sum(acts(r)[i] == 'switch' for r in got)) for i in range(3))} of {len(got)}",
+           all(acts(r)[2] == 'keep' and r[2]['s'].get('tableHeight') for r in got))
+# …open underneath and too narrow for a table as high as that: a high stool, or a doll's house open to the front — asked
+stool = Room(0.8, 1.45, 0.70).table(0.40, 0.40, 0.70)
+house = Room(0.8, 1.30, 0.60).box(0, 0.14, 0.40, 0.02, 0, 0.60).box(0, 0, 0.40, 0.30, 0.58, 0.60)
+house = house.box(-0.19, 0, 0.02, 0.30, 0, 0.60).box(0.19, 0, 0.02, 0.30, 0, 0.60)
+for what, room, q in (("a 40x40x70 cm stool", stool, stool.rect(0, 0, 0.40, 0.40, 0.70, inset=0.01)),
+                      ("a 40x30x60 cm doll's house, empty and open to the front", house, house.rect(0, 0, 0.40, 0.30, 0.60, inset=0.01))):
+    m = room.map()
+    a, b = three(m, q), three(m, None)
+    expect(f"{what}, standing: outline = its top {' → '.join(acts(a))}, no outline {' → '.join(acts(b))}; now {say(b[2])}",
+           acts(a)[2] == acts(b)[2] == 'suggest')
+
 # 6. what stands beside the table, or beside the drawing on it
 for what, put in (("a chair in front", lambda r, wx, wy: r.chair(0, -wy / 2 - 0.12, -1)),
                   ("chairs at both sides", lambda r, wx, wy: r.chair(-wx / 2 - 0.16, 0, -1).chair(wx / 2 + 0.16, 0.05, -1)),
