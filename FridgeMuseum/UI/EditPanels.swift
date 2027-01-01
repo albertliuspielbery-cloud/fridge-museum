@@ -85,39 +85,18 @@ struct SliderRow: Identifiable {
 /// A panel's sliders, one row each: name, slider, value (round 4, B4: 44 pt a row, so three sliders and a switch fit
 /// without scrolling and the artwork keeps its room). The names share one column, so the sliders start together. When
 /// the longest name leaves the sliders less than `EditLayout.minInlineSlider`, every name goes above its slider. The
-/// value's column never changes width, so a row can't switch layout while it is dragged.
+/// value's column never changes width, so a row can't switch layout while it is dragged. (`SliderRowsLayout` does this, not a
+/// ViewThatFits: see RowOrStack.)
 struct SliderRows: View {
     let rows: [SliderRow]
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
-                ForEach(rows) { row in
-                    GridRow {
-                        name(row).fixedSize()
-                        slider(row)
-                            .frame(minWidth: EditLayout.minInlineSlider, idealWidth: EditLayout.minInlineSlider,
-                                   maxWidth: .infinity, minHeight: 44)
-                        value(row)
-                    }
-                    if let note = row.note, row.showsNote {
-                        // It takes the columns' width, it doesn't set it.
-                        GridRow { noteText(note).gridCellColumns(3).gridCellUnsizedAxes(.horizontal) }
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 0) {
-                        name(row)
-                        HStack(spacing: 12) {
-                            slider(row).frame(minHeight: 30)
-                            value(row)
-                        }
-                        if let note = row.note, row.showsNote { noteText(note) }
-                    }
-                    .frame(minHeight: 44)
-                }
+        SliderRowsLayout {
+            ForEach(rows) { row in
+                name(row).sliderRowPart(.name)
+                slider(row).sliderRowPart(.slider)
+                value(row).sliderRowPart(.value)
+                if let note = row.note, row.showsNote { noteText(note).sliderRowPart(.note) }
             }
         }
     }
@@ -160,6 +139,74 @@ struct SliderRows: View {
     }
 }
 
+private enum SliderRowPart: Sendable { case name, slider, value, note }
+
+private struct SliderRowPartKey: LayoutValueKey {
+    static let defaultValue: SliderRowPart = .note
+}
+
+private extension View {
+    func sliderRowPart(_ part: SliderRowPart) -> some View { layoutValue(key: SliderRowPartKey.self, value: part) }
+}
+
+/// See `SliderRows`: each row is a name, its slider, its value, and a note when it has one.
+private struct SliderRowsLayout: Layout {
+    private struct Plan {
+        var frames: [CGRect]
+        var size: CGSize
+    }
+
+    private func plan(width proposed: CGFloat?, subviews: Subviews) -> Plan {
+        let parts = subviews.map { $0[SliderRowPartKey.self] }
+        func widest(_ part: SliderRowPart) -> CGFloat {
+            subviews.indices.filter { parts[$0] == part }.map { subviews[$0].sizeThatFits(.unspecified).width }.max() ?? 0
+        }
+        let gap = EditLayout.sliderGap, names = widest(.name), values = widest(.value)
+        let width = proposed ?? names + values + 2 * gap + EditLayout.minInlineSlider
+        let inline = EditLayout.slidersSitInline(width: width, names: names, values: values)
+        // The slider between its name and its value, or under its name.
+        let left = inline ? names + gap : 0, room = max(0, width - left - values - gap)
+        var frames = [CGRect](repeating: .zero, count: subviews.count)
+        var y: CGFloat = 0
+        for i in subviews.indices where parts[i] == .name && i + 2 < subviews.count {
+            let top = y
+            let name = subviews[i].sizeThatFits(ProposedViewSize(width: inline ? names : width, height: nil))
+            let slider = subviews[i + 1].sizeThatFits(ProposedViewSize(width: room, height: nil))
+            let value = subviews[i + 2].sizeThatFits(.unspecified)
+            var height = max(slider.height, value.height)
+            if inline {
+                height = max(height, name.height, EditLayout.sliderRow)
+                frames[i] = CGRect(x: 0, y: y + (height - name.height) / 2, width: name.width, height: name.height)
+            } else {
+                frames[i] = CGRect(x: 0, y: y, width: name.width, height: name.height)
+                y += name.height
+            }
+            frames[i + 1] = CGRect(x: left, y: y + (height - slider.height) / 2, width: room, height: slider.height)
+            frames[i + 2] = CGRect(x: width - values, y: y + (height - value.height) / 2, width: value.width, height: value.height)
+            y = max(y + height, top + EditLayout.sliderRow)
+            if i + 3 < subviews.count, parts[i + 3] == .note {
+                let note = subviews[i + 3].sizeThatFits(ProposedViewSize(width: width, height: nil))
+                frames[i + 3] = CGRect(x: 0, y: y, width: width, height: note.height)
+                y += note.height
+            }
+            if !inline { y += 4 }
+        }
+        return Plan(frames: frames, size: CGSize(width: width, height: inline ? y : max(0, y - 4)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        plan(width: proposal.width, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = plan(width: bounds.width, subviews: subviews).frames
+        for (i, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + frames[i].minX, y: bounds.minY + frames[i].minY),
+                       proposal: ProposedViewSize(frames[i].size))
+        }
+    }
+}
+
 struct AdjustPanel: View {
     @Bindable var model: EditModel
     /// iPad: room for the small line under 保護淡色 (EditLayout.showsProtectNote).
@@ -189,17 +236,10 @@ struct AdjustPanel: View {
                 SliderRows(rows: [
                     SliderRow(id: "sensitivity", title: String(localized: "去背範圍"), value: $model.recipe.sensitivity),
                 ])
-                // The swatches beside their name when they fit (Chinese, Japanese), else under it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        backgroundName.frame(minHeight: 36)   // level with the circles, not with their names
-                        Spacer(minLength: 0)
-                        swatches
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        backgroundName
-                        swatches
-                    }
+                // The swatches beside their name when they fit (Chinese, Japanese; level with the circles), else under it.
+                RowOrStack(gap: 12, stackGap: 6, firstCentre: 18) {
+                    backgroundName
+                    swatches
                 }
                 .padding(.vertical, 4)
                 Toggle(isOn: $model.recipe.shadow) {
@@ -209,7 +249,6 @@ struct AdjustPanel: View {
                 .frame(minHeight: 44)
             }
         }
-        // Here, not on the sliders: SliderRows holds each slider twice (beside and under its name) and shows one.
         .onChange(of: [model.recipe.strength, model.recipe.protect, model.recipe.vivid]) {
             model.render(debounceMilliseconds: 120)
         }

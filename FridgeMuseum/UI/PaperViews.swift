@@ -215,7 +215,7 @@ struct CrayonHeader: View {
 
     @ViewBuilder private var badge: some View {
         if let count {
-            CountBadge(count: count, onDoor: onDoor)
+            CountBadge.label(count, onDoor: onDoor)
                 .fixedSize()
         }
     }
@@ -229,16 +229,18 @@ struct CountBadge: View {
     /// Only the number (the museum's title on a narrow phone, in English).
     var numberOnly = false
 
-    var body: some View {
-        Group {
-            if numberOnly { Text(verbatim: "\(count)").monospacedDigit() } else { Text("\(count) 件") }
-        }
-        .font(.fmCaption2(true))
-        .foregroundStyle(onDoor ? Palette.cardMuted : Palette.muted)
-        .lineLimit(1)
-        .padding(.horizontal, 9)
-        .frame(minHeight: 22)
-        .background(Capsule().fill(onDoor ? Palette.card : Palette.surface))
-        .overlay(Capsule().strokeBorder(onDoor ? Palette.cardLine : Palette.line, lineWidth: Border.hairline))
+    var body: some View { Self.label(count, onDoor: onDoor, numberOnly: numberOnly) }
+
+    /// The badge itself, for the candidates of a ViewThatFits: no view in them has a body to build while laying out (see
+    /// RowOrStack).
+    static func label(_ count: Int, onDoor: Bool = false, numberOnly: Bool = false) -> some View {
+        (numberOnly ? Text(verbatim: "\(count)") : Text("\(count) 件"))
+            .font(.fmCaption2(true))
+            .foregroundStyle(onDoor ? Palette.cardMuted : Palette.muted)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .frame(minHeight: 22)
+            .background(Capsule().fill(onDoor ? Palette.card : Palette.surface))
+            .overlay(Capsule().strokeBorder(onDoor ? Palette.cardLine : Palette.line, lineWidth: Border.hairline))
     }
 }

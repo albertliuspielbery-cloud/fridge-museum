@@ -470,13 +470,10 @@ struct DotLine: View {
     var body: some View {
         let parts = Placard.parts(of: line)
         if parts.count > 1 {
+            // One Text with line breaks: no ForEach in a ViewThatFits (see RowOrStack).
             ViewThatFits(in: .horizontal) {
                 Text(verbatim: line).lineLimit(1)
-                VStack(alignment: .leading, spacing: spacing) {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        Text(verbatim: part).lineLimit(2)
-                    }
-                }
+                Text(verbatim: parts.joined(separator: "\n")).lineLimit(2 * parts.count).lineSpacing(spacing)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: line))
@@ -493,22 +490,27 @@ struct ArtworkFacts: View {
     var medium: String
 
     var body: some View {
+        let who = broken(artist), what = broken(medium)
+        // Plain Texts with line breaks in them: nothing in a ViewThatFits should have to be built while laying out (see
+        // RowOrStack).
         ViewThatFits(in: .horizontal) {
-            (Text(verbatim: artist).font(.fmFootnote(true)).foregroundStyle(Palette.cardInk)
-                + Text(verbatim: " · \(medium)").font(.fmFootnote()).foregroundStyle(Palette.cardMuted))
-                .lineLimit(1)
-            VStack(alignment: .leading, spacing: 2) {
-                DotLine(line: artist)
-                    .font(.fmFootnote(true))
-                    .foregroundStyle(Palette.cardInk)
-                DotLine(line: medium)
-                    .font(.fmFootnote())
-                    .foregroundStyle(Palette.cardMuted)
-            }
+            facts(artist, " · ", medium).lineLimit(1)
+            facts(artist, "\n", medium)
+            facts(artist, "\n", what)
+            facts(who, "\n", what).fixedSize(horizontal: false, vertical: true)
         }
+        .lineSpacing(2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(artist) · \(medium)"))
     }
+
+    private func facts(_ who: String, _ joint: String, _ what: String) -> Text {
+        Text(verbatim: who).font(.fmFootnote(true)).foregroundStyle(Palette.cardInk)
+            + Text(verbatim: joint + what).font(.fmFootnote()).foregroundStyle(Palette.cardMuted)
+    }
+
+    /// Each part on a line of its own, without the dots.
+    private func broken(_ line: String) -> String { Placard.parts(of: line).joined(separator: "\n") }
 }
 
 // MARK: 孩子說的話

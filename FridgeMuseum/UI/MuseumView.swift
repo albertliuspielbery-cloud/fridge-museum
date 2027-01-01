@@ -335,43 +335,39 @@ struct MuseumView: View {
     /// one row into two); otherwise, and on iPhone, two rows.
     @ViewBuilder
     private var wallHeader: some View {
-        let inset = wallInset(viewMode)
+        let inset = wallInset(viewMode), middle: CGFloat = 14
+        // The chips' row is as tall as a finger (44 pt) around 36 pt chips, so the two rows look 8 pt apart.
+        let rows = dynamicTypeSize.isAccessibilitySize ? MuseumViewMode.headerRowSpacingBig : MuseumViewMode.headerRowSpacing
         if MuseumViewMode.isWide(contentWidth) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) {
+            RowOrStack(gap: 1, stackGap: rows - MuseumViewMode.headerRowPadding, secondNeeds: MuseumViewMode.minFilterWidth,
+                       stackedInset: inset - middle) {
+                FadingHScroll {
                     childPills
                         .padding(.leading, inset)
-                    Capsule().fill(Palette.line)
-                        .frame(width: 1, height: 26)
-                        .padding(.leading, 14)
-                        .accessibilityHidden(true)
-                    FadingHScroll {
-                        filterChips
-                            .padding(.leading, 14)
-                            .padding(.trailing, inset)
-                            .padding(.vertical, MuseumViewMode.headerRowPadding)
-                    }
-                    .frame(minWidth: MuseumViewMode.minFilterWidth, idealWidth: MuseumViewMode.minFilterWidth, maxWidth: .infinity)
+                        .padding(.trailing, middle)
+                        .padding(.vertical, MuseumViewMode.headerRowPadding)
                 }
-                headerRows(inset: inset)
+                Capsule().fill(Palette.line)
+                    .frame(maxWidth: 1, maxHeight: 26)
+                    .accessibilityHidden(true)
+                FadingHScroll {
+                    filterChips
+                        .padding(.leading, middle)
+                        .padding(.trailing, inset)
+                        .padding(.vertical, MuseumViewMode.headerRowPadding)
+                }
             }
         } else {
-            headerRows(inset: inset)
-        }
-    }
-
-    private func headerRows(inset: CGFloat) -> some View {
-        // The chips' row is as tall as a finger (44 pt) around 36 pt chips, so the two rows look 8 pt apart.
-        VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? MuseumViewMode.headerRowSpacingBig
-            : MuseumViewMode.headerRowSpacing) {
-            FadingHScroll {
-                childPills
-                    .padding(.horizontal, inset)
-                    .padding(.vertical, MuseumViewMode.headerRowPadding)   // room for the pills' shadow
-            }
-            FadingHScroll {
-                filterChips
-                    .padding(.horizontal, inset)
+            VStack(alignment: .leading, spacing: rows) {
+                FadingHScroll {
+                    childPills
+                        .padding(.horizontal, inset)
+                        .padding(.vertical, MuseumViewMode.headerRowPadding)   // room for the pills' shadow
+                }
+                FadingHScroll {
+                    filterChips
+                        .padding(.horizontal, inset)
+                }
             }
         }
     }
@@ -917,7 +913,7 @@ struct MuseumTitle: View {
                 .lineLimit(1)
                 .fixedSize()
             if let count, badge != .none {
-                CountBadge(count: count, numberOnly: badge == .number)
+                CountBadge.label(count, numberOnly: badge == .number)
                     .fixedSize()
             }
         }

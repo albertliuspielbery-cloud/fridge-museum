@@ -83,6 +83,16 @@ enum EditLayout {
 
     /// A slider between its name and its value needs this much to be worth dragging; with less the name goes above it.
     static let minInlineSlider: CGFloat = 132
+    /// Between a slider and its name, and its value.
+    static let sliderGap: CGFloat = 12
+    /// A slider's row, at least.
+    static let sliderRow: CGFloat = 44
+
+    /// Whether a panel's sliders sit between their names and values.
+    /// - Parameters: the longest name's width and the widest value's.
+    static func slidersSitInline(width: CGFloat, names: CGFloat, values: CGFloat) -> Bool {
+        width - names - values - 2 * sliderGap >= minInlineSlider
+    }
 
     /// The stage never gets shorter than this (or a third of the page), whatever the panel would like.
     static let minStage: CGFloat = 190

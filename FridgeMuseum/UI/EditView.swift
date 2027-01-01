@@ -781,9 +781,9 @@ struct EditView: View {
     /// 原圖 / 處理後 along the bottom of the artwork while 對比 is on.
     private func compareChips(small: Bool) -> some View {
         HStack(spacing: 4) {
-            StageChip(text: String(localized: "原圖"), small: small)
+            StageChip.label(String(localized: "原圖"), small: small)
             Spacer(minLength: 0)
-            StageChip(text: String(localized: "處理後"), small: small)
+            StageChip.label(String(localized: "處理後"), small: small)
         }
         .padding(small ? 6 : 10)
     }
@@ -1566,7 +1566,10 @@ struct StageChip: View {
     var text: String
     var small = false
 
-    var body: some View {
+    var body: some View { Self.label(text, small: small) }
+
+    /// The chip itself, for the candidates of a ViewThatFits (see RowOrStack).
+    static func label(_ text: String, small: Bool = false) -> some View {
         Text(verbatim: text)
             .font(small ? .fmCaption2(true) : .fmFootnote(true))
             .foregroundStyle(.white)
