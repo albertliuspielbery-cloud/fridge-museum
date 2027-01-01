@@ -61,6 +61,7 @@ final class ScreenshotTests: XCTestCase {
               list("SHOTS_LOOKS", default: ["light", "dark"]).contains(look) else { return }
         let done = Set((try? FileManager.default.contentsOfDirectory(atPath: ProcessInfo.processInfo.environment["SHOTS_DIR"] ?? "")) ?? [])
         for scenario in list("SHOTS_ONLY", default: Self.allScenarios) where !done.contains("\(lang)-\(look)-\(scenario)\(Self.suffix).png") {
+            if scenario.hasPrefix("flow-") { continue }   // EditorFlowTests
             shoot(scenario, lang: lang, look: look)
         }
     }

@@ -115,9 +115,10 @@ struct EditView: View {
     /// opened or 對比 turned on by the app itself (DemoMode, closing a tool on a kind change) never buzzes.
     @State private var toolTaps = 0
     @State private var compareTaps = 0
-    /// Round 4 (B4): a panel just closed, so 收進這次 / 存到手機 are back where the tool knobs were (the knobs moved up). For a
-    /// moment they take no taps: a second tap meant for a knob must not keep the artwork.
-    @State private var actionsSettling = false
+    /// Round 4 (B4): a panel just opened or closed and the tool knobs moved down or up, so something else is under the
+    /// finger now: the panel (裁切's 整張 knob) or 收進這次 / 存到手機. For a moment those take no taps — a second tap meant
+    /// for a knob must not reset the corners or keep the artwork.
+    @State private var controlsSettling = false
     @State private var settleToken = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grow with Dynamic Type: a tool knob's name, a panel's title row, a stage pill's word.
@@ -194,6 +195,7 @@ struct EditView: View {
         }
         if let tool, tool != .label {
             panel(for: tool)
+                .allowsHitTesting(!controlsSettling)
                 .padding(.horizontal, Metrics.gutter)
                 // Reduce Motion: the panel only fades (round 3, P1-12).
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -202,7 +204,7 @@ struct EditView: View {
             .padding(.bottom, showsActions ? 0 : 6)
         if showsActions {
             actionBar
-                .allowsHitTesting(!actionsSettling)
+                .allowsHitTesting(!controlsSettling)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -329,7 +331,7 @@ struct EditView: View {
 
     private func toolChanged(_ newTool: EditTool?) {
         resetZoom()
-        if newTool == nil, !isSideBySide { settleActions() }
+        if !isSideBySide { settleControls() }
         suggestedCorners = nil
         if newTool == .crop, !DemoMode.isActive {
             Task {
@@ -347,14 +349,14 @@ struct EditView: View {
         }
     }
 
-    /// The buttons come back under the finger that closed the panel with its knob: no taps until they have arrived.
-    private func settleActions() {
-        actionsSettling = true
+    /// No taps on what just arrived under the finger (`controlsSettling`).
+    private func settleControls() {
+        controlsSettling = true
         settleToken += 1
         let token = settleToken
         Task {
             try? await Task.sleep(for: .milliseconds(450))
-            if token == settleToken { actionsSettling = false }
+            if token == settleToken { controlsSettling = false }
         }
     }
 
