@@ -7,8 +7,8 @@ repo, an artifact or the log — only ids).
 
 manifest.tsv (tab separated, one header line): id, kind (flat / craft), group, half (tune / check), license, title.
 ids: `oi/<t|v>/<image id>` Open Images V7 (test / validation; images as hosted by CVDF, ≤ 1024 px long side);
-`wc/<page id>` Wikimedia Commons (the camera's original file, as the app would get it; above MAX_PIXELS the 1920 px
-thumbnail. Thumbnails are rendered on demand and rate-limited hard, originals are not).
+`wc/<page id>` Wikimedia Commons (the 1920 px thumbnail). Commons limits cloud machines hard: about 10 files a minute for
+thumbnails, next to nothing for originals. Without `wc/` groups (`--groups`, see the manifest) this takes seconds.
 """
 import argparse
 import concurrent.futures
@@ -22,10 +22,11 @@ import urllib.request
 UA = {"User-Agent": "kind-eval/1.0 (offline image-classifier evaluation)"}
 OI = {"t": "test", "v": "validation"}
 WIDTH = 1920
-MAX_PIXELS = 30e6
+PATIENCE = 240          # seconds of waiting per file: others are waiting for this Mac
 
 
-def get(url, tries=7):
+def get(url, tries=7, patience=PATIENCE):
+    waited = 0
     for k in range(tries):
         wait = 2 * (k + 1)
         try:
@@ -40,6 +41,9 @@ def get(url, tries=7):
         except Exception:  # noqa: BLE001
             if k == tries - 1:
                 raise
+        waited += wait
+        if waited > patience:
+            raise OSError(f"told to wait {wait} s")
         time.sleep(wait)
     raise OSError("too many tries")
 
@@ -71,21 +75,26 @@ def commons_urls(pageids):
             time.sleep(5)
         for p in d.get("query", {}).get("pages", []):
             ii = (p.get("imageinfo") or [{}])[0]
-            big = (ii.get("width") or 0) * (ii.get("height") or 0) > MAX_PIXELS
-            urls[str(p.get("pageid"))] = (ii.get("thumburl") if big else None) or ii.get("url")
+            urls[str(p.get("pageid"))] = ii.get("thumburl") or ii.get("url")
         time.sleep(0.5)
     return urls
 
 
-def pages(ids, out):
-    """Wikimedia Commons pages (compose.py's table surfaces)."""
+def pages(ids, out, seconds=480):
+    """Wikimedia Commons pages (compose.py's table surfaces); after `seconds` it goes on with what it has."""
     os.makedirs(out, exist_ok=True)
+    end = time.time() + seconds
     for page, url in commons_urls(ids).items():
+        if time.time() > end:
+            print(f"M|wc/{page}|no time left")
+            continue
         try:
-            with open(os.path.join(out, f"wc_{page}.jpg"), "wb") as f:
-                f.write(get(url))
+            data = get(url, patience=120)
         except Exception as e:  # noqa: BLE001
-            print(f"M|wc/{page}|{type(e).__name__}")
+            print(f"M|wc/{page}|{type(e).__name__} {str(e)[:60]}")
+            continue
+        with open(os.path.join(out, f"wc_{page}.jpg"), "wb") as f:
+            f.write(data)
         time.sleep(0.5)
 
 
@@ -114,7 +123,7 @@ def main():
         try:
             data = get(url)
         except Exception as e:  # noqa: BLE001
-            return r["id"], None, f"{type(e).__name__} {getattr(e, 'code', '')}"
+            return r["id"], None, f"{type(e).__name__} {str(e)[:60]}"
         with open(path, "wb") as f:
             f.write(data)
         if source == "wc":

@@ -3,5 +3,5 @@
 # groups: only these groups of manifest.tsv (comma-separated; empty = all)
 what=eval
 mac=macos-26
-groups=kidscan,childart,drawnoctx
-note=5
+groups=childart,drawctx,drawnoctx,handwr,blocks,stuffed,jack,ginger,figure,origami,craft,doll
+note=6

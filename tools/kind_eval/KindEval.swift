@@ -45,9 +45,6 @@ enum KindEval {
         var doc: [Double]?
         /// Vision's foreground on a 640 px copy, measured for every photo (the app only measures it where it can matter).
         var fg: ForegroundCues?
-        /// The mask's bounding box (x0, y0, x1, y1) and each Vision instance's share of the mask, biggest first.
-        var box: [Double]?
-        var parts: [Double]?
         /// The app's answer for a 畫作 / 勞作 capture: "keep" or "ask", and the reason — and the same rules without labels.
         var flat: String
         var craft: String
@@ -55,13 +52,8 @@ enum KindEval {
         var craftNoLabels: String
         /// The file brought a depth map (a Portrait photo): its answers above are depth's, not the cues'.
         var depth: Bool?
-        /// Vision's labels as the app reads them (`ImageProcessor.imageLabels`: the whole photo, 640 px), and for the
-        /// foreground's box cut out of that copy (not used by the app).
+        /// Vision's labels as the app reads them (`ImageProcessor.imageLabels`: the whole photo, 640 px).
         var whole: [String: Double]
-        var crop: [String: Double]?
-        /// Vision's feature print of the whole photo (768 numbers as signed bytes, base64): only to see what another
-        /// method could do, the app doesn't use it.
-        var fp: String?
         /// Milliseconds: the app's check (flat), the foreground, one classification.
         var ms: [Double]
     }
@@ -106,7 +98,6 @@ enum KindEval {
         let t3 = Date()
         _ = VisionPaths.imageLabels(cgImage: small.cgImage)
         let t4 = Date()
-        let features = featurePrint(small.cgImage)
         let cues = fg.flatMap {
             ForegroundCues.measure(alpha: $0.alpha, width: small.width, height: small.height, instances: $0.instanceCount,
                                    quad: paper.isGuess ? nil : paper.quad, document: paper.document)
@@ -119,16 +110,9 @@ enum KindEval {
                       area: round4(paper.isGuess ? 0 : paper.quad.area), det: paper.detectorScore.map(round4),
                       quad: paper.isGuess ? nil : corners(paper.quad), doc: paper.document.map(corners),
                       flat: answer(flat, .flat), craft: answer(craft, .craft), flatNoLabels: old[0], craftNoLabels: old[1],
-                      depth: hasDepth ? true : nil, whole: rounded(whole), fp: features,
+                      depth: hasDepth ? true : nil, whole: rounded(whole),
                       ms: [t1.timeIntervalSince(t0), t3.timeIntervalSince(t2), t4.timeIntervalSince(t3)].map { ($0 * 1000).rounded() })
-        if let fg {
-            row.fg = cues.map(rounded)
-            row.parts = shares(fg)
-            if let b = bounds(fg.alpha, small.width, small.height) {
-                row.box = b.map(round4)
-                row.crop = cut(small.cgImage, b).map { rounded(VisionPaths.imageLabels(cgImage: $0)) }
-            }
-        }
+        row.fg = cues.map(rounded)
         await processor.evict(id: key)
         return row
     }
@@ -144,45 +128,6 @@ enum KindEval {
     }
 
     static func rounded(_ l: KindLabels?) -> [String: Double] { (l?.scores ?? [:]).mapValues(round4) }
-
-    static func featurePrint(_ cg: CGImage) -> String? {
-        let request = VNGenerateImageFeaturePrintRequest()
-        request.revision = VNGenerateImageFeaturePrintRequestRevision2
-        guard (try? VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([request])) != nil,
-              let o = request.results?.first, o.elementType == .float else { return nil }
-        let v = o.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-        let top = v.map(abs).max() ?? 0
-        guard top > 0 else { return nil }
-        return Data(v.map { UInt8(bitPattern: Int8(($0 / top * 127).rounded())) }).base64EncodedString()
-    }
-
-    /// The mask's box with a margin of 12 % of its longer side, cut out of the photo; nil when that is (nearly) all of it.
-    static func cut(_ cg: CGImage, _ b: [Double]) -> CGImage? {
-        let W = Double(cg.width), H = Double(cg.height)
-        let margin = 0.12 * max((b[2] - b[0]) * W, (b[3] - b[1]) * H)
-        let x0 = max(0, b[0] * W - margin), y0 = max(0, b[1] * H - margin)
-        let x1 = min(W, b[2] * W + margin), y1 = min(H, b[3] * H + margin)
-        guard (x1 - x0) * (y1 - y0) < 0.9 * W * H else { return nil }
-        return cg.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).integral)
-    }
-
-    static func bounds(_ alpha: [UInt8], _ w: Int, _ h: Int) -> [Double]? {
-        var x0 = w, y0 = h, x1 = -1, y1 = -1
-        for y in 0..<h { for x in 0..<w where alpha[y * w + x] > 128 {
-            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
-        } }
-        guard x1 >= x0 else { return nil }
-        return [Double(x0) / Double(w), Double(y0) / Double(h), Double(x1 + 1) / Double(w), Double(y1 + 1) / Double(h)]
-    }
-
-    static func shares(_ fg: ForegroundInstances) -> [Double]? {
-        guard !fg.labels.isEmpty else { return nil }
-        var n = [Int](repeating: 0, count: 256)
-        for v in fg.labels where v != 0 { n[Int(v)] += 1 }
-        let all = n.reduce(0, +)
-        guard all > 0 else { return nil }
-        return n.filter { $0 > 0 }.sorted(by: >).map { round4(Double($0) / Double(all)) }
-    }
 
     static func corners(_ q: Quad) -> [Double] { q.points.flatMap { [round4($0.x), round4($0.y)] } }
     static func round4(_ v: Double) -> Double { (v * 10000).rounded() / 10000 }

@@ -9,6 +9,7 @@ surfaces are pale (white paper on a white table: the case where no detector find
 every run makes the same pictures. Appends "syn/<id> <tab> path" lines to the list; nothing leaves the temporary folder.
 """
 import hashlib
+import itertools
 import os
 import sys
 
@@ -92,7 +93,8 @@ def compose(sheet, table, rng):
 def main():
     manifest, photos, listing = sys.argv[1:4]
     surfaces = os.path.join(photos, "surfaces")
-    pages(PALE + OTHER, surfaces)
+    # taking turns, so both kinds are there when Commons gets slow (pages() stops after a while)
+    pages([p for two in itertools.zip_longest(PALE, OTHER) for p in two if p], surfaces)
     tables = {}
     for p in PALE + OTHER:
         f = os.path.join(surfaces, f"wc_{p}.jpg")
