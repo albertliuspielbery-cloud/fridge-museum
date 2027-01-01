@@ -7,7 +7,9 @@
 <title>kind_eval</title>
 <style>
   body { font: 11px system-ui, sans-serif; margin: 4px; background: #fff; color: #000 }
-  figure { display: inline-block; margin: 2px; vertical-align: top }
+  body { counter-reset: n }
+  div { display: inline-block; margin: 2px; vertical-align: top; counter-increment: n }
+  div::after { content: counter(n) }
   img { object-fit: contain; background: #ddd; display: block }
 </style>
 <body aria-hidden="true">
@@ -24,9 +26,9 @@ async function ids() {
 async function show() {
   const slots = {}, list = await ids()
   list.forEach((id, k) => {
-    const f = document.createElement('figure'), i = new Image(w, w)
+    const f = document.createElement('div'), i = new Image(w, w)
     i.alt = ''
-    f.append(i, String(k + 1))
+    f.append(i)
     document.body.append(f)
     const [source, a, b] = id.split('/')
     if (source === 'oi') i.src = `https://open-images-dataset.s3.amazonaws.com/${a === 't' ? 'test' : 'validation'}/${b}.jpg`
