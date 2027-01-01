@@ -27,6 +27,9 @@ struct PreviewResult: Sendable {
     var mapping: OutputMapping
     /// Craft: coarse part labels for hit testing.
     var partMap: PartMap?
+    /// fix/paper-hand, flat with the automatic corners: a side of the outline lies on no edge, the corners may be off
+    /// (`PaperDetection.isUnsure`). Not in `notes`: the editor decides how to say it.
+    var cornersUnsure = false
 
     /// Show the 點一下選主體 chip.
     var canPickParts: Bool { parts.count >= 2 }
@@ -69,6 +72,12 @@ struct PaperDetection: Sendable, Hashable {
     var document: Quad? = nil
     /// 1.5 (diagnostics): the brightness detector's own score (0…1) when it found an outline.
     var detectorScore: Double? = nil
+    /// fix/paper-hand (`PaperDecision.checkSides`): the sides of Vision's outline that lay on no edge and were refitted
+    /// (0 top, 1 right, 2 bottom, 3 left), and the outline before that.
+    var refittedSides: [Int] = []
+    var beforeRefit: Quad? = nil
+    /// A side still lies on no edge: the corners may need a drag.
+    var isUnsure = false
 }
 
 enum ProcessingError: Error {
@@ -422,6 +431,9 @@ actor ImageProcessor {
                                               foreground: foregroundSheet(id: id, data: data, planes: planes),
                                               candidates: candidates, imageAspect: aspect)
         }
+        // fix/paper-hand: a side of Vision's outline that lies on no edge (a corner on the hand that holds the sheet, a
+        // side through the drawing) is refitted; a side nothing better was found for marks the outline unsure.
+        result = PaperDecision.checkSides(result, candidates: candidates, planes: planes)
         detections[key] = result
         if candidateCache.count >= 24 { candidateCache.removeAll() }
         candidateCache[key] = candidates
@@ -566,6 +578,8 @@ actor ImageProcessor {
         }
         if model.mode == .colored { notes.append(.notWhitePaper) }
         if pattern { notes.append(.dotsKeptAsPattern) }
+        let automatic = renderCache[id.uuidString] ?? detections[id.uuidString]
+        let cornersUnsure = automatic.map { $0.isUnsure && !$0.isGuess && quad == $0.quad.clampedToUnit() } ?? false
 
         let deg = recipe.turnDegrees
         let paperColor = RGBColor(r: Double(paper255.x) / 255, g: Double(paper255.y) / 255, b: Double(paper255.z) / 255)
@@ -587,7 +601,8 @@ actor ImageProcessor {
         let mapping = OutputMapping(outputWidth: output.width, outputHeight: output.height, baseWidth: W, baseHeight: H,
                                     outputToBase: turned.outputToBase, quad: quad)
         return PreviewResult(output: RenderedImage(cgImage: output), before: before, specksRemoved: specks, outputToSource: nil,
-                             parts: [], notes: notes, paperMode: model.mode, mapping: mapping, partMap: nil)
+                             parts: [], notes: notes, paperMode: model.mode, mapping: mapping, partMap: nil,
+                             cornersUnsure: cornersUnsure)
     }
 
     private func perspectiveCorrect(_ src: CIImage, quad q: Quad, maxEdge: Int, focalPixels: Double?) -> CIImage {

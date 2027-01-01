@@ -1,0 +1,40 @@
+# 找紙四角的離線評估（tools/paper_port）：合成照片（程式畫的，不含任何真實照片）在 macOS 雲端電腦上跑真正的 Vision
+# 和 App 的找紙程式，只印數字（外框的四個角、重找了哪幾邊、花多少毫秒）。
+# 只有手動按才會跑（400 張約 7 分鐘、1600 張約 19 分鐘），推送不會觸發。
+name: Paper Eval
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: '第一個種子（scenes.py；偶數：手拿著拍，奇數：放在桌上；0–1999 已用來調過參數）'
+        default: '6000'
+      to:
+        description: '最後一個種子（不含）'
+        default: '6200'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vision:
+    name: Vision 找到的外框
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: 產生合成照片
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy scipy pillow
+          "$RUNNER_TEMP/venv/bin/python" tools/paper_port/scenes.py "$RUNNER_TEMP/scenes" "$FROM" "$TO"
+      - name: 編譯
+        run: tools/paper_port/build.sh build/paper-eval
+      - name: 跑 Vision
+        run: build/paper-eval vision "$RUNNER_TEMP/scenes"
