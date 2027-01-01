@@ -19,7 +19,9 @@ enum DemoMode {
 
     /// 作品頁: `detail`, and the cases UI round 4 has to hold up in (`only:` them; not in the default list) — a landscape
     /// drawing, a recording with its words, nothing said yet, and long names and words everywhere.
-    static var isDetailScene: Bool { scene("detail", "detail-wide", "detail-voice", "detail-empty", "detail-long") }
+    static var isDetailScene: Bool {
+        scene("detail", "detail-wide", "detail-voice", "detail-empty", "detail-long", "back-menu")
+    }
 
     /// `xcodebuild test` doesn't apply the scheme's StoreKit configuration, so the simulator's sandbox storefront (USA,
     /// $5.99) would show up in the screenshots. Demo launches show the base price (Taiwan, NT$190; StoreKit/API.md).

@@ -154,7 +154,7 @@ struct ArtworkDetailView: View {
                         if artwork.isTrashed {
                             trashNotice.detailPart(.notice)
                         }
-                        infoCard(onNewWords: {
+                        infoCard(measuresTitle: true, onNewWords: {
                             // After a recording: the words grew the card; on a small phone they may sit under the bar.
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
                                 scroll.scrollTo(Self.cardID, anchor: .bottom)
@@ -208,7 +208,7 @@ struct ArtworkDetailView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: DetailLayout.cardGap) {
                             if artwork.isTrashed { trashNotice }
-                            infoCard()
+                            infoCard(measuresTitle: false)
                             VStack(alignment: .leading, spacing: DetailLayout.extrasSpacing) {
                                 termLine
                                 if hasTags { tagFlow }
@@ -260,11 +260,19 @@ struct ArtworkDetailView: View {
 
     /// One card (it used to be a label and a 孩子說 card with everything else between): the title with the pencil, who, when
     /// and what it is made of, and the child's words. Cream paper at night too, like every label.
-    private func infoCard(onNewWords: @escaping () -> Void = {}) -> some View {
+    /// - Parameter measuresTitle: the stacked page's bar title waits for the card's title to scroll away
+    ///   (`placardBottom`); side by side there is none, and measuring would write state while the column scrolls.
+    private func infoCard(measuresTitle: Bool, onNewWords: @escaping () -> Void = {}) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
         return VStack(alignment: .leading, spacing: 10) {
             cardTitle
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: { placardBottom = $0 }
+                .background {
+                    if measuresTitle {
+                        Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(detailScrollSpace)).maxY } action: {
+                            placardBottom = $0
+                        }
+                    }
+                }
             ChildWords(artwork: artwork, onNewWords: onNewWords)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -568,11 +576,10 @@ struct ChildWords: View {
                         .foregroundStyle(Palette.cardInk)
                         .accessibilityHidden(true)   // ▶ says it
                 } else {
-                    Text(verbatim: Self.quoted(main))
+                    quote(main)
                         .font(.fmQuote)
                         .foregroundStyle(Palette.cardInk)
                         .lineSpacing(4)
-                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(Text("孩子說：「\(main)」"))
                 }
                 if !note.isEmpty, !heard.isEmpty, heard != note {
@@ -600,6 +607,17 @@ struct ChildWords: View {
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         .background(box(edge: Palette.cardLine))
+    }
+
+    /// Two lines break between the clauses (ClauseText) — not for words the parent typed on several lines.
+    @ViewBuilder
+    private func quote(_ words: String) -> some View {
+        let text = Self.quoted(words)
+        if text.contains(where: \.isNewline) {
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        } else {
+            ClauseText(text)
+        }
     }
 
     /// A recording that is there is only replaced after a question: the microphone is a small button next to ▶ now.

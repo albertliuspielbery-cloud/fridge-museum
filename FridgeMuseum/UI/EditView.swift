@@ -627,11 +627,13 @@ struct EditView: View {
                         StagePill(title: Text("對比"), on: compare, showsTitle: !stagePlacement(in: geo.size).iconPill) {
                             Image(systemName: "rectangle.split.2x1")
                         }
+                        .hintCardTapArea()   // 44 pt for the finger; its 4 pt come out of the margin below
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("對比"))
                     .accessibilityAddTraits(compare ? .isSelected : [])
-                    .padding(Self.stagePillMargin)
+                    .padding(.horizontal, Self.stagePillMargin)
+                    .padding(.vertical, Self.stagePillMargin - 4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             }
