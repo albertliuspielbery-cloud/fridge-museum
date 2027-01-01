@@ -1,32 +1,37 @@
 <!doctype html>
-<!-- kind_eval contact sheet: shows public evaluation photos by id, straight from their source (nothing is stored here).
-     Open in a browser:  contact.html#w=150&ids=oi/t/<image id>,wc/<page id>,…   (ids as in manifest.tsv / the CI log) -->
+<!-- kind_eval contact sheet: the evaluation photos of manifest.tsv, loaded straight from their public source (nothing is
+     stored here). Serve this folder (python3 -m http.server) and open
+       contact.html#group=origami&k=0        page 0 of a group (n=84 photos a page, w=125 px)
+       contact.html#ids=oi/t/<image id>,wc/<page id>,…   any ids (as in the CI log)                        -->
 <meta charset="utf-8">
 <title>kind_eval</title>
 <style>
   body { font: 11px system-ui, sans-serif; margin: 4px; background: #fff; color: #000 }
   figure { display: inline-block; margin: 2px; vertical-align: top }
   img { object-fit: contain; background: #ddd; display: block }
-  figcaption { overflow: hidden; white-space: nowrap }
 </style>
 <body aria-hidden="true">
 <script>
 addEventListener('hashchange', () => location.reload())
-const q = new URLSearchParams(location.hash.slice(1))
-const w = Number(q.get('w') || 150), ids = (q.get('ids') || '').split(',').filter(Boolean)
-const slots = {}
-ids.forEach((id, k) => {
-  const f = document.createElement('figure'), i = new Image(w, w), c = document.createElement('figcaption')
-  f.style.width = w + 'px'
-  i.alt = ''
-  c.textContent = k + 1
-  f.append(i, c)
-  document.body.append(f)
-  const [source, a, b] = id.split('/')
-  if (source === 'oi') i.src = `https://open-images-dataset.s3.amazonaws.com/${a === 't' ? 'test' : 'validation'}/${b}.jpg`
-  else slots[a] = i
-})
-async function commons() {
+const q = new URLSearchParams(location.hash.slice(1)), w = Number(q.get('w') || 125), n = Number(q.get('n') || 84)
+async function ids() {
+  if (q.get('ids')) return q.get('ids').split(',').filter(Boolean)
+  const lines = (await (await fetch('manifest.tsv')).text()).split('\n').filter(l => l && !l.startsWith('#'))
+  const head = lines.shift().split('\t'), g = head.indexOf('group')
+  const k = Number(q.get('k') || 0)
+  return lines.map(l => l.split('\t')).filter(c => !q.get('group') || c[g] === q.get('group')).map(c => c[0]).slice(k * n, (k + 1) * n)
+}
+async function show() {
+  const slots = {}, list = await ids()
+  list.forEach((id, k) => {
+    const f = document.createElement('figure'), i = new Image(w, w)
+    i.alt = ''
+    f.append(i, String(k + 1))
+    document.body.append(f)
+    const [source, a, b] = id.split('/')
+    if (source === 'oi') i.src = `https://open-images-dataset.s3.amazonaws.com/${a === 't' ? 'test' : 'validation'}/${b}.jpg`
+    else slots[a] = i
+  })
   const pages = Object.keys(slots)
   for (let k = 0; k < pages.length; k += 50) {
     const u = 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({
@@ -36,5 +41,5 @@ async function commons() {
     for (const p of d.query.pages) if (p.imageinfo) slots[p.pageid].src = p.imageinfo[0].thumburl
   }
 }
-commons()
+show()
 </script>
