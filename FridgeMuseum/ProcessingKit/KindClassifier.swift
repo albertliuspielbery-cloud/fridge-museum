@@ -38,6 +38,13 @@ import Foundation
 // under 40 % of the photo is one from `tableTopBigSpan` 65 cm; otherwise round 6's rule. A flat verdict on a table top
 // never switches by itself, and the middle of the photo still cross-checks it (review: a craft beside or on the table
 // was switched to 畫作, or kept as 畫作 with confidence).
+//
+// fix/kind-tables: a whole children's table (55–63 cm) in the photo, seen from standing height, was "something 45 cm
+// tall": the drawing on it switched to 勞作 — whether the outline was the table top, the drawing itself (its ring mostly
+// the floor, or too small to use) or nothing was found. Now the level surface under the outline, or on top of the tall
+// thing in the middle of the photo, is measured (`levelSurface`: its real size and how high it is, straight up from the
+// floor): table-high and table-sized, it is a table (`isTable`), and only what stands on it is judged. Nothing there:
+// no verdict (the photo's cues decide) — a question when its sides are solid down to the floor (a big box craft).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -145,6 +152,14 @@ struct KindScores: Sendable, Equatable, Encodable {
     /// …the table top was admitted by that size alone (`tableTopBigSpan`: under 40 % of the photo, inside it), not by
     /// round 6's rule (diagnostics: the card's "(by size)").
     var tableTopBySize = false
+    /// fix/kind-tables: the table the outline lies on (its ring was the floor), or that stands in the middle of the photo
+    /// (`tableInMiddle`): its top's height, straight up from the floor, its longer and shorter side (metres), and how
+    /// much of what shows below its near side is a solid side, not the floor (`KindClassifier.solidShare`).
+    var tableHeight: Double?
+    var tableLong: Double?
+    var tableShort: Double?
+    var tableSolid: Double?
+    var tableInMiddle = false
     /// Apple maker note 0x000C as read (`PhotoInfo.focusNear` / `focusFar`): diagnostics only. 12/9 real cards: it is no
     /// focus distance in metres (1.00–1.62 / 2.16–2.19 / 1.34–2.45 against 0.20–0.22 m measured), so nothing uses it.
     var focusNear: Double?
@@ -218,9 +233,15 @@ struct KindScores: Sendable, Equatable, Encodable {
             if let t = tableTopHeight {
                 out.append(String(format: "outline floats ~%.1fcm,%@ furniture-sized%@ → a table top: judged on its own plane",
                                   t * 100, size, tableTopBySize ? " (by size)" : ""))
-            } else if let l = outlineLong, !size.isEmpty {
+            } else if let l = outlineLong, !size.isEmpty, tableHeight == nil {
                 let limit = l < KindClassifier.tableTopSpan ? KindClassifier.tableTopSpan : KindClassifier.tableTopBigSpan
                 out.append(String(format: "outline%@ under %.0fcm → no table", String(size.dropLast()), limit * 100))
+            }
+            if let tableHeight, let tableLong, let tableShort {
+                let sides = tableSolid.map { String(format: ", sides %.0f%% solid", $0 * 100) } ?? ""
+                out.append(String(format: "table ~%.0fcm high, ~%.0f×%.0fcm%@, %@ → judged on it", tableHeight * 100,
+                                  tableLong * 100, tableShort * 100, sides,
+                                  tableInMiddle ? "in the middle of the photo" : "under the outline"))
             }
         } else {
             out.append("depth none")
@@ -277,12 +298,13 @@ struct KindSuggestion: Sendable, Equatable {
     /// Never switches without depth; never asks below `suggestConfidence`; nothing when it agrees. 1.6: a flat verdict
     /// about what lies on a table top (`KindScores.tableTopHeight`) only asks — a craft standing beside the table, or a
     /// low one on it, leaves the table's own plane flat (review of the 1.6 table-top rule). Its confidence is kept, so
-    /// the photo's cues stay silent for drawings on a coffee table (`needsImageCues`).
+    /// the photo's cues stay silent for drawings on a coffee table (`needsImageCues`). fix/kind-tables: the same on any
+    /// table found under the outline (`KindScores.tableHeight`).
     func action(current: ArtworkKind) -> KindAction {
         guard let kind, kind != current else { return .keep }
         let mayAsk = confidence >= Self.suggestConfidence
         if basis == .depth && confidence >= Self.switchConfidence {
-            if kind == .flat && scores.tableTopHeight != nil { return .suggest(kind) }
+            if kind == .flat && (scores.tableTopHeight != nil || scores.tableHeight != nil) { return .suggest(kind) }
             return .switchTo(kind)
         }
         return mayAsk ? .suggest(kind) : .keep
@@ -520,8 +542,30 @@ enum KindClassifier {
     /// …and an outline under `tableTopArea` of the photo that doesn't run off it is a table top only from this real
     /// longer side (review of 1.6: round 6 judged such a top as an object's — right for 55–60 cm box crafts, ~53–58 cm
     /// measured, wrong for a whole 70 × 45 cm coffee table seen from standing height, ~68 cm). A table missed here is
-    /// judged as in 1.5.
-    static let tableTopBigSpan = 0.65
+    /// judged as in 1.5. (65 cm in 1.6.0; fix/kind-tables: depth can read 20 % long, and a 60 × 45 cm box craft is then
+    /// 70–72 cm. Coffee tables are told by their height now — `tallTableHeight` — and a lower top of 65–75 cm only when
+    /// it is seen to be open underneath: `tableTopOpenSpan`, at most `openSides` of its sides solid.)
+    static let tableTopBigSpan = 0.75
+    static let tableTopOpenSpan = 0.65
+    static let openSides = 0.5
+    /// fix/kind-tables: a whole 55–63 cm children's table under 40 % of the photo. Its size is a big box craft's (55 × 40,
+    /// 60 × 45 cm), its height isn't: table tops stand 42–52 cm off the floor, those crafts 20–25 cm. So the level surface
+    /// under the outline — or on top of the tall thing in the middle of the photo — is a table from `tallTableSpan` and
+    /// `tallTableHeight`. The height is straight up from the floor, not along the ray (`objectTopHeight`: a 25 cm box seen
+    /// at 45° floats 36 cm along it, as much as a 42 cm table from above read 20 % short). Depth's scale can be 20 % off:
+    /// a 42 cm table is at least 33.6 cm, a 25 cm box at most 30 cm; 55 cm is at least 44 cm, less its blurred edges.
+    static let tallTableHeight = 0.32
+    static let tallTableSpan = 0.38
+    /// …parallel to the floor (within 20°: the cosine), and filling at least this much of its rectangle (a table top with
+    /// things on it does; a thin band of something curved doesn't).
+    static let surfaceLevel = cos(20 * Double.pi / 180)
+    static let surfaceFill = 0.4
+    /// …the outline is that table's top when the two overlap this much (intersection / union), else a sheet lying on it.
+    static let outlineIsTable = 0.6
+    /// A table is open underneath; a box craft as high and as big is not. When nothing stands on such a top and at least
+    /// this share of what shows below its near side is a side going down, not the floor, the parent is asked (`solidBlock`).
+    /// Synthetic scenes: tables 0.02–0.31, with storage bins or a chair in front up to 0.84, boxes 0.98–1.
+    static let solidSides = 0.85
     /// The lens when neither the photo's EXIF nor the depth calibration says (focal length / long side of the frame):
     /// the 1× camera, 24 mm equivalent — depth only comes from it (or a Portrait photo).
     static let assumedFocal = 24 * 1.25 / 43.27
@@ -587,15 +631,36 @@ enum KindClassifier {
         let quad: Quad? = aligned ? usable : nil
         // 1.6: the lens's field of view, for the outline's real size (`outlineSize`).
         let focal = photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal
-        var result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, focal: focal)
-        if quad != nil, result.reason == "tableTop" {
-            // 12/10 round 6: the outline is a table top (the ring is the floor): judge what lies on it, on its plane.
-            var onTop = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, onTop: true, focal: focal)
-            onTop.scores.tableTopHeight = result.scores.tableTopHeight
-            onTop.scores.outlineLong = result.scores.outlineLong
-            onTop.scores.outlineShort = result.scores.outlineShort
-            onTop.scores.tableTopBySize = result.scores.tableTopBySize
-            result = onTop
+        var table: LevelSurface?
+        var result: KindSuggestion
+        if quad != nil {
+            let finder = TableFinder()
+            result = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, focal: focal, finder: finder)
+            if result.reason == "tableTop" {
+                // 12/10 round 6: the outline is a table top (the ring is the floor): judge what lies on it, on its plane.
+                var onTop = evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, onTop: true, focal: focal)
+                onTop.scores.tableTopHeight = result.scores.tableTopHeight
+                onTop.scores.outlineLong = result.scores.outlineLong
+                onTop.scores.outlineShort = result.scores.outlineShort
+                onTop.scores.tableTopBySize = result.scores.tableTopBySize
+                result = onTop
+            } else if let found = finder.table {
+                // fix/kind-tables: the outline lies on a table that stands on the ring's floor: judged on that table.
+                table = found
+                let plain = result
+                result = judged(evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, on: found, focal: focal),
+                                on: found, plain: plain, inMiddle: false)
+                result.scores.outlineLong = plain.scores.outlineLong
+                result.scores.outlineShort = plain.scores.outlineShort
+                if found.floats >= tableTopHeight, found.outline >= outlineIsTable {
+                    result.scores.tableTopHeight = found.floats     // its top, not a sheet lying on it
+                    result.scores.tableTopBySize = true
+                }
+            }
+        } else {
+            // (An outline too small for a ring of its own still says where the sheet lies, when that is on a table.)
+            let small = aligned ? paperQuad.flatMap { q -> Quad? in q.isConvex && q.area < 0.05 ? q : nil } : nil
+            result = middle(map, outline: small, outlineTrusted: outlineTrusted, base: base, focal: focal)
         }
         if !aligned, usable != nil {
             result.scores.fallback = String(format: "fov ×%.2f", base.fovRatio ?? 0)
@@ -604,7 +669,7 @@ enum KindClassifier {
             if result.kind == nil, fallbackReasons.contains(result.reason) {
                 // The outline's surroundings are no table (an outline on an object: the ring is the object, the wall
                 // behind, …): judge the middle of the photo instead — only a question, unless that analysis is clean.
-                var center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
+                var center = middle(map, outline: nil, outlineTrusted: outlineTrusted, base: base, focal: focal)
                 center.scores.fallback = String(format: "%@ ring %.1f%%", result.reason, result.scores.planeInliers * 100)
                 if center.kind != nil, !isStrongMiddle(center) {
                     center.confidence = min(center.confidence, uncertainCap)
@@ -614,7 +679,7 @@ enum KindClassifier {
             } else {
                 // 12/10 round 5: a floating outline is judged with the middle of the photo (`floatMinHeight`).
                 if let floats = floatBand(result.scores) {
-                    let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
+                    let center = middle(map, outline: nil, outlineTrusted: outlineTrusted, base: base, focal: focal)
                     if floats == .top, result.kind != .craft {
                         if center.kind == .craft {
                             result = judgedOnMiddle(center, outline: result.scores)
@@ -638,7 +703,7 @@ enum KindClassifier {
                     // object. No flat verdict then (never a switch to 畫作). An untrusted outline gives way to less.
                     // (1.6, coordinator's call: also on every table top, `tableTopBySize` ones included — the middle
                     // sees the table itself, but also a craft beside it or low clay on it; no sure flat then, the
-                    // photo's cues get their say.)
+                    // photo's cues get their say. Hence `evaluate`, which knows no tables, not `middle`.)
                     let center = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base)
                     let bar = outlineTrusted ? KindSuggestion.switchConfidence : uncertainCap
                     if center.kind == .craft, center.confidence >= bar {
@@ -649,9 +714,62 @@ enum KindClassifier {
                 }
             }
         }
+        if let table, !outlineTrusted { result = boxOrTable(result, table) }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
         // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
         return result
+    }
+
+    /// What `evaluate` found besides its verdict (fix/kind-tables).
+    private final class TableFinder { var table: LevelSurface? }
+
+    /// The middle of the photo's verdict where it is the answer: no outline, one too small to be judged on its own ring
+    /// (`outline`), or a rejected one. fix/kind-tables: a whole table standing there is no craft — what stands on it is
+    /// judged, on its own plane, and nothing there is no verdict (`onTable`: the photo's cues decide). A small outline is
+    /// judged on that table too; when it lies flat on it, something tall elsewhere on the table (a cup, a craft) only asks.
+    /// (The cross-check of a flat verdict on an outline keeps `evaluate`.)
+    private static func middle(_ map: DepthMap, outline: Quad?, outlineTrusted: Bool, base: KindScores,
+                               focal: Double) -> KindSuggestion {
+        let finder = TableFinder()
+        let plain = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base, focal: focal, finder: finder)
+        guard let table = finder.table else { return plain }
+        var r = evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base, on: table, focal: focal)
+        var isSheet = false
+        if let outline {
+            let o = evaluate(map, quad: outline, outlineTrusted: outlineTrusted, base: base, on: table, focal: focal)
+            isSheet = o.kind != .craft && o.scores.measured && o.scores.raised < 0.5
+            if r.kind != .craft || (o.kind == .craft && o.confidence >= r.confidence) {
+                r = o
+            } else if isSheet {
+                r.confidence = min(r.confidence, uncertainCap)
+            }
+        }
+        r = judged(r, on: table, plain: plain, inMiddle: true)
+        if r.kind == .craft { return r }
+        r = .unsure("onTable", basis: .depth, scores: r.scores)
+        // (A sheet Vision found lying on it: no question, as everywhere.)
+        return isSheet && outlineTrusted ? r : boxOrTable(r, table)
+    }
+
+    /// A verdict judged on `table`, with the table's numbers. Never surer of a craft than the verdict that didn't know the
+    /// table (`plain`): knowing it only ever takes confidence away.
+    private static func judged(_ verdict: KindSuggestion, on table: LevelSurface, plain: KindSuggestion,
+                               inMiddle: Bool) -> KindSuggestion {
+        var r = verdict
+        if r.kind == .craft { r.confidence = min(r.confidence, plain.kind == .craft ? plain.confidence : uncertainCap) }
+        r.scores.tableHeight = table.height
+        r.scores.tableLong = table.long
+        r.scores.tableShort = table.short
+        r.scores.tableSolid = table.solid
+        r.scores.tableInMiddle = inMiddle
+        return r
+    }
+
+    /// Nothing stands on that top, but its sides are solid down to the floor: a big box craft (or a drawing on a chest):
+    /// ask, rather than say nothing.
+    private static func boxOrTable(_ r: KindSuggestion, _ table: LevelSurface) -> KindSuggestion {
+        guard r.kind != .craft, let solid = table.solid, solid >= solidSides else { return r }
+        return KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "solidBlock", scores: r.scores)
     }
 
     /// The flat render must not warp to this (detector) outline (`ImageProcessor.renderDetection`): depth has a craft
@@ -733,27 +851,199 @@ enum KindClassifier {
         return (max(across, down), min(across, down))
     }
 
+    /// fix/kind-tables: a level surface standing on a floor (`levelSurface`) — a table top, or a box's.
+    struct LevelSurface: Sendable {
+        /// Longer and shorter side (metres): of the rectangle with the same second moments, so a turned or a round top
+        /// measures right, and things lying on it hardly matter.
+        var long: Double
+        var short: Double
+        /// Metres above the floor, straight up (the median).
+        var height: Double
+        /// The readings on it.
+        var on: [Int]
+        /// 1: a reading on it, or in the space straight above that rectangle (what stands on a table).
+        var over: [UInt8]
+        /// `solidShare` (nil: its sides can't be seen).
+        var solid: Double?
+        /// How far the outline it was found under floats along the ray (metres, as `KindScores.objectTopHeight`; 0 without
+        /// an outline, or when only a part of it does), and how much the two overlap (intersection / union).
+        var floats = 0.0
+        var outline = 0.0
+    }
+
+    /// The level surface most of the readings at `points` lie on, grown over every reading on its plane connected to them (a
+    /// drawing on a table: the whole table top), above `floor`. `focal`: focal length / long side of the frame. nil: no
+    /// plane, not parallel to the floor (`surfaceLevel`), not metric, or no solid surface (`surfaceFill`).
+    static func levelSurface(_ map: DepthMap, points: [Int], floor: DepthPlane, focal: Double) -> LevelSurface? {
+        guard focal > 0, let fit = TablePlane.fit(map, points: points) else { return nil }
+        let w = map.width, h = map.height, n = w * h
+        let down = planeNormal(floor, width: w, height: h, focal: focal)
+        let normal = planeNormal(fit.plane, width: w, height: h, focal: focal)
+        let l0 = (down * down).sum().squareRoot(), l1 = (normal * normal).sum().squareRoot()
+        guard l0 > 0, l1 > 0, (down * normal).sum() >= surfaceLevel * l0 * l1 else { return nil }
+
+        // Its readings.
+        let rel = TablePlane.relief(map, fit.plane)
+        let band = Float(max(3 * fit.noise, TablePlane.ransacTolerance))
+        var seen = [UInt8](repeating: 0, count: n)
+        var stack: [Int] = []
+        for i in points where seen[i] == 0 && abs(rel[i]) < band {
+            seen[i] = 1
+            stack.append(i)
+        }
+        while let p = stack.popLast() {
+            let x = p % w, y = p / w
+            func visit(_ q: Int) {
+                guard seen[q] == 0, abs(rel[q]) < band else { return }
+                seen[q] = 1
+                stack.append(q)
+            }
+            if x > 0 { visit(p - 1) }
+            if x < w - 1 { visit(p + 1) }
+            if y > 0 { visit(p - w) }
+            if y < h - 1 { visit(p + w) }
+        }
+
+        // Their places on it, by two axes in the plane. A reading stands for a piece of it that grows with z³.
+        let rays = PixelRays(width: w, height: h, focal: focal)
+        let up = normal / l1
+        var e1 = SIMD3<Double>(1, 0, 0) - up * up.x
+        let k = (e1 * e1).sum().squareRoot()
+        guard k > 0 else { return nil }
+        e1 /= k
+        let e2 = SIMD3<Double>(up.y * e1.z - up.z * e1.y, up.z * e1.x - up.x * e1.z, up.x * e1.y - up.y * e1.x)
+        var on: [Int] = [], zs: [Double] = [], us: [Double] = [], vs: [Double] = [], above: [Double] = []
+        var sum = 0.0, mu = 0.0, mv = 0.0
+        for i in 0..<n where seen[i] != 0 {
+            guard let z = metricDistance(fit.plane.disparity(x: rays.x(i), y: rays.y(i))) else { return nil }
+            let p = rays.ray(i) * z
+            let u = (p * e1).sum(), v = (p * e2).sum(), wt = z * z * z
+            on.append(i); zs.append(z); us.append(u); vs.append(v)
+            above.append(1 - floor.disparity(x: rays.x(i), y: rays.y(i)) * z)
+            sum += wt; mu += wt * u; mv += wt * v
+        }
+        guard on.count >= TablePlane.minPoints, sum > 0 else { return nil }
+        mu /= sum
+        mv /= sum
+        var uu = 0.0, vv = 0.0, uv = 0.0
+        for j in 0..<on.count {
+            let wt = zs[j] * zs[j] * zs[j], u = us[j] - mu, v = vs[j] - mv
+            uu += wt * u * u; vv += wt * v * v; uv += wt * u * v
+        }
+        uu /= sum; vv /= sum; uv /= sum
+        let spread = ((uu - vv) * (uu - vv) / 4 + uv * uv).squareRoot()
+        let long = (12 * ((uu + vv) / 2 + spread)).squareRoot()
+        let short = (12 * max(0, (uu + vv) / 2 - spread)).squareRoot()
+        let area = sum * l1 * (rays.sx / Double(w)) * (rays.sy / Double(h))
+        guard long > 0, short > 0, area >= surfaceFill * long * short else { return nil }
+        above.sort()
+        let height = above[above.count / 2] / l0
+
+        // The space straight above that rectangle: moving along the normal changes neither coordinate.
+        let turn = 0.5 * atan2(2 * uv, uu - vv), c = cos(turn), s = sin(turn)
+        var over = seen
+        for i in 0..<n where seen[i] == 0 && rel[i] > -band {
+            let p = rays.ray(i) / Double(map.disparity[i])
+            let u = (p * e1).sum() - mu, v = (p * e2).sum() - mv
+            if abs(u * c + v * s) <= long / 2 && abs(v * c - u * s) <= short / 2 { over[i] = 1 }
+        }
+        let solid = solidShare(map, seen: seen, on: on, z: zs, floor: floor, down: down, height: height, rays: rays)
+        return LevelSurface(long: long, short: short, height: height, on: on, over: over, solid: solid)
+    }
+
+    /// What is straight below a level surface (its readings `on`, `seen`, at `z`), where its near side lets us look: the
+    /// points 50 % and 70 % of the way down to the floor, in the photo, two cells clear of its edge. The share of their
+    /// readings that stand above the floor — a box's side; under a table the floor shows, but for its legs. nil when too
+    /// few can be seen (from straight above).
+    private static func solidShare(_ map: DepthMap, seen: [UInt8], on: [Int], z: [Double], floor: DepthPlane,
+                                   down: SIMD3<Double>, height: Double, rays: PixelRays) -> Double? {
+        let w = map.width, h = map.height
+        let near = ImageOps.morph(seen, w, h, 2, dilate: true)
+        let l0 = (down * down).sum().squareRoot()
+        var total = 0, solid = 0
+        for f in [0.5, 0.7] {
+            let drop = down * (f * height / l0)
+            for (j, i) in on.enumerated() {
+                let p = rays.ray(i) * z[j] + drop
+                guard p.z > 0 else { continue }
+                let px = ((0.5 + p.x / p.z / rays.sx) * Double(w)).rounded(.down)
+                let py = ((0.5 + p.y / p.z / rays.sy) * Double(h)).rounded(.down)
+                guard px >= 0, px < Double(w), py >= 0, py < Double(h) else { continue }
+                let q = Int(py) * w + Int(px)
+                guard near[q] == 0, DepthMap.isValid(map.disparity[q]) else { continue }
+                total += 1
+                let rise = (1 - floor.disparity(x: rays.x(q), y: rays.y(q)) / Double(map.disparity[q])) / l0
+                if rise >= 0.5 * (1 - f) * height { solid += 1 }
+            }
+        }
+        return total >= max(40, on.count / 10) ? Double(solid) / Double(total) : nil
+    }
+
+    /// A level surface that is furniture: table-high from `tallTableSpan`; a lower one (from `tableTopHeight`) from
+    /// `tableTopBigSpan`, or from `tableTopOpenSpan` when it is seen to be open underneath.
+    static func isTable(_ t: LevelSurface) -> Bool {
+        guard t.height >= tableTopHeight else { return false }
+        if t.height >= tallTableHeight, t.long >= tallTableSpan { return true }
+        if t.long >= tableTopBigSpan { return true }
+        return t.long >= tableTopOpenSpan && (t.solid ?? 1) <= openSides
+    }
+
+    /// A disparity plane as n · P = 1 in camera space (metres): its normal n, pointing from the camera to the plane, which
+    /// is 1 / |n| away (straight down, for a floor).
+    static func planeNormal(_ p: DepthPlane, width w: Int, height h: Int, focal: Double) -> SIMD3<Double> {
+        let long = Double(max(w, h))
+        return SIMD3(p.a * focal / (Double(w) / long), p.b * focal / (Double(h) / long), p.c)
+    }
+
+    /// The map's pixels as rays of a pinhole camera (`focal` = focal length / long side of the frame, principal point in
+    /// the middle): `ray(i)` × the distance = the point in camera space.
+    private struct PixelRays {
+        let w: Int, h: Int
+        /// Width and height of the photo at distance 1.
+        let sx: Double, sy: Double
+
+        init(width: Int, height: Int, focal: Double) {
+            w = width
+            h = height
+            let long = Double(max(width, height))
+            sx = Double(width) / long / focal
+            sy = Double(height) / long / focal
+        }
+
+        func x(_ i: Int) -> Double { (Double(i % w) + 0.5) / Double(w) }
+        func y(_ i: Int) -> Double { (Double(i / w) + 0.5) / Double(h) }
+        func ray(_ i: Int) -> SIMD3<Double> { SIMD3((x(i) - 0.5) * sx, (y(i) - 0.5) * sy, 1) }
+    }
+
     /// One region's verdict: the sheet (`quad`), or the middle of the photo (nil). `outlineTrusted`: see `classify`.
     /// `onTop`: the outline is a table top (`tableTopHeight`): its own readings are the plane (12/10 round 6).
     /// `focal`: focal length / long side of the frame, for the outline's real size (1.6, `outlineSize`).
+    /// fix/kind-tables — `finder`: gets the table the outline floats with, or that stands in this region (`isTable`); the
+    /// verdict itself doesn't know about it. `on`: that table, to judge again: the outline lies on it, or (no outline)
+    /// what stands on it is the subject; its readings are the plane, and only things mostly above it count.
     private static func evaluate(_ map: DepthMap, quad: Quad?, outlineTrusted: Bool, base: KindScores,
-                                 onTop: Bool = false, focal: Double = assumedFocal) -> KindSuggestion {
+                                 onTop: Bool = false, on table: LevelSurface? = nil, focal: Double = assumedFocal,
+                                 finder: TableFinder? = nil) -> KindSuggestion {
         let w = map.width, h = map.height, n = w * h
         var s = base
 
-        // Subject region: the sheet, or the middle of the photo.
+        // Subject region: the sheet, or the middle of the photo (or the table standing there).
         var subject = [UInt8](repeating: 0, count: n)
-        for y in 0..<h {
-            let fy = (Double(y) + 0.5) / Double(h)
-            for x in 0..<w {
-                let fx = (Double(x) + 0.5) / Double(w)
-                let inside: Bool
-                if let quad {
-                    inside = quad.containsNormalized(x: fx, y: fy)
-                } else {
-                    inside = fx >= centerMargin && fx <= 1 - centerMargin && fy >= centerMargin && fy <= 1 - centerMargin
+        if quad == nil, let table {
+            subject = table.over
+        } else {
+            for y in 0..<h {
+                let fy = (Double(y) + 0.5) / Double(h)
+                for x in 0..<w {
+                    let fx = (Double(x) + 0.5) / Double(w)
+                    let inside: Bool
+                    if let quad {
+                        inside = quad.containsNormalized(x: fx, y: fy)
+                    } else {
+                        inside = fx >= centerMargin && fx <= 1 - centerMargin && fy >= centerMargin && fy <= 1 - centerMargin
+                    }
+                    if inside { subject[y * w + x] = 1 }
                 }
-                if inside { subject[y * w + x] = 1 }
             }
         }
         s.region = quad == nil ? "center" : "quad"
@@ -797,12 +1087,16 @@ enum KindClassifier {
             for i in 0..<n where subject[i] != 0 && nearEnough(i) { fitPoints.append(i) }
             s.planeSource = "top"
         }
+        if let table {
+            fitPoints = table.on
+            s.planeSource = "top"
+        }
         guard var fit = TablePlane.fit(map, points: fitPoints) else {
             return .unsure("noPlane", basis: .depth, scores: s)
         }
         var inliers = fit.inlierFraction
         var weak = false
-        if quad == nil, inliers < minPlaneInliers {
+        if quad == nil, table == nil, inliers < minPlaneInliers {
             // The middle of the photo with a cluttered margin (12/9 card C): the table from the margin's lower half.
             var lower: [Int] = []
             lower.reserveCapacity(fitPoints.count)
@@ -920,11 +1214,13 @@ enum KindClassifier {
             c.x0[k] == 0 || c.y0[k] == 0 || c.x1[k] == w - 1 || c.y1[k] == h - 1
         }
         var inSubject = [Int](repeating: 0, count: cc.count + 1)
+        var overTable = [Int](repeating: 0, count: cc.count + 1)
         var plainOf = [Int](repeating: 0, count: cc.count + 1)
         for i in 0..<n where highAll[i] != 0 {
             let L = Int(cc.labels[i])
             plainOf[L] = Int(plain.labels[i])
             if subject[i] != 0 { inSubject[L] += 1 }
+            if let table, table.over[i] != 0 { overTable[L] += 1 }
         }
         var atEdge = [Bool](repeating: false, count: cc.count + 1)
         var splitOff = [Bool](repeating: false, count: cc.count + 1)
@@ -932,6 +1228,8 @@ enum KindClassifier {
             let reaches = touchesEdge(cc, k)
             let joined = !reaches && touchesEdge(plain, plainOf[k])
             atEdge[k] = reaches || (joined && Double(inSubject[k]) < splitMinShare * total)
+            // (On a table: what stands beside it — a chair's back, a child — counts like something from the photo's edge.)
+            if table != nil, Double(overTable[k]) < tallestInside * Double(cc.area[k]) { atEdge[k] = true }
             splitOff[k] = joined && !atEdge[k]
         }
         var peakOf = [Float](repeating: 0, count: cc.count + 1)
@@ -1033,6 +1331,27 @@ enum KindClassifier {
         // 2. Something clearly stands up inside the photo.
         let tallArea = ownHigh >= 0.04 && s.largestHigh >= 0.02
         let tallPeak = s.peak >= 0.10 && s.largestHigh >= 0.008
+        if let finder {
+            // fix/kind-tables: a table with the outline on it (the whole outline floats: the ring is the floor), or the
+            // tall thing standing in this region.
+            var points: [Int] = []
+            let floats = quad == nil ? 0 : (metricDistance(tableUnder).map { s.p50 * $0 } ?? 0)
+            if floats >= tableTopHeight {
+                for i in 0..<n where subject[i] != 0 { points.append(i) }
+            } else if tallArea || tallPeak {
+                for i in 0..<n where Int(cc.labels[i]) == largest { points.append(i) }
+            }
+            if !points.isEmpty, var found = levelSurface(map, points: points, floor: fit.plane, focal: focal), isTable(found) {
+                var both = 0, either = 0
+                for i in 0..<n {
+                    if found.over[i] != 0 && subject[i] != 0 { both += 1 }
+                    if found.over[i] != 0 || subject[i] != 0 { either += 1 }
+                }
+                found.floats = floats
+                found.outline = Double(both) / Double(max(1, either))
+                finder.table = found
+            }
+        }
         var objectTopUnsure = false
         if quad != nil, !outlineTrusted, s.raised >= objectTopRaised {
             if let z = metricDistance(tableUnder) {
@@ -1045,7 +1364,7 @@ enum KindClassifier {
             // 12/10 round 6: furniture-sized — a table top seen from standing height (the ring is the floor). 1.6, with
             // its real size: under `tableTopSpan` no table (a box craft), except running off the photo (only part of it
             // shows); round 6's rule otherwise; and under 40 % of the photo only from `tableTopBigSpan`.
-            if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight {
+            if let q = quad, let top = s.objectTopHeight, top >= tableTopHeight, table == nil {
                 var subjectIndices: [Int] = []
                 subjectIndices.reserveCapacity(subjectCount)
                 for i in 0..<n where subject[i] != 0 { subjectIndices.append(i) }
