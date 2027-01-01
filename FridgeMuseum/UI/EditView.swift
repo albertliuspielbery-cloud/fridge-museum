@@ -453,7 +453,7 @@ struct EditView: View {
         if DemoMode.scene("edit-flat") { return compare && model.output != nil }
         if DemoMode.scene("crop-loupe") { return activeCorner != nil && model.source != nil }
         if DemoMode.scene("crop") { return tool == .crop && model.source != nil }
-        if DemoMode.scene("edit-craft", "adjust", "brush-craft", "brush", "adjust-craft") { return model.output != nil || model.failed }
+        if DemoMode.scene("edit-craft", "adjust", "adjust-craft", "adjust-wide", "brush", "brush-craft") { return model.output != nil || model.failed }
         if DemoMode.scene("kind-switched", "kind-ask") { return model.output != nil && kindAdvice != nil }
         return false
     }

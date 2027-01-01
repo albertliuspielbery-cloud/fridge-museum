@@ -18,9 +18,9 @@ enum DemoMode {
     static var forcePaywall: Bool { scenario == "paywall" }
 
     /// 作品頁: `detail`, and the cases UI round 4 has to hold up in (`only:` them; not in the default list) — a landscape
-    /// drawing, a recording with its words, nothing said yet, and long names and words everywhere.
+    /// drawing, a long upright strip, a recording with its words, nothing said yet, and long names and words everywhere.
     static var isDetailScene: Bool {
-        scene("detail", "detail-wide", "detail-voice", "detail-empty", "detail-long", "back-menu")
+        scene("detail", "detail-wide", "detail-tall", "detail-voice", "detail-empty", "detail-long", "back-menu")
     }
 
     /// `xcodebuild test` doesn't apply the scheme's StoreKit configuration, so the simulator's sandbox storefront (USA,
@@ -96,7 +96,7 @@ enum DemoMode {
                 await model.loadSource()
                 if scenario == "crop-loupe" { activeCorner.wrappedValue = 1 }
             }
-        case "adjust", "adjust-craft":
+        case "adjust", "adjust-craft", "adjust-wide":
             tool.wrappedValue = .adjust
         case "brush", "brush-craft":
             tool.wrappedValue = .brush
@@ -143,7 +143,7 @@ enum DemoMode {
                      milestone: scenario == "milestone" ? 10 : nil)
         case "pending":
             app.sessionArtworkIDs = seeded.session
-        case "edit-flat", "crop", "crop-loupe", "adjust", "brush", "label", "kind-ask":
+        case "edit-flat", "crop", "crop-loupe", "adjust", "adjust-wide", "brush", "label", "kind-ask":
             path.wrappedValue.append(Route.edit(seeded.pendingFlat))
         case "edit-craft", "brush-craft", "adjust-craft", "kind-switched":
             path.wrappedValue.append(Route.edit(seeded.pendingCraft))
@@ -173,7 +173,7 @@ enum DemoMode {
             path.wrappedValue.append(Route.museum)
         case "detail", "share-card":
             path.wrappedValue.append(Route.detail(seeded.featured))
-        case "detail-wide", "detail-voice", "detail-empty", "detail-long":
+        case "detail-wide", "detail-tall", "detail-voice", "detail-empty", "detail-long":
             await dress(seeded.featured, app: app, context: context)
             path.wrappedValue.append(Route.detail(seeded.featured))
         case "settings", "school-calendar":
@@ -203,6 +203,17 @@ enum DemoMode {
             turned.rotateClockwise()
             a.recipe = turned
             await app.rerender(a, context: context)
+        case "detail-tall":
+            // The middle of the drawing over its whole height: about 1 to 4.
+            guard let data = a.renderedImageData, let whole = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 2400),
+                  let strip = whole.cropping(to: CGRect(x: whole.width * 31 / 100, y: 0, width: whole.width * 36 / 100,
+                                                        height: whole.height)),
+                  let jpeg = ImageEncoding.jpegData(strip, quality: 0.9) else { return }
+            a.renderedImageData = jpeg
+            a.thumbnailData = jpeg
+            a.pixelWidth = strip.width
+            a.pixelHeight = strip.height
+            a.renderVersion += 1
         case "detail-voice":
             a.voiceNoteData = Data([0])   // only its being there shows
             a.voiceTranscript = AppLanguage.pick(zh: "這個紅色的是最大的氣球，我拿著它，弟弟在旁邊一直跳。",
@@ -395,11 +406,13 @@ enum DemoMode {
 
         // Fresh captures still in the editor (上一張還沒收進) — only for the scenarios that show one.
         var pendingFlatID = ids[0], pendingCraftID = ids[1]
-        if ["edit-flat", "crop", "crop-loupe", "adjust", "brush", "label", "paywall", "pending"].contains(scenario ?? "") {
+        if ["edit-flat", "crop", "crop-loupe", "adjust", "adjust-wide", "brush", "label", "paywall", "pending"].contains(scenario ?? "") {
             let p = Artwork(kind: .flat, child: kid1, capturedAt: Date(), originalImageData: flatData)
             context.insert(p)
             p.isKept = false
-            p.recipe = flatSource.recipe
+            var recipe = flatSource.recipe
+            if scenario == "adjust-wide" { recipe.rotateClockwise() }   // UI round 4: a landscape drawing with a panel open
+            p.recipe = recipe
             p.renderedImageData = flatSource.renderedImageData
             p.thumbnailData = flatSource.thumbnailData
             p.pixelWidth = flatSource.pixelWidth
