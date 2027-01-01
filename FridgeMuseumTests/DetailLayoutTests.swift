@@ -17,7 +17,7 @@ struct DetailLayoutTests {
 
     /// Where the card ends and where its second line ends, from the navigation bar.
     private func ends(_ artwork: CGSize, width: CGFloat, head: CGFloat, card: CGFloat) -> (head: CGFloat, card: CGFloat) {
-        let door = DetailLayout.doorHeight(artwork: artwork.height, door: DetailLayout.stackedDoor(width: width))
+        let door = DetailLayout.doorHeight(artwork: artwork.height, door: DetailLayout.stackedDoor(available: width))
         let top = DetailLayout.topInset + door + DetailLayout.cardGap
         return (top + head, top + card)
     }
@@ -45,14 +45,14 @@ struct DetailLayoutTests {
     @Test func aWideDrawingGetsALowDoor() {
         for page in [phone, small] {
             let art = DetailLayout.stackedArtwork(aspect: 1.4142, width: page.width, viewport: page.viewport, head: head, card: card)
-            let door = DetailLayout.stackedDoor(width: page.width)
+            let door = DetailLayout.stackedDoor(available: page.width)
             // As wide as the door lets it, and nothing of the door left over but its insets.
             #expect(art.width >= page.width - door.horizontal - 1.5)
             #expect(DetailLayout.doorHeight(artwork: art.height, door: door) <= art.height + door.vertical)
         }
         // A strip still hangs on a door.
         let strip = DetailLayout.stackedArtwork(aspect: 8, width: phone.width, viewport: phone.viewport, head: head, card: card)
-        #expect(DetailLayout.doorHeight(artwork: strip.height, door: DetailLayout.stackedDoor(width: phone.width)) == 170)
+        #expect(DetailLayout.doorHeight(artwork: strip.height, door: DetailLayout.stackedDoor(available: phone.width)) == 170)
     }
 
     @Test func anyShapeStaysInsideItsDoorAndItsShareOfThePage() {
@@ -61,7 +61,7 @@ struct DetailLayoutTests {
                 for (head, card) in [(head, card), (CGFloat(270), CGFloat(520))] {   // the usual type, AX5
                     let art = DetailLayout.stackedArtwork(aspect: aspect, width: page.width, viewport: page.viewport, head: head, card: card)
                     #expect(art.width > 0 && art.height > 0)
-                    #expect(art.width <= page.width - DetailLayout.stackedDoor(width: page.width).horizontal)
+                    #expect(art.width <= page.width - DetailLayout.stackedDoor(available: page.width).horizontal)
                     #expect(art.height <= page.viewport * DetailLayout.maxShare)
                     #expect(abs(art.width - art.height * aspect) <= max(1, aspect))
                 }
@@ -116,24 +116,80 @@ struct DetailLayoutTests {
             #expect(DetailLayout.isSideBySide(page))
             let art = DetailLayout.sideArtwork(aspect: a4, page: page)
             #expect(art.height == (page.height * 0.8).rounded(.down))
-            // Clear of the handle: the paper ends 56 pt from the door's side panel.
-            let door = page.width - 2 * DetailLayout.sidePadding - DetailLayout.columnGap - DetailLayout.columnWidth
             for aspect in aspects {
                 let a = DetailLayout.sideArtwork(aspect: aspect, page: page)
-                #expect(a.width + 2 * DetailLayout.sideDoor.mat <= door - DetailLayout.sideDoor.leading - DetailLayout.sideDoor.trailing + 0.01)
                 #expect(a.height <= max(300, page.height * 0.8))
+                // The door hugs the paper (56 pt on the right keep it off the handle) and the two columns fit the page.
+                let door = DetailLayout.sideDoorWidth(artwork: a)
+                #expect(a.width + DetailLayout.sideDoor.horizontal <= door)
+                #expect(door == DetailLayout.minSideDoor || door < a.width + DetailLayout.sideDoor.horizontal + 1)
+                #expect(door + DetailLayout.columnGap + DetailLayout.columnWidth + 2 * DetailLayout.sidePadding <= page.width + 1)
             }
         }
-        // Upright, half of a Split View, a phone: stacked — and a sheet of A4 gets wider than the old column left it.
-        for (page, old) in [(CGSize(width: 1032, height: 1282), CGFloat(474)), (CGSize(width: 744, height: 1039), CGFloat(186))] {
-            #expect(!DetailLayout.isSideBySide(page))
-            let width = min(page.width - 32, 760)
-            let art = DetailLayout.stackedArtwork(aspect: a4, width: width, viewport: page.height - 70, head: head, card: card)
-            #expect(art.width > old * 1.3)
-        }
+        // Upright, a phone, a window too narrow for both columns: stacked.
+        #expect(!DetailLayout.isSideBySide(CGSize(width: 1032, height: 1282)))
+        #expect(!DetailLayout.isSideBySide(CGSize(width: 744, height: 1039)))
+        #expect(!DetailLayout.isSideBySide(CGSize(width: 750, height: 650)))
         #expect(!DetailLayout.isSideBySide(CGSize(width: 678, height: 600)))
         #expect(!DetailLayout.isSideBySide(CGSize(width: 402, height: 720)))
         #expect(!DetailLayout.isSideBySide(.zero))
+    }
+
+    /// The column for a page, with a card of a fixed height.
+    private func column(_ aspect: CGFloat, page: CGSize, card: CGFloat? = nil) -> DetailLayout.Column {
+        DetailLayout.column(aspect: aspect, available: page.width - 32, viewport: page.height - 70) { _ in
+            DetailLayout.CardHeights(head: head, card: card ?? self.card)
+        }
+    }
+
+    @Test func anUprightIPadsDoorHugsTheArtwork() {
+        let big = CGSize(width: 1032, height: 1282), mini = CGSize(width: 744, height: 1039)
+        // A sheet of A4: much wider than the old right-hand column left it (474 and 186 pt), its door just around it.
+        for (page, old) in [(big, CGFloat(474)), (mini, CGFloat(186))] {
+            let c = column(a4, page: page)
+            #expect(c.artwork.width > old * 1.4)
+            #expect(c.width < c.artwork.width + DetailLayout.stackedDoor(available: page.width - 32).horizontal + 1)
+        }
+        // A landscape drawing gets the page's width.
+        #expect(column(1.4142, page: big).width >= 999)
+        #expect(column(1.4142, page: big).artwork.width > 900)
+        // A long strip: a door as wide as the buttons' row, not wider.
+        #expect(column(0.25, page: big).width == DetailLayout.minColumn)
+        for page in [big, mini, CGSize(width: 678, height: 958), CGSize(width: 1400, height: 1500)] {
+            for aspect in aspects {
+                let c = column(aspect, page: page), door = DetailLayout.stackedDoor(available: page.width - 32)
+                #expect(c.width <= min(page.width - 32, DetailLayout.maxColumn) && c.width >= min(page.width - 32, DetailLayout.minColumn))
+                #expect(c.artwork.width + door.horizontal <= c.width + 0.01)
+                // The whole card above the buttons (there is always room for it on an iPad).
+                let end = DetailLayout.topInset + DetailLayout.doorHeight(artwork: c.artwork.height, door: door) + DetailLayout.cardGap + card
+                #expect(end <= page.height - 70)
+            }
+        }
+    }
+
+    @Test func aPhonesColumnIsItsWholeWidth() {
+        for (width, height) in [(CGFloat(402), CGFloat(724)), (375, 593), (440, 806), (320, 958)] {
+            for aspect in aspects {
+                #expect(column(aspect, page: CGSize(width: width, height: height)).width == width - 32)
+            }
+        }
+    }
+
+    @Test func aNarrowerColumnAsksForTheCardAgain() {
+        // Long words take more lines in a narrower card: the strip's column measures it at its own width.
+        var asked: [CGFloat] = []
+        let c = DetailLayout.column(aspect: 0.25, available: 1000, viewport: 1212) { width in
+            asked.append(width)
+            return DetailLayout.CardHeights(head: 65, card: width < 800 ? 220 : 138)
+        }
+        #expect(asked == [1000, 560])
+        #expect(DetailLayout.topInset + c.artwork.height + 84 + DetailLayout.cardGap + 220 + DetailLayout.cardClearance <= 1212)
+        asked = []
+        _ = DetailLayout.column(aspect: 0.7071, available: 370, viewport: 654) { width in
+            asked.append(width)
+            return DetailLayout.CardHeights(head: 65, card: 138)
+        }
+        #expect(asked == [370])
     }
 
     @Test func quotesAreAddedOnce() {

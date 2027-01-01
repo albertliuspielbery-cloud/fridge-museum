@@ -150,9 +150,8 @@ struct ArtworkDetailView: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     DetailColumn(aspect: printAspect, viewport: geo.size.height) {
-                        // The same width as the column's own (the frame and padding below), so its door has the same insets.
-                        printOnDoor(DetailLayout.stackedDoor(width: min(geo.size.width - 2 * Metrics.gutter, Metrics.readableWidth)),
-                                    handle: false)
+                        // The width DetailColumn gets (the padding below), so both mean the same door.
+                        printOnDoor(DetailLayout.stackedDoor(available: geo.size.width - 2 * Metrics.gutter), handle: false)
                             .detailPart(.door)
                         if artwork.isTrashed {
                             trashNotice.detailPart(.notice)
@@ -176,7 +175,6 @@ struct ArtworkDetailView: View {
                             tagFlow.detailPart(.extra)
                         }
                     }
-                    .frame(maxWidth: Metrics.readableWidth)
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity)
@@ -195,17 +193,19 @@ struct ArtworkDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
     }
 
-    /// A landscape iPad: the print fills the left; its card, term and tags and the actions sit in a column on the right.
+    /// A landscape iPad: the print on a door that hugs it, and its card, term, tags and the actions in a column to its
+    /// right, the two together in the middle of the page (round 4).
     /// Round 3 (P2-3): the column is 380 pt, and when everything fits its height (most artworks) the buttons sit 24 pt
     /// under the content instead of at the bottom of the page with a gap between. When it doesn't (long words from the
     /// child, large type) the column scrolls with the buttons pinned below. The label column keeps its place in both, so
     /// nothing in it (the voice note) is rebuilt when the buttons move — they move once, without animation.
     private func wideLayout(_ page: CGSize) -> some View {
-        let artworkHeight = DetailLayout.sideArtwork(aspect: printAspect, page: page).height
+        let artwork = DetailLayout.sideArtwork(aspect: printAspect, page: page)
         let door = DetailLayout.sideDoor
         return HStack(alignment: .top, spacing: DetailLayout.columnGap) {
             printOnDoor(door, handle: true)
-                .frame(height: DetailLayout.doorHeight(artwork: artworkHeight, door: door))
+                .frame(width: DetailLayout.sideDoorWidth(artwork: artwork),
+                       height: DetailLayout.doorHeight(artwork: artwork.height, door: door))
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

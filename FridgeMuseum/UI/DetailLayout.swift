@@ -3,13 +3,16 @@ import SwiftUI
 
 /// 作品頁's layout numbers (UI round 4, B3): how big the artwork is drawn, so that its card (title, who and when, the
 /// child's words) still shows above the buttons. Pure functions, tested in DetailLayoutTests; `DetailColumn` below lays
-/// the phone's page out with them in one pass — nothing is measured, set and measured again.
+/// the stacked page out with them in one pass — nothing is measured, set and measured again.
+///
+/// The door hugs the paper in both layouts: on iPad it is as wide as the artwork needs (within limits), so neither a
+/// landscape drawing nor a long strip hangs in the middle of an empty door.
 enum DetailLayout {
-    /// Side by side (the artwork left, its card in a column on the right) only on a landscape page. On an upright iPad the
-    /// column would leave the artwork less than half the page's width (a sheet of A4 474 pt wide on the 13-inch, 186 pt
-    /// on the mini); stacked it gets 662 / 474 pt.
+    /// Side by side (the artwork left, its card in a column on the right) only on a wide landscape page. On an upright iPad
+    /// the column would leave the artwork less than half the page's width (a sheet of A4 474 pt wide on the 13-inch, 186
+    /// pt on the mini); stacked it gets about 675 / 505 pt. Under 900 pt the column would leave the door too little.
     static func isSideBySide(_ page: CGSize) -> Bool {
-        page.width >= 700 && page.width > page.height
+        page.width >= 900 && page.width > page.height
     }
 
     // MARK: The door around the print
@@ -33,8 +36,10 @@ enum DetailLayout {
     static let doorSide: CGFloat = 10
 
     /// The stacked page: no handle, 18 pt beside the paper (28 on iPad), the same on both sides of the door's face.
-    static func stackedDoor(width: CGFloat) -> Door {
-        let big = width >= 600
+    /// - Parameter available: the page's width inside its gutters (not the column's: an iPad's narrow column keeps the
+    ///   iPad's door).
+    static func stackedDoor(available: CGFloat) -> Door {
+        let big = available >= 600
         let side: CGFloat = big ? 28 : 18
         return Door(top: big ? 32 : 22, bottom: big ? 28 : 20, leading: side, trailing: side + doorSide,
                     mat: big ? 12 : 9, minHeight: big ? 260 : 170)
@@ -65,10 +70,44 @@ enum DetailLayout {
     /// The whole card shows when that leaves the artwork at least this much of its biggest size…
     static let wholeCardShare: CGFloat = 0.80
 
+    /// An iPad's column (door, card, rows) is never narrower than the buttons' row, nor wider than this.
+    static let minColumn: CGFloat = 560
+    static let maxColumn: CGFloat = 1000
+
+    /// The stacked page's column: how wide, and the artwork on its door.
+    struct Column: Equatable, Sendable {
+        var width: CGFloat
+        var artwork: CGSize
+    }
+
+    /// What the card (and a notice above it) takes at a width.
+    struct CardHeights: Sendable {
+        /// Down to the end of its second line.
+        var head: CGFloat
+        var card: CGFloat
+        /// Anything else between the door and the card (在「最近刪除」裡), with its gap.
+        var extra: CGFloat = 0
+    }
+
+    /// The column as wide as its artwork wants: on iPhone the whole width, on iPad between `minColumn` and `maxColumn`. An
+    /// upright sheet of A4 makes it about 765 pt on the 13-inch, a landscape one 1000, a long strip 560.
+    /// - Parameter measure: the card's heights at a width (asked once more when the column ends up narrower).
+    static func column(aspect: CGFloat, available: CGFloat, viewport: CGFloat, measure: (CGFloat) -> CardHeights) -> Column {
+        let door = stackedDoor(available: available)
+        let widest = min(available, maxColumn), narrowest = min(widest, minColumn)
+        func artwork(_ width: CGFloat) -> CGSize {
+            let h = measure(width)
+            return stackedArtwork(aspect: aspect, width: width, door: door, viewport: viewport, head: h.head, card: h.card, extra: h.extra)
+        }
+        let biggest = artwork(widest)
+        let width = min(widest, max(narrowest, (biggest.width + door.horizontal).rounded(.up)))
+        return Column(width: width, artwork: width == widest ? biggest : artwork(width))
+    }
+
     /// The artwork's size on the stacked page.
     /// - Parameters:
     ///   - aspect: the artwork's width ÷ height.
-    ///   - width: the page's content width (the door with its side panel).
+    ///   - width: the column's width (the door with its side panel); `door`: nil is the door for a page this wide.
     ///   - viewport: the height between the navigation bar and the buttons' bar.
     ///   - head: the card's height down to the end of its second line; `card`: all of it.
     ///   - extra: anything else above the card (在「最近刪除」裡), with its gap.
@@ -76,9 +115,9 @@ enum DetailLayout {
     /// The biggest artwork that keeps the whole card (the child's words too) above the buttons. When that would shrink it
     /// below 80 % of its biggest size (small phones, long words, big type), the card's title and second line show and the
     /// words wait under the fold.
-    static func stackedArtwork(aspect: CGFloat, width: CGFloat, viewport: CGFloat, head: CGFloat, card: CGFloat,
+    static func stackedArtwork(aspect: CGFloat, width: CGFloat, door: Door? = nil, viewport: CGFloat, head: CGFloat, card: CGFloat,
                                extra: CGFloat = 0) -> CGSize {
-        let door = stackedDoor(width: width)
+        let door = door ?? stackedDoor(available: width)
         let ratio = aspect > 0 ? aspect : 0.75
         let widest = max(1, width - door.horizontal)
         let biggest = min(widest / ratio, max(1, viewport * maxShare))
@@ -121,6 +160,14 @@ enum DetailLayout {
         let height = min(widest / ratio, max(300, page.height * maxShare)).rounded(.down)
         return CGSize(width: min(widest, height * ratio), height: height)
     }
+
+    /// The door's width beside the column: around the paper, but never so narrow that the handle crowds it. Door and
+    /// column sit together in the middle of the page (round 3: the door filled the left side, 924 pt around a sheet of
+    /// A4 that was 480 wide).
+    static let minSideDoor: CGFloat = 420
+    static func sideDoorWidth(artwork: CGSize) -> CGFloat {
+        max(minSideDoor, (artwork.width + sideDoor.horizontal).rounded(.up))
+    }
 }
 
 // MARK: The stacked page
@@ -148,8 +195,9 @@ extension View {
     }
 }
 
-/// The stacked 作品頁: the door as tall as `DetailLayout.stackedArtwork` says for this page and this card, then the card,
-/// then the rest. A Layout, so the card's height and the artwork's size are settled in the same pass.
+/// The stacked 作品頁: the door as big as `DetailLayout.column` says for this page and this card, then the card, then the
+/// rest, in the middle of the width it is given. A Layout, so the card's height and the artwork's size are settled in the
+/// same pass.
 struct DetailColumn: Layout {
     var aspect: CGFloat
     /// The height between the navigation bar and the buttons' bar.
@@ -160,38 +208,42 @@ struct DetailColumn: Layout {
         var height: CGFloat
     }
 
-    private func plan(width: CGFloat, subviews: Subviews) -> Plan {
+    private func plan(width available: CGFloat, subviews: Subviews) -> Plan {
         var frames = [CGRect](repeating: .zero, count: subviews.count)
-        func height(_ i: Int) -> CGFloat {
+        let parts = subviews.map { $0[DetailPartKey.self] }
+        func height(_ i: Int, _ width: CGFloat) -> CGFloat {
             subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
-        let parts = subviews.map { $0[DetailPartKey.self] }
-        let card = parts.firstIndex(of: .card).map(height) ?? 0
-        let head = parts.firstIndex(of: .cardHead).map(height) ?? card
-        let notices = parts.indices.filter { parts[$0] == .notice }.map { ($0, height($0)) }
-        let extra = notices.reduce(0) { $0 + $1.1 + DetailLayout.extrasSpacing }
-        let door = DetailLayout.stackedDoor(width: width)
-        let artwork = DetailLayout.stackedArtwork(aspect: aspect, width: width, viewport: viewport, head: head, card: card,
-                                                  extra: extra)
+        func heights(_ width: CGFloat) -> DetailLayout.CardHeights {
+            let card = parts.firstIndex(of: .card).map { height($0, width) } ?? 0
+            let head = parts.firstIndex(of: .cardHead).map { height($0, width) } ?? card
+            let extra = parts.indices.filter { parts[$0] == .notice }
+                .reduce(CGFloat(0)) { $0 + height($1, width) + DetailLayout.extrasSpacing }
+            return DetailLayout.CardHeights(head: head, card: card, extra: extra)
+        }
+        let column = DetailLayout.column(aspect: aspect, available: available, viewport: viewport, measure: heights)
+        let width = column.width, x = (available - width) / 2
         var y = DetailLayout.topInset
         for i in parts.indices where parts[i] == .door {
-            let h = DetailLayout.doorHeight(artwork: artwork.height, door: door)
-            frames[i] = CGRect(x: 0, y: y, width: width, height: h)
+            let h = DetailLayout.doorHeight(artwork: column.artwork.height, door: DetailLayout.stackedDoor(available: available))
+            frames[i] = CGRect(x: x, y: y, width: width, height: h)
             y += h + DetailLayout.cardGap
         }
-        for (i, h) in notices {
-            frames[i] = CGRect(x: 0, y: y, width: width, height: h)
+        for i in parts.indices where parts[i] == .notice {
+            let h = height(i, width)
+            frames[i] = CGRect(x: x, y: y, width: width, height: h)
             y += h + DetailLayout.extrasSpacing
         }
+        let card = heights(width)
         for i in parts.indices where parts[i] == .card || parts[i] == .cardHead {
-            frames[i] = CGRect(x: 0, y: y, width: width, height: parts[i] == .card ? card : head)
+            frames[i] = CGRect(x: x, y: y, width: width, height: parts[i] == .card ? card.card : card.head)
         }
-        y += card
+        y += card.card
         var gap = DetailLayout.extrasGap
         for i in parts.indices where parts[i] == .extra {
-            let h = height(i)
+            let h = height(i, width)
             let top = DetailLayout.rowTop(following: y + gap, height: h, viewport: viewport)
-            frames[i] = CGRect(x: 0, y: top, width: width, height: h)
+            frames[i] = CGRect(x: x, y: top, width: width, height: h)
             y = top + h
             gap = DetailLayout.extrasSpacing
         }
