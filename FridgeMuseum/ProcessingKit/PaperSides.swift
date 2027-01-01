@@ -3,7 +3,8 @@ import Foundation
 /// fix/paper-hand: checks a found paper outline side by side and refits a side that does not lie on the sheet's edge.
 ///
 /// With the sheet in one hand, Vision's document outline is often right on three corners and wrong on one — it slid onto
-/// the wrist (that side leaves the sheet) or into the drawing (the side cuts through it) — with full confidence.
+/// the wrist (that side leaves the sheet) or into the drawing (the side cuts through it) — and its confidence does not
+/// tell.
 ///
 /// 1. Every side is unrolled (`Strip`: 48 scanlines on the 360 px planes). An edge *piece* is a step that runs along the
 ///    side over ±3 scanlines with one sign and is a narrow local maximum. A side's `quality`: the share of it with a

@@ -2,16 +2,22 @@
 same numbers).
 
 Why: with the sheet in one hand, Vision's document outline is often right on three sides and wrong on one — a corner on
-the wrist (the side leaves the sheet) or a side cutting through the drawing — with full confidence.
+the wrist (the side leaves the sheet) or a side cutting through the drawing — and its confidence does not tell.
 
 1. Every side is unrolled (48 scanlines, the 360 px planes). An edge piece = a step that runs along the side over ±3
    scanlines with one sign, a narrow local maximum. `quality` of a side: the share of it with such a piece under it
    (paper inside, something else or a clear step outside), averaged with its longest unbroken run.
-2. A side with pieces under ≥ 80 % of its length, or of quality ≥ 0.5, is never touched.
-3. Otherwise straight lines up to ±30 % / ±32° away are voted for by the pieces around it. Each candidate is scored by
-   its own quality, the old side's, whether the area swept over is paper (moving out) or not (moving in), whether the
-   neighbouring sides' edges run exactly to the new corners, how far it is and the sheet's proportions.
-4. The best candidate over all sides is taken when it is clearly better; then the sides are checked again."""
+2. A side with pieces under ≥ 80 % of its length, or of quality ≥ 0.6, is never touched.
+3. Otherwise straight lines are collected: the pieces' own votes up to ±30 % / ±32° away, lines through a good corner
+   turned by up to 42° (the other corner may be far off, on an arm), the matching sides of the other detectors' outlines
+   (`hints`), and the photo's border when the sheet is bigger than the photo. Each is scored by its own quality, the old
+   side's, whether what lies beyond it still is paper, whether the neighbouring sides' edges run exactly to the new
+   corners, how far it is and the sheet's proportions.
+4. The best line over all sides is taken when it is clearly better (`acceptable`, `choices`); then the sides are checked
+   again. A side that stays below 0.6 makes the outline "unsure".
+
+Changing something: here and in PaperSides.swift alike, then check.py, `cases.py --swift` (the numbers in
+PaperSidesTests.swift) and evaluate.py (before / after)."""
 import math
 
 import numpy as np

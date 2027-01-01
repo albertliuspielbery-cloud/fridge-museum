@@ -358,6 +358,18 @@
 - 它怎麼讀深度（`tools/kind_port/heic_depth.py`）：App 的相機用 `embedsDepthDataInPhoto` 讓 iOS 把深度寫進 HEIC（`CameraController`），App 用 ImageIO＋AVDepthData 讀回來（`DepthReader`，再依照片方向轉正）。這裡自己解析 HEIF 的盒子：找主圖的輔助影像（`auxl`）裡類型是深度的那個（MPEG 的 `urn:mpeg:hevc:2015:auxid:2`，或類型名稱有 depth／disparity），用 pillow-heif 解出整數像素，再用那個影像自己的 XMP 裡的 `FloatMinValue`／`FloatMaxValue`（和 `IntMinValue`／`IntMaxValue`、`NativeFormat`）換回 disparity（1/公尺；存成深度的就取倒數）；方向：深度影像自己有 irot／imir 就照 pillow-heif 的，否則套主圖的 irot／imir，再不然套 EXIF 的 Orientation（和 App 一樣）。鏡頭視角用 EXIF 的等效焦距（和 App 一樣）。**12/30 用擁有者的真檔（iPhone 16 Pro、1 倍）驗證過**：主圖是 grid、帶 irot 3；深度是 `urn:mpeg:hevc:2015:auxid:2`、768×576、8 位元，自己也帶 irot 3；XMP 有 `NativeFormat`（hdis）、`FloatMinValue`／`FloatMaxValue`、`IntMinValue`／`IntMaxValue`、`IntrinsicMatrix`；5 張的尺寸、中位距離、視角比（×1.07）和判斷都和 App 一模一樣。另外也用合成 HEIC 測過 EXIF 6、8、irot 3 三種方向。以後的機型如果 XMP 名稱不一樣，會顯示「讀不到深度：…沒有 FloatMinValue…」，用 `--dump-xmp` 看實際的名稱再改 `heic_depth.py`。
 - 判斷：`judge()` 照 App 的 `suggestKind` 跑：深度判斷（JSON 的紙張外框；`method == vision` 才算可信），鏡頭視角不合（深度焦距／照片焦距差 1.25 倍以上）時不看外框、最多只問；深度需要時再用 JSON 的前景遮罩數字跑照片線索。和 App 不同的地方：Vision、亮度偵測器、前景遮罩都沒重跑（用 JSON 記下的結果），所以改了找紙的程式，這裡看不出來。
 
+### 1.6 手拿著拍的紙角（`fix/paper-hand`，2027-01-01）
+- 問題：一手拿畫、一手拍時，Vision 的外框常常三個角對、一個角滑到手腕上（那一邊離開紙），或有一邊切進畫裡。信心也不低（雲端 Mac 上錯 5 % 以上的外框，有 75 % 信心 ≥ 0.8），所以信心門檻擋不住。
+- 做法：找紙的最後一步 `PaperDecision.checkSides` → `ProcessingKit/PaperSides.swift`，在 360 px 的圖上一邊一邊檢查。八成以上長度踩著紙邊、或可信度 ≥ 0.6 的邊**一律不動**（好的外框逐位元不變）；明顯不在紙邊上的那一邊才重找直線，被手擋住的一段不算，用看得到的部分延伸過去；新的線明顯更好才換。紙比照片大時停在照片邊。
+- **只重找 Vision 的外框**。亮度偵測器和前景遮罩的外框常是勞作的頂面，深度判斷要用，所以四角不動，只標「不太確定」。
+- 「不太確定」：有一邊還是不在紙邊上 → `PaperDetection.isUnsure`；編輯頁看 `PreviewResult.cornersUnsure`（自動的四角還在用時才會是 true，家長拖過四角就變 false）。編輯頁的提示由整合的人接，接法寫在 API.md。
+- 診斷：capture.json 的 `paper` 多了 `refittedSides`（0 上、1 右、2 下、3 左）、`beforeRefit`（重找前的外框）、`isUnsure`。
+- 成績（合成照片，沒有用來調參數的 700 張）：614 個原本就對的外框 0 個變差；890 個故意弄錯的外框，最差那個角的誤差中位數 9.0 % → 0.8 %（佔照片長邊），2.5 % 以內的 7 % → 69 %。真的 Vision 看合成照片：手拿的 340 張，四角都在 2.5 % 以內的 44 % → 67 %，誤差中位數 4.6 % → 0.7 %；桌上的 350 張 84 % → 87 %；原本就對的 444 張只有 1 張變差（2.4 % → 4.4 %）。擁有者的 8 張實拍：2 張手拿的修好（誤差 11.7 % → 0.9 %、10.6 % → 1.5 %），其他 6 張完全沒動；16 張實拍的畫作／勞作判斷結果都一樣。
+- 速度：不用改的照片約 1 ms；要重找的中位數約 11 ms、九成在 35 ms 以內（整個找紙約 180 ms）。
+- 還會錯的：孩子自己畫的黑框離紙邊很近、很硬的直線陰影邊、兩個以上的角都差很遠、滿版塗色又和背景同色。嚴重錯（≥ 5 %）的有六成會標「不太確定」。
+- 改演算法：`tools/paper_port/sides.py`（參考實作）和 `PaperSides.swift` 要一起改，兩邊數字必須一樣。`check.py` 自我檢查（6 秒）→ `cases.py --swift` 重印單元測試 `PaperSidesTests` 的預期數字 → `evaluate.py` 看前後表。「Paper Eval」流程（https://github.com/albertliuspielbery-cloud/fridge-museum/actions/workflows/paper-eval.yml ，只有手動才會跑）在雲端 Mac 讓真的 Vision 看合成照片，只印數字。**實拍照片不要放進 repo 或流程。**
+- 相機取景時的即時外框沒有接這個檢查（理由見 DECISIONS「手拿著拍的紙角」）；拍完的外框才有。
+
 ### UI 質感提升（`fix/ui-polish`，12/31）
 - 原則和理由見 DECISIONS 四之八：不換風格、不加美術、不改功能／文案意思／資料模型、分享卡片不動、沒有新動畫（截圖模式照常）。
 - **Token（`UI/Theme.swift`）**：顏色 `onAccent`、`accent*`、`surfaceBase`、`tealDeep`、`highlighter`、`noteAction`；`Radius`、`Border`、`Space`；字級 `fmTitle…fmCaption2`；`CJKType.bindNumbers`。第二階段的材質色在同一檔的 `DoorFinish`（依冰箱 5 色的 tones 算）、`PaperFinish`、`CounterFinish`、`WallLight`；按鈕專用的光澤色在 `Controls.swift` 的 `private extension Palette`。

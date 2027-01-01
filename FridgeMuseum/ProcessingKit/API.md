@@ -77,6 +77,7 @@ struct PreviewResult: Sendable {
     var paperMode: PaperMode?        // flat only (paintCovered = web "sparse": only light was evened out)
     var mapping: OutputMapping
     var partMap: PartMap?            // craft: coarse part labels used by the hit tests (no need to read it)
+    var cornersUnsure: Bool          // fix/paper-hand, flat: the automatic corners are in use and may be off (not in `notes`)
     var canPickParts: Bool { get }   // parts.count >= 2 → show the "點一下選主體" chip
 
     func partID(atOutputPoint p: CGPoint, toleranceCells: Int = 1) -> Int?   // output-normalized → part id
@@ -94,6 +95,9 @@ struct PaperDetection: Sendable, Hashable {
     var isGuess: Bool        // true → nothing convincing found, quad == .full (shows .paperNotFound)
     var method: Method
     var suggestion: Quad?    // 1.2.2: isGuess only — best weak outline, the crop tool's starting corners (never rendered)
+    var refittedSides: [Int] // fix/paper-hand: sides of Vision's outline that were refitted (0 top, 1 right, 2 bottom, 3 left)
+    var beforeRefit: Quad?   // … and the outline before that (diagnostics)
+    var isUnsure: Bool       // a side lies on no edge: the corners may need a drag (see PreviewResult.cornersUnsure)
 }
 ```
 
@@ -142,6 +146,19 @@ document ≥ 0.3, sheet rectangles, the detector's unsure outline): shape × evi
 outline on a tray (`PaperDetector.ringLooksLikeTray`) preferred. A rescue crops only a sheet-like outline ≤ 95 % of the
 frame with edge ≥ 4, from a 1.2.1-grade document (≥ 0.5, area ≥ 0.12) or else with a faint edge (4…8); otherwise it
 is `suggestion` only. `func cachedDetection(id:) -> PaperDetection?` (no detection run).
+Side check (fix/paper-hand, `PaperSides.swift`, last step: `PaperDecision.checkSides`): with the sheet in one hand
+Vision's outline is often right on three corners and wrong on one, and its confidence does not tell. Every side is
+unrolled on the 360 px planes; its quality is the share of it with a straight, paper-inside edge under it, averaged
+with the longest run. Sides with ≥ 80 % or quality ≥ 0.6 are never touched. Any other side of a `.vision` outline is
+refitted when a clearly better line is found (votes of the edge pieces around it, lines through a good corner, the
+other detectors' sides; or the frame's border when the sheet is bigger than the photo); `.detector` / `.foreground`
+outlines keep their corners. A side that stays below 0.6 → `isUnsure`. The kind check reads the refitted outline too.
+Reference, evaluation and how to change it: `tools/paper_port/` (`sides.py` and the Swift must give the same numbers:
+`PaperSidesTests`, `cases.py --swift`).
+Editor hint (not wired yet): in `EditView.hintMessage`, before the `isAutoTurned` branch —
+`else if model.recipe.kind == .flat, model.result?.cornersUnsure == true { t = String(localized: "四個角可能不準，按「裁切」拖一下") }`
+(+ en / ja in Localizable.xcstrings), and `&& model.result?.cornersUnsure != true` in `hopIsDue`. It turns false by itself
+once the corners are dragged.
 Live camera: `LivePaperPicker` (document ≥ 0.6 alone; a weaker document + an agreeing rectangle;
 a rectangle alone only when the previous rectangle pass saw it too; rectangle passes only when the document is unsure,
 ≤ 1 per 0.3 s).
