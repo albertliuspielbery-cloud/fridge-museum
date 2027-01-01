@@ -67,8 +67,9 @@ enum PaperSides {
     /// Search: share of the longer neighbouring length (and of the image's long edge), degrees.
     static let range = 0.3, angle = 32.0
     /// A line is taken when its score is ≥ `accept`, its quality `gain` above the old side's, and not when the neighbours
-    /// agree with it less than `veto` while more than `vetoBeyond` of what lies behind it still looks like paper.
-    static let accept = 0.0, gain = 0.3, veto = 0.25, vetoBeyond = 0.35
+    /// agree with it less than `veto` while more than `vetoBeyond` of what lies behind it still looks like paper; beyond
+    /// a distance of `far` (share of the search range) the neighbours must not disagree at all (≥ 0.5).
+    static let accept = 0.0, gain = 0.3, veto = 0.25, vetoBeyond = 0.35, far = 0.7
     /// Score = constant + Σ weight × (new quality, old quality, paper beyond, neighbours, proportions, distance): logistic
     /// fit on the outlines Vision really gives for 1200 synthetic photos (tools/paper_port, paper-eval on a Mac runner).
     static let scoreConstant = -0.41
@@ -495,8 +496,10 @@ enum PaperSides {
         }
 
         var isAcceptable: Bool {
-            score >= PaperSides.accept && new - old >= PaperSides.gain
-                && !((neighbours ?? 0.5) < PaperSides.veto && (beyond ?? 0.3) > PaperSides.vetoBeyond)
+            let agree = neighbours ?? 0.5
+            return score >= PaperSides.accept && new - old >= PaperSides.gain
+                && !(agree < PaperSides.veto && (beyond ?? 0.3) > PaperSides.vetoBeyond)
+                && !(agree < 0.5 && distance > PaperSides.far)
         }
     }
 

@@ -2,7 +2,7 @@
 (FridgeMuseumTests/PaperSidesTests.swift), so both sides must give the same numbers.
 
   python3 tools/paper_port/cases.py             check: every case gives what CASES says (also part of check.py)
-  python3 tools/paper_port/cases.py --swift     the case table as Swift source, with the numbers of this run
+  python3 tools/paper_port/cases.py --swift     the corners of the changed cases, for `expected` in PaperSidesTests.swift
   python3 tools/paper_port/cases.py --png DIR   the pictures with outline before (red), after (green), truth (blue)
 
 Every scene is a list of layers, painted in order on a base colour: poly (convex), line (a capsule: strokes, fingers, an
@@ -209,7 +209,11 @@ def check():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--png":
+    if sys.argv[1:] == ["--swift"]:
+        for c in CASES:
+            if c["changed"]:
+                print(f'        "{c["name"]}": [{", ".join(f"{v:.5f}" for p in run(c)[0] for v in p)}],')
+    elif len(sys.argv) > 2 and sys.argv[1] == "--png":
         from PIL import Image, ImageDraw
         for c in CASES:
             out = run(c)[0]

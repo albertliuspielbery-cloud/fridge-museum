@@ -498,9 +498,9 @@ BAD_KINDS = ["slide", "free", "cut", "out", "twoCorners"]
 
 def bad_start(sc, rng, kind=None):
     """An outline that is wrong the way hand-held photos are: (quad, wrong sides, kind).
-    slide: a corner at a gripped side slid along the neighbouring side onto the hand / the arm (53c4);
+    slide: a corner at a gripped side slid along the neighbouring side onto the hand / the arm;
     free: that corner pulled towards the hand in any direction (both its sides turn);
-    cut: a side turned or moved into the drawing (ee2e); out: a side moved outwards over the hand;
+    cut: a side turned or moved into the drawing; out: a side moved outwards over the hand;
     twoCorners: two corners slid."""
     h, w = sc.image.shape[:2]
     L = max(w, h)

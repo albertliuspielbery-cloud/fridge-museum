@@ -1,6 +1,6 @@
 """Port of FridgeMuseum/ProcessingKit/PaperDetector.swift (and the ImageOps it uses): the 360 px planes, the edge fit,
 `refine` (what the app does with Vision's outline), the brightness detector `detectFull`, and `PaperDecision.legacy`.
-Numbers match the Swift to rounding (check.py runs the unit tests' synthetic images through both ports of the rules).
+Numbers match the Swift to rounding (check.py runs the unit tests' synthetic pictures through this port).
 
 Images are uint8 arrays h × w × 3 (or 4), row 0 = top. Quads are lists of four (x, y), TL → TR → BR → BL;
 "normalized" means 0…1 of the frame, everything else is in pixels of the small image."""
@@ -318,6 +318,14 @@ def is_convex(q):
         elif (cr > 0) != (sign > 0):
             return False
     return True
+
+
+def edge_measure(quad, pl):
+    """PaperDetector.edgeMeasure: (robust colour change across the sides, −1 when < 2 of them can be measured; sides)"""
+    if pl.w <= 8 or pl.h <= 8:
+        return -1.0, 0
+    _, con, sides, _ = edge_fit(to_px(quad, pl.w, pl.h), pl, snap=False, rng=0, robust=True)
+    return (con if sides >= 2 else -1.0), sides
 
 
 def refine(quad, pl):

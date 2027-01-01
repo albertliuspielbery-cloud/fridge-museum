@@ -42,6 +42,7 @@ P = dict(
     gain=0.3,            # the new side's quality − the old one's, at least
     veto=0.25,           # neighbours that agree less than this reject a line …
     vetoBeyond=0.35,     # … unless what lies beyond it is clearly not paper
+    far=0.7,             # a line further away than this (`dist`) needs neighbours that do not disagree (≥ 0.5)
     teach=0.5,           # … under this much: its two sides teach the paper's and the background's colours
     range=0.3, angle=32.0,
     hinge=12,            # px a good end may still move while the side turns about it
@@ -430,7 +431,8 @@ def score(new, old, out, nb, prop, dist):
 
 def acceptable(c):
     nb, out = 0.5 if c["nb"] is None else c["nb"], 0.3 if c["beyond"] is None else c["beyond"]
-    return c["score"] >= P["accept"] and c["new"] - c["old"] >= P["gain"] and not (nb < P["veto"] and out > P["vetoBeyond"])
+    return c["score"] >= P["accept"] and c["new"] - c["old"] >= P["gain"] \
+        and not (nb < P["veto"] and out > P["vetoBeyond"]) and not (nb < 0.5 and c["dist"] > P["far"])
 
 
 def proportions(q, w, h):

@@ -45,9 +45,12 @@ enum PaperEval {
         var app: [Double]?
         var method: String
         var ms: Double
-        /// `PaperSides.refit` on that outline: the corners when it changed something, and its milliseconds.
-        var fix: [Double]?
-        var fixMs: Double?
+        /// Before the side check (`PaperDecision.checkSides`) when it refitted sides, which ones, and is it still unsure.
+        var was: [Double]?
+        var sides: [Int]?
+        var unsure: Bool?
+        /// Milliseconds of the check + refit alone.
+        var checkMs: Double?
     }
 
     static func vision(path: String, id: String) async {
@@ -64,21 +67,21 @@ enum PaperEval {
         let t = Date()
         let app = await processor.detectPaper(id: UUID(), originalData: data)
         let ms = Date().timeIntervalSince(t) * 1000
-        var fix: [Double]?, fixMs: Double?
+        var checkMs: Double?
         if !app.isGuess, let tiny = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: ImageProcessor.detectionEdge),
            let pixels = rgba(tiny) {
             let planes = PaperDetector.Planes(pixels)
             let t = Date()
-            let r = PaperSides.refit(app.quad, planes: planes)
-            fixMs = round4(Date().timeIntervalSince(t) * 1000)
-            if !r.changed.isEmpty { fix = corners(r.quad) }
+            _ = PaperSides.refit(app.beforeRefit ?? app.quad, planes: planes, hints: found.map(\.quad))
+            checkMs = round4(Date().timeIntervalSince(t) * 1000)
         }
         let row = Row(id: id, size: [image.width, image.height],
                       doc: found.first { $0.source == .document }.map { Outline(q: corners($0.quad), c: round4($0.confidence)) },
                       rects: found.filter { $0.source == .rectangles }.map { Outline(q: corners($0.quad), c: round4($0.confidence)) },
                       fg: sheet.map { Outline(q: corners($0.quad), c: round4($0.fit)) },
                       app: app.isGuess ? nil : corners(app.quad), method: app.isGuess ? "none" : app.method.rawValue,
-                      ms: ms.rounded(), fix: fix, fixMs: fixMs)
+                      ms: ms.rounded(), was: app.beforeRefit.map(corners), sides: app.refittedSides.isEmpty ? nil : app.refittedSides,
+                      unsure: app.isGuess ? nil : app.isUnsure, checkMs: checkMs)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let json = try? encoder.encode(row) { print("V|" + String(decoding: json, as: UTF8.self)) }
