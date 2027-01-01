@@ -115,6 +115,15 @@ struct EditView: View {
     /// opened or 對比 turned on by the app itself (DemoMode, closing a tool on a kind change) never buzzes.
     @State private var toolTaps = 0
     @State private var compareTaps = 0
+    /// Round 4 (B4): a panel just closed, so 收進這次 / 存到手機 are back where the tool knobs were (the knobs moved up). For a
+    /// moment they take no taps: a second tap meant for a knob must not keep the artwork.
+    @State private var actionsSettling = false
+    @State private var settleToken = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Grow with Dynamic Type: a tool knob's name, a panel's title row, a stage pill's word.
+    @ScaledMetric(relativeTo: .caption) private var toolNameHeight: CGFloat = 16
+    @ScaledMetric(relativeTo: .title3) private var panelTitleHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .subheadline) private var pillTextSize: CGFloat = 15
 
     init(artwork: Artwork) {
         _artwork = Bindable(artwork)
@@ -131,9 +140,16 @@ struct EditView: View {
 
     private var isSideBySide: Bool { pageSize.width >= 1000 && pageSize.width > pageSize.height }
 
+    /// 裁切 / 調整 / 筆刷 is open (說明牌 is a sheet, never `tool`).
+    private var panelOpen: Bool { tool != nil && tool != .label }
+
+    /// 收進這次 / 存到手機 are on screen (round 4, B4: they step aside while a panel is open, see EditLayout).
+    private var showsActions: Bool { EditLayout.showsActions(panelOpen: panelOpen, sideBySide: isSideBySide) }
+
     private var stageView: some View {
         stage
-            .frame(maxWidth: .infinity, minHeight: 190, maxHeight: .infinity)
+            // With a panel open and accessibility text on a small phone there can be less than the usual 190 pt.
+            .frame(maxWidth: .infinity, minHeight: panelOpen ? 120 : 190, maxHeight: .infinity)
             .padding(.horizontal, Metrics.gutter)
             .padding(.trailing, 8)
     }
@@ -162,7 +178,8 @@ struct EditView: View {
             DuplicateNotice(existing: duplicate, onPeek: { peekDuplicate = true }, onDiscard: { confirmDiscard = true })
                 .padding(.horizontal, Metrics.gutter)
                 .transition(.opacity)
-        } else {
+        } else if !panelOpen {
+            // Round 4 (B4): while a panel is open the line steps aside; 裁切 and 筆刷 say what to do under their titles.
             BibiHint(text: hintText, motionKey: hintMessage, waiting: hintIsWaiting, hop: hintHop,
                      breathes: BibiMotion.mayBreathe(toolOpen: tool != nil, comparing: compare, pickingParts: pickingParts,
                                                      waiting: hintIsWaiting))
@@ -172,6 +189,7 @@ struct EditView: View {
                 .accessibilityAddTraits(.isStaticText)
                 .padding(.horizontal, Metrics.gutter + 4)
                 .animation(.easeInOut(duration: 0.2), value: hintText)
+                .transition(.opacity)
         }
         if let tool, tool != .label {
             panel(for: tool)
@@ -180,7 +198,12 @@ struct EditView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         toolBar
-        actionBar
+            .padding(.bottom, showsActions ? 0 : 6)
+        if showsActions {
+            actionBar
+                .allowsHitTesting(!actionsSettling)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     /// The layout with its page chrome (title, kind switch, toolbar).
@@ -206,7 +229,8 @@ struct EditView: View {
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         chrome
-        .animation(.spring(duration: 0.3), value: tool)
+        // Reduce Motion: the panel, the hint line and the buttons swap at once (round 4, B4).
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: tool)
         .onChange(of: kindSelection) { _, newKind in kindSelectionChanged(newKind) }
         .confirmationDialog(Text("不要這張作品？"), isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(role: .destructive) {
@@ -304,6 +328,7 @@ struct EditView: View {
 
     private func toolChanged(_ newTool: EditTool?) {
         resetZoom()
+        if newTool == nil, !isSideBySide { settleActions() }
         suggestedCorners = nil
         if newTool == .crop, !DemoMode.isActive {
             Task {
@@ -318,6 +343,17 @@ struct EditView: View {
             }
         } else {
             showsZoomHint = false
+        }
+    }
+
+    /// The buttons come back under the finger that closed the panel with its knob: no taps until they have arrived.
+    private func settleActions() {
+        actionsSettling = true
+        settleToken += 1
+        let token = settleToken
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            if token == settleToken { actionsSettling = false }
         }
     }
 
@@ -417,7 +453,7 @@ struct EditView: View {
         if DemoMode.scene("edit-flat") { return compare && model.output != nil }
         if DemoMode.scene("crop-loupe") { return activeCorner != nil && model.source != nil }
         if DemoMode.scene("crop") { return tool == .crop && model.source != nil }
-        if DemoMode.scene("edit-craft", "adjust", "brush-craft") { return model.output != nil || model.failed }
+        if DemoMode.scene("edit-craft", "adjust", "brush-craft", "brush", "adjust-craft") { return model.output != nil || model.failed }
         if DemoMode.scene("kind-switched", "kind-ask") { return model.output != nil && kindAdvice != nil }
         return false
     }
@@ -471,39 +507,65 @@ struct EditView: View {
     /// 對比 turns on or off.
     static func stageBottomInset(canPickParts: Bool) -> CGFloat { canPickParts ? 54 : 36 }
 
-    /// 裁切 with the corners showing (flat): no pill above the photo, so it sits evenly, 44 pt above and below
-    /// (round 3, P1-3; it used to keep 48 / 36). With 範例's pill up there the usual insets stay.
-    static let cropStageInset: CGFloat = 44
+    /// 裁切 with the corners showing (flat): no pill above the photo, so it sits evenly, 24 pt above and below (round 4,
+    /// B4; round 3 had 44). A corner handle on the photo's very edge (15 pt around it while dragged) still lies on the
+    /// stage, inside its rounded corners. With 範例's pill up there the usual top inset stays.
+    static let cropStageInset: CGFloat = 24
 
-    /// The artwork area's top and bottom insets on the stage right now.
-    static func stageInsets(cropping: Bool, samplePill: Bool, canPickParts: Bool) -> (top: CGFloat, bottom: CGFloat) {
+    /// The artwork area's top and bottom insets on the stage right now. While a panel is open nothing sits under the
+    /// artwork, and above it only 範例 (對比 has its own rule: EditLayout.openPlacement).
+    static func stageInsets(cropping: Bool, samplePill: Bool, canPickParts: Bool,
+                            panelOpen: Bool = false) -> (top: CGFloat, bottom: CGFloat) {
         if cropping && !samplePill { return (cropStageInset, cropStageInset) }
+        if panelOpen { return (samplePill ? stageTopInset : EditLayout.openTopInset, EditLayout.openBottomInset) }
         return (stageTopInset, stageBottomInset(canPickParts: canPickParts))
     }
-
-    /// The fade at the bottom of the scrolling 調整 panel (and the room after its last control).
-    static let adjustFade: CGFloat = 32
 
     /// The crop stage (the original photo and its corners) is showing.
     private var showsCropStage: Bool { tool == .crop && model.recipe.kind == .flat && !cropShowsResult }
 
+    /// 對比 sits in the stage's top right corner (not over the crop corners, nor while painting or picking parts).
+    private var showsComparePill: Bool {
+        tool != .brush && !(tool == .crop && !cropShowsResult) && !pickingParts && model.before != nil
+    }
+
+    /// 對比's width with and without its word (StagePill: 14 pt at both ends, a 21 pt symbol, 6 pt to the word).
+    private var comparePillWidths: (title: CGFloat, icon: CGFloat) {
+        let icon: CGFloat = 28 + pillTextSize * 1.4
+        let font = UIFont(name: FMFont.bold, size: pillTextSize) ?? .boldSystemFont(ofSize: pillTextSize)
+        let word = (String(localized: "對比") as NSString).size(withAttributes: [.font: font]).width
+        return (icon + 6 + word.rounded(.up), icon)
+    }
+
+    /// Where the artwork (or the photo being cropped) goes on a stage of this size, and whether 對比 keeps its word.
+    private func stagePlacement(in stage: CGSize) -> EditLayout.Placement {
+        let image = (showsCropStage ? model.source?.size : model.output?.size) ?? CGSize(width: 3, height: 4)
+        if panelOpen, tool != .brush, !showsCropStage, !artwork.isSample {
+            let pill = comparePillWidths
+            return EditLayout.openPlacement(of: image, stage: stage, titlePill: pill.title, iconPill: pill.icon,
+                                            pillMargin: Self.stagePillMargin, belowPill: Self.stageTopInset)
+        }
+        let insets = Self.stageInsets(cropping: showsCropStage, samplePill: artwork.isSample,
+                                      canPickParts: model.canPickParts, panelOpen: panelOpen)
+        return EditLayout.placement(of: image, stage: stage, top: insets.top, bottom: insets.bottom)
+    }
+
     private var stage: some View {
         GeometryReader { geo in
-            let insets = Self.stageInsets(cropping: showsCropStage, samplePill: artwork.isSample,
-                                          canPickParts: model.canPickParts)
-            let inner = CGSize(width: max(1, geo.size.width - 40), height: max(1, geo.size.height - insets.top - insets.bottom))
+            let place = stagePlacement(in: geo.size)
+            let area = place.viewport
             let still = reduceMotion
             ZStack {
                 if showsCropStage {
-                    cropStage(size: inner)
+                    cropStage(size: area.size)
                 } else {
-                    resultStage(size: inner)
+                    resultStage(size: area.size, fit: place.artwork)
                 }
             }
-            .frame(width: inner.width, height: inner.height)
-            .position(x: geo.size.width / 2, y: insets.top + inner.height / 2)
+            .frame(width: area.width, height: area.height)
+            .position(x: area.midX, y: area.midY)
             // Reduce Motion: the artwork doesn't slide when 裁切 changes the insets (round 3, P1-3); it just swaps.
-            .transaction(value: insets.top) { if still { $0.animation = nil } }
+            .transaction(value: area.minY) { if still { $0.animation = nil } }
         }
         .background { StageDoor(cropping: tool == .crop) }
         // Stage pills (UI polish 12/31): StagePill — 36 pt minimum, 1.5 pt outline, 8 pt from the stage edge (round
@@ -553,28 +615,32 @@ struct EditView: View {
                 .padding(Self.stagePillMargin)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if tool != .brush, !(tool == .crop && !cropShowsResult), !pickingParts, model.before != nil {
-                Button {
-                    compareTaps += 1
-                    withAnimation(.easeInOut(duration: 0.2)) { compare.toggle() }
-                } label: {
-                    StagePill(title: Text("對比"), on: compare) {
-                        Image(systemName: "rectangle.split.2x1")
+        .overlay {
+            if showsComparePill {
+                GeometryReader { geo in
+                    Button {
+                        compareTaps += 1
+                        withAnimation(.easeInOut(duration: 0.2)) { compare.toggle() }
+                    } label: {
+                        // Round 4 (B4): beside an upright drawing, with a panel open, the icon alone — the word would
+                        // push the drawing down and make it smaller. VoiceOver says 對比 either way.
+                        StagePill(title: Text("對比"), on: compare, showsTitle: !stagePlacement(in: geo.size).iconPill) {
+                            Image(systemName: "rectangle.split.2x1")
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("對比"))
+                    .accessibilityAddTraits(compare ? .isSelected : [])
+                    .padding(Self.stagePillMargin)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("對比"))
-                .accessibilityAddTraits(compare ? .isSelected : [])
-                .padding(Self.stagePillMargin)
             }
         }
     }
 
     @ViewBuilder
-    private func resultStage(size: CGSize) -> some View {
+    private func resultStage(size: CGSize, fit: CGRect) -> some View {
         if let out = model.output {
-            let fit = fitRect(out.size, in: size)
             // Where the artwork is drawn: the fit rect, zoomed / panned while 筆刷 or 對比 is on.
             let rect = stageZoom.displayRect(fit: fit)
             let visible = rect.intersection(CGRect(origin: .zero, size: size))
@@ -603,14 +669,13 @@ struct EditView: View {
                     }
                     CompareDivider(height: shown.height)
                         .offset(x: rect.minX + rect.width * split - 22, y: shown.minY)
-                    HStack {
-                        StageChip(text: String(localized: "原圖"))
-                        Spacer()
-                        StageChip(text: String(localized: "處理後"))
+                    // A narrow drawing (a small phone with a panel open): smaller chips rather than chips over its edges.
+                    ViewThatFits(in: .horizontal) {
+                        compareChips(small: false)
+                        compareChips(small: true)
                     }
-                    .padding(10)
-                    .frame(width: shown.width)
-                    .offset(x: shown.minX, y: shown.maxY - 52)
+                    .frame(width: shown.width, height: shown.height, alignment: .bottom)
+                    .offset(x: shown.minX, y: shown.minY)
                     .allowsHitTesting(false)
                 }
                 if pickingParts {
@@ -708,6 +773,16 @@ struct EditView: View {
             }
             .frame(width: size.width, height: size.height)
         }
+    }
+
+    /// 原圖 / 處理後 along the bottom of the artwork while 對比 is on.
+    private func compareChips(small: Bool) -> some View {
+        HStack(spacing: 4) {
+            StageChip(text: String(localized: "原圖"), small: small)
+            Spacer(minLength: 0)
+            StageChip(text: String(localized: "處理後"), small: small)
+        }
+        .padding(small ? 6 : 10)
     }
 
     private var liveStrokeColor: Color {
@@ -1061,12 +1136,12 @@ struct EditView: View {
         tool != .crop && tool != .brush && model.output == nil
     }
 
-    /// The extras at the end of the hint line. The speck count changes as 調整 re-renders, so Bibi doesn't react to
-    /// them (BibiHint's motionKey is `hintMessage`).
+    /// The extras at the end of the hint line (or of 筆刷's caption). The speck count changes as 調整 re-renders, so Bibi
+    /// doesn't react to them (BibiHint's motionKey is `hintMessage`); with a panel open only 調整's own row says it.
     private var hintExtras: [String] {
         var extras: [String] = []
         if tool == .brush, showsZoomHint { extras.append(String(localized: "兩指可以放大、移動")) }
-        if model.recipe.kind == .flat, tool != .crop, !pickingParts, model.recipe.removeSpecks, model.specksRemoved > 0,
+        if model.recipe.kind == .flat, !panelOpen, !pickingParts, model.recipe.removeSpecks, model.specksRemoved > 0,
            model.output != nil {
             extras.append(String(localized: "已自動清掉 \(model.specksRemoved) 個小黑點"))
         }
@@ -1075,16 +1150,12 @@ struct EditView: View {
 
     /// The hint line's main message, without the extras.
     private var hintMessage: String {
-        let flat = model.recipe.kind == .flat
         var t: String
         switch tool {
         case .crop:
-            t = cropShowsResult ? String(localized: "已轉向。再按一次「裁切」可回到四角。")
-                : String(localized: "拖曳四個白點對準紙張四角，放開後會自動重新處理。")
+            t = Self.cropMessage(turned: cropShowsResult)
         case .brush:
-            if flat { t = String(localized: "在髒點上塗抹，會塗成白色。只建議用在空白紙面。") }
-            else if brushMode == .restore { t = String(localized: "塗抹被誤刪的作品部分，把它補回來。") }
-            else { t = String(localized: "塗抹要去掉的背景部分。") }
+            t = Self.brushMessage(kind: model.recipe.kind, mode: brushMode)
         default:
             if model.output == nil { t = String(localized: "冰冰正在整理這張作品，請稍等一下。") }
             else if pickingParts { t = String(localized: "點一下要留下或拿掉的部分，至少要留一個。") }
@@ -1100,6 +1171,30 @@ struct EditView: View {
             else { t = String(localized: "看起來可以了，就存到手機或收進這次。") }
         }
         return t
+    }
+
+    private static func cropMessage(turned: Bool) -> String {
+        turned ? String(localized: "已轉向。再按一次「裁切」可回到四角。")
+            : String(localized: "拖曳四個白點對準紙張四角，放開後會自動重新處理。")
+    }
+
+    private static func brushMessage(kind: ArtworkKind, mode: BrushStroke.Mode) -> String {
+        if kind == .flat { return String(localized: "在髒點上塗抹，會塗成白色。只建議用在空白紙面。") }
+        return mode == .restore ? String(localized: "塗抹被誤刪的作品部分，把它補回來。") : String(localized: "塗抹要去掉的背景部分。")
+    }
+
+    /// 裁切 / 筆刷: what to do, in one small line under the panel's title (round 4, B4 — the hint line steps aside while a
+    /// panel is open). Every line it may turn into is there for its height, so the stage never jumps when it changes.
+    private func panelCaption(for tool: EditTool) -> PanelCaption? {
+        let messages: [String]
+        switch tool {
+        case .crop: messages = [Self.cropMessage(turned: false), Self.cropMessage(turned: true)]
+        case .brush: messages = [BrushStroke.Mode.erase, .restore].map { Self.brushMessage(kind: model.recipe.kind, mode: $0) }
+        default: return nil
+        }
+        let extras = hintExtras, language = HintLine.Language.current
+        return PanelCaption(text: hintText, spoken: hintSpoken,
+                            heights: messages.map { HintLine.compose($0, extras: extras, language: language) })
     }
 
     private var toolBar: some View {
@@ -1126,6 +1221,9 @@ struct EditView: View {
                         Text(verbatim: t.title)
                             .font(.fmCaption(true))
                             .foregroundStyle(tool == t ? Palette.tealInk : Palette.muted)
+                            // Accessibility text sizes: smaller on one line, never broken inside a word.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -1229,10 +1327,28 @@ struct EditView: View {
         let isCrop = tool == .crop
         let icon: String? = isCrop ? "viewfinder" : nil
         let action: (() -> Void)? = isCrop ? { redetectCorners() } : nil
-        return PanelCard(title: tool.panelTitle, onDone: { self.tool = nil }, accessoryIcon: icon,
-                         accessoryLabel: String(localized: "重新自動找四角"), onAccessory: action) {
-            panelContent(for: tool)
+        return PanelCard(title: tool.panelTitle, caption: panelCaption(for: tool), onDone: { self.tool = nil },
+                         accessoryIcon: icon, accessoryLabel: String(localized: "重新自動找四角"), onAccessory: action) {
+            // Round 4 (B4): at the usual text sizes every control fits, so nothing scrolls; with accessibility sizes the
+            // controls scroll inside the card and the artwork keeps a third of the page.
+            if scrollsPanel {
+                FittedScroll(cap: panelContentCap(for: tool)) { panelContent(for: tool) }
+            } else {
+                panelContent(for: tool)
+            }
         }
+    }
+
+    private var scrollsPanel: Bool {
+        dynamicTypeSize.isAccessibilitySize || (dynamicTypeSize >= .xxLarge && pageSize.height < 640)
+    }
+
+    /// See `EditLayout.panelContentCap`: under the stage are the knobs (54 pt) with their names, the card's title row
+    /// (44 pt or more) with two lines under it (裁切, 筆刷), its padding, and the gaps.
+    private func panelContentCap(for tool: EditTool) -> CGFloat {
+        let knobs = 54 + 6 + toolNameHeight + 6
+        let card = max(44, panelTitleHeight) + (tool == .adjust ? 18 : 2 * toolNameHeight + 26)
+        return EditLayout.panelContentCap(pageHeight: pageSize.height, chrome: knobs + card + 20)
     }
 
     @ViewBuilder
@@ -1241,28 +1357,8 @@ struct EditView: View {
         case .crop:
             CropPanel(model: model, onTurn: { cropShowsResult = true }, onCorners: { cropShowsResult = false; suggestedCorners = nil })
         case .adjust:
-            if model.recipe.kind == .flat {
-                // Four controls: scroll inside the card so the artwork keeps most of the screen on small phones.
-                // UI polish phase 2: the last 32 pt fade out, so the row cut off at the bottom reads as "more below"
-                // instead of half a line (at 20 pt the top half of 色彩鮮豔 still showed at about half strength);
-                // 32 pt of room after the last control lets it scroll clear of the fade.
-                ScrollView {
-                    AdjustPanel(model: model)
-                        .padding(.trailing, 2)
-                        .padding(.bottom, Self.adjustFade)
-                }
-                .scrollIndicators(.visible)
-                .frame(maxHeight: 236)
-                .mask {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.adjustFade)
-                    }
-                }
-            } else {
-                AdjustPanel(model: model)
-            }
+            AdjustPanel(model: model,
+                        showsNotes: EditLayout.showsProtectNote(pageHeight: pageSize.height, sideBySide: isSideBySide))
         case .brush:
             BrushPanel(model: model, brushMode: $brushMode, brushSize: $brushSize)
         case .label:
@@ -1457,13 +1553,15 @@ struct BrushRing: View {
 
 struct StageChip: View {
     var text: String
+    var small = false
 
     var body: some View {
         Text(verbatim: text)
-            .font(.fmFootnote(true))
+            .font(small ? .fmCaption2(true) : .fmFootnote(true))
             .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
+            .lineLimit(1)
+            .padding(.horizontal, small ? 8 : 12)
+            .frame(minHeight: small ? 24 : 32)
             .background(Capsule().fill(Palette.chip))
     }
 }
