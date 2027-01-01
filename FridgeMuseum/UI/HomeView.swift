@@ -1200,8 +1200,7 @@ struct CounterDock: View {
                 // phone (Japanese on an iPhone SE was cut to 「立体の…」) it takes its margins in; where even that is too
                 // wide (large text, Display Zoom) it stands alone.
                 ViewThatFits(in: .horizontal) {
-                    switchRow(regular)
-                    switchRow(regular, margin: 10)
+                    ForEach([16, 14, 12, 10] as [CGFloat], id: \.self) { switchRow(regular, margin: $0) }
                     KindSwitch(kind: $kind)
                     KindSwitch(kind: $kind, sidePadding: 10)
                 }
@@ -1269,7 +1268,7 @@ struct CounterDock: View {
     }
 
     /// The cat, the 平面畫作 / 立體勞作 switch, the crayon cup.
-    private func switchRow(_ regular: Bool, margin: CGFloat? = nil) -> some View {
+    private func switchRow(_ regular: Bool, margin: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: 0) {
             Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
                 .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
