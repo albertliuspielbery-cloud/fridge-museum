@@ -45,15 +45,16 @@ struct MuseumLayoutTests {
     }
 
     @Test func phoneSpacingIsOnTheGrid() {
-        // UI polish phase 2: 標準 16 / 24 (was 18 / 28), 大圖 24 / 40 unchanged; 小圖 stays tight.
+        // UI polish phase 2: 標準 16 / 24 (was 18 / 28), 大圖 24 / 40 unchanged; 小圖 stays tight. Round 4 (the approved
+        // mock): 標準 12 between two prints, and the wall's sides 18 / 20 (were 22 / 26).
         for width: CGFloat in [0, 375, 402, 440, 700] {
-            #expect(MuseumViewMode.standard.columnSpacing(forWidth: width) == 16)
+            #expect(MuseumViewMode.standard.columnSpacing(forWidth: width) == 12)
             #expect(MuseumViewMode.standard.rowSpacing(forWidth: width) == 24)
             #expect(MuseumViewMode.large.columnSpacing(forWidth: width) == 24)
             #expect(MuseumViewMode.large.rowSpacing(forWidth: width) == 40)
             #expect(MuseumViewMode.small.columnSpacing(forWidth: width) == 5)
-            #expect(MuseumViewMode.standard.horizontalPadding(forWidth: width) == 22)
-            #expect(MuseumViewMode.large.horizontalPadding(forWidth: width) == 26)
+            #expect(MuseumViewMode.standard.horizontalPadding(forWidth: width) == 18)
+            #expect(MuseumViewMode.large.horizontalPadding(forWidth: width) == 20)
         }
         for mode in [MuseumViewMode.standard, .large] {
             #expect(mode.columnSpacing(forWidth: 402).truncatingRemainder(dividingBy: 4) == 0)
@@ -77,8 +78,8 @@ struct MuseumLayoutTests {
         #expect(MuseumViewMode.standard.columns(forWidth: 1032) == 4)
         // A 13-inch iPad in portrait (1032 pt): four 標準 prints of (1032 − 80 − 84) / 4 = 217 pt.
         #expect(MuseumViewMode.standard.tileWidth(containerWidth: 1032) == 217)
-        // Split View at 700 pt keeps the phone spacing: (700 − 44 − 32) / 3 = 208.
-        #expect(MuseumViewMode.standard.tileWidth(containerWidth: 700) == 208)
+        // Split View at 700 pt keeps the phone spacing: (700 − 36 − 24) / 3 = 213⅓.
+        #expect(abs(MuseumViewMode.standard.tileWidth(containerWidth: 700) - 640 / 3) < 0.01)
     }
 
     @Test func storedValueRoundTrips() {
@@ -137,18 +138,35 @@ struct MuseumLayoutTests {
     }
 
     @Test func wallInsetLinesUpWithThePrints() {
-        // Round 3 (P1-7): the shelf, chips, 共 N 件 and titles start where the grid starts on a wide wall…
+        // Round 3 (P1-7): the children, chips and titles start where the grid starts on a wide wall…
         for width: CGFloat in [820, 1024, 1180] {
-            #expect(MuseumViewMode.standard.wallInset(forWidth: width) == MuseumViewMode.standard.horizontalPadding(forWidth: width))
-            #expect(MuseumViewMode.large.wallInset(forWidth: width) == MuseumViewMode.large.horizontalPadding(forWidth: width))
+            for mode in MuseumViewMode.allCases {
+                #expect(mode.wallInset(forWidth: width) == mode.horizontalPadding(forWidth: width))
+                #expect(mode.titleInset(forWidth: width) == mode.wallInset(forWidth: width))
+            }
         }
         #expect(MuseumViewMode.standard.wallInset(forWidth: 1024) == 40)
         #expect(MuseumViewMode.large.wallInset(forWidth: 1024) == 48)
-        // …and everything goes back to the phone's 20 together below 760 pt (iPhone, narrow Split View) and in 小圖.
+        #expect(MuseumViewMode.small.wallInset(forWidth: 1024) == 16)
+        // …and everything goes back to the phone's gutter together below 760 pt (iPhone, narrow Split View): the titles'
+        // marker (3 pt past the text) starts there too, and the prints 2–4 pt further in (a tilted corner reaches out).
         for width: CGFloat in [0, 375, 402, 700, 759] {
-            for mode in MuseumViewMode.allCases { #expect(mode.wallInset(forWidth: width) == 20) }
+            for mode in MuseumViewMode.allCases {
+                #expect(mode.wallInset(forWidth: width) == 16)
+                #expect(mode.titleInset(forWidth: width) == (mode == .small ? 16 : 19))
+                #expect((16...20).contains(mode.horizontalPadding(forWidth: width)))
+            }
         }
-        #expect(MuseumViewMode.small.wallInset(forWidth: 1024) == 20)
+    }
+
+    @Test func phonePrintsFillTheirColumns() {
+        // UI round 4, as in the approved mock: two prints of 177 pt on a 402 pt wall (they were 171).
+        #expect(MuseumViewMode.standard.tileWidth(containerWidth: 402) == 177)
+        #expect(MuseumViewMode.large.tileWidth(containerWidth: 402) == 362)
+        #expect(MuseumViewMode.standard.tileWidth(containerWidth: 375) >= 163)
+        // Two neighbours leaning towards each other (1.2° each, an A4 sheet) still don't touch.
+        let lean: CGFloat = 177 * 1.414 / 2 * sin(1.2 * .pi / 180)
+        #expect(MuseumViewMode.standard.columnSpacing(forWidth: 402) > 2 * lean + 4)
     }
 
     @Test func theFirstPrintsStartInTheUpperThird() {

@@ -128,8 +128,8 @@ struct MuseumView: View {
         kindFilter != nil || favoritesOnly || termFilter != nil || ageFilter != nil || tagFilter != nil
     }
 
-    /// The wall's inset for the children, the chips, notices and section titles (round 3, P1-7): on iPad the prints' own
-    /// left edge (40 標準 / 48 大圖), on iPhone 20.
+    /// The wall's inset for the children, the chips and notices (round 3, P1-7): on iPad the prints' own left edge (40
+    /// 標準 / 48 大圖), on iPhone the gutter (16).
     private func wallInset(_ mode: MuseumViewMode) -> CGFloat { mode.wallInset(forWidth: contentWidth) }
 
     var body: some View {
@@ -625,8 +625,7 @@ struct MuseumView: View {
         }
         .padding(Space.card)
         .paperCard()
-        // iPad: on the prints' left / right edge (round 3, P1-7); iPhone keeps its 16.
-        .padding(.horizontal, MuseumViewMode.isWide(contentWidth) ? wallInset(viewMode) : Metrics.gutter)
+        .padding(.horizontal, wallInset(viewMode))
     }
 
     private func countDuplicates() async {
@@ -723,17 +722,18 @@ struct MuseumView: View {
 
     private func sectionView(_ section: Section, mode: MuseumViewMode, isFirst: Bool) -> some View {
         let width = contentWidth
-        // iPad (≥ 760 pt): the title lines up with the prints under it (40 / 48 pt in from the wall's edge).
-        let headerPadding = wallInset(mode)
         return VStack(alignment: .leading, spacing: mode.titleSpacing(forWidth: width)) {
-            if mode == .small {
-                CompactSectionHeader(title: section.title, subtitle: section.subtitle, count: section.items.count)
-                    .padding(.horizontal, Metrics.gutter + 4)
-            } else {
-                CrayonHeader(title: section.title, subtitle: section.subtitle, count: section.items.count,
-                             ink: Palette.title, size: 24)
-                    .padding(.horizontal, headerPadding)
+            // The title starts on the pills' and chips' edge, its badge ends on the prints' right edge.
+            Group {
+                if mode == .small {
+                    CompactSectionHeader(title: section.title, subtitle: section.subtitle, count: section.items.count)
+                } else {
+                    CrayonHeader(title: section.title, subtitle: section.subtitle, count: section.items.count,
+                                 ink: Palette.title, size: 24)
+                }
             }
+            .padding(.leading, mode.titleInset(forWidth: width))
+            .padding(.trailing, mode.horizontalPadding(forWidth: width))
             // Prints hang from one line: each row is top-aligned.
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: mode.columnSpacing(forWidth: width),
                                                          alignment: .top),
@@ -938,7 +938,8 @@ struct MuseumTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: wide ? 10 : 8) {
-            HungPrint(id: artwork.id, tilt: 2, magnet: magnet, padding: 6) {
+            // Round 4: 1.2° (it was 2°), so neighbours 12 pt apart keep their distance at the corners.
+            HungPrint(id: artwork.id, tilt: 1.2, magnet: magnet, padding: 6) {
                 ArtworkImage(artwork: artwork)
                     .frame(maxWidth: .infinity)
                     .aspectRatio(artwork.aspectRatio, contentMode: .fit)

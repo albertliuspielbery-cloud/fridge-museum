@@ -60,7 +60,7 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
     func columnSpacing(forWidth width: CGFloat) -> CGFloat {
         let wide = Self.isWide(width)
         switch self {
-        case .standard: return wide ? 28 : 16
+        case .standard: return wide ? 28 : 12
         case .small: return 5
         case .large: return wide ? 36 : 24
         }
@@ -76,22 +76,29 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Side padding of the grid.
+    /// Side padding of the grid. On the phone a tilted print's corners reach 2–3 pt further out, about to the gutter
+    /// (round 4: 18 / 20 instead of 22 / 26, and 12 pt between two prints — the prints are 7 / 12 pt wider).
     func horizontalPadding(forWidth width: CGFloat) -> CGFloat {
         let wide = Self.isWide(width)
         switch self {
-        case .standard: return wide ? 40 : Metrics.gutter + 6
+        case .standard: return wide ? 40 : Metrics.gutter + 2
         case .small: return Metrics.gutter
-        case .large: return wide ? 48 : Metrics.gutter + 10
+        case .large: return wide ? 48 : Metrics.gutter + 4
         }
     }
 
     /// The wall's left / right inset for everything above and between the grids — the children's pills, the filter
-    /// chips, notices and the section titles (round 3, P1-7): on a wide wall (≥ 760 pt, not 小圖) the grid's own side
-    /// padding (40 標準, 48 大圖), so they all start on the prints' left edge; otherwise the phone's 20. Split View below
-    /// 760 pt switches everything back together (the same `isWide`).
+    /// chips and notices (round 3, P1-7): on a wide wall (≥ 760 pt, not 小圖) the grid's own side padding (40 標準, 48
+    /// 大圖), so they all start on the prints' left edge; otherwise the page's gutter, under the bar's back button (round
+    /// 4). Split View below 760 pt switches everything back together (the same `isWide`).
     func wallInset(forWidth width: CGFloat) -> CGFloat {
-        Self.isWide(width) && self != .small ? horizontalPadding(forWidth: width) : Metrics.gutter + 4
+        Self.isWide(width) && self != .small ? horizontalPadding(forWidth: width) : Metrics.gutter
+    }
+
+    /// The section titles' left inset: on the phone the marker under a title reaches 3 pt past its text, so the stroke
+    /// starts on the pills' and chips' edge. 小圖's titles are plain text on the tiles' edge.
+    func titleInset(forWidth width: CGFloat) -> CGFloat {
+        Self.isWide(width) || self == .small ? wallInset(forWidth: width) : Metrics.gutter + 3
     }
 
     // MARK: The top of the wall (UI round 4, B1)
