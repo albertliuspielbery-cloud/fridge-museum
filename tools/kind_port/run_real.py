@@ -222,6 +222,10 @@ def scores_text(r):
         parts.append(f"外框{s['outlineLong'] * 100:.0f}x{s['outlineShort'] * 100:.0f}cm")
     if s.get("tableTopHeight") is not None:
         parts.append("桌面")
+    if s.get("tableHeight") is not None:
+        solid = "" if s.get("tableSolid") is None else f" 側面實心{s['tableSolid'] * 100:.0f}%"
+        parts.append(f"桌子高{s['tableHeight'] * 100:.0f}cm {s['tableLong'] * 100:.0f}x{s['tableShort'] * 100:.0f}cm{solid}"
+                     + ("（照片中間）" if s.get("tableInMiddle") else ""))
     if s.get("fallback"):
         parts.append(f"外框退回({s['fallback']})")
     if s.get("cross"):
