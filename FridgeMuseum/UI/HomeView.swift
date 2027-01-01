@@ -491,7 +491,7 @@ struct HomeView: View {
             }
             .padDoorPiece(.works)
             if !museumPane {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: PadWallPlan.gap) {  // under the two columns of prints
                     if !museum.isEmpty {
                         museumButton
                     }

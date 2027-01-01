@@ -115,8 +115,8 @@ enum DoorPiece: Equatable, Sendable {
         }
     }
 
-    /// How far it sticks up over its own top edge (the tips card's tape).
-    var overhang: CGFloat { self == .tips ? 12 : 0 }
+    /// How far it sticks up over its own top edge (the corner of the tips card's tilted tape).
+    var overhang: CGFloat { self == .tips ? 15 : 0 }
 }
 
 private struct DoorPieceKey: LayoutValueKey {
@@ -168,6 +168,8 @@ struct PhoneDoorPlan: Equatable {
     /// What must show over the counter of a placard (its first line) and of a lower row's prints; with less, nothing does.
     static let placardLeast: CGFloat = 32
     static let printLeast: CGFloat = 14
+    /// How far a print's magnet (or tape) sticks up over its paper.
+    static let printOverhang: CGFloat = 14
 
     /// The distance between two pieces. `tight`: a short phone (iPhone SE).
     static func spacing(_ above: DoorPiece, _ below: DoorPiece, tight: Bool) -> CGFloat {
@@ -230,7 +232,7 @@ struct PhoneDoorPlan: Equatable {
                 let placard = measure(cell.index, cell.width, 0) - mats - placardGap
                 return Edge(top: y + cell.height - placard, least: min(placardLeast, placard))
             }
-            if !first { edges.append(Edge(top: y, least: printLeast, overhang: Space.xs)) }
+            if !first { edges.append(Edge(top: y, least: printLeast, overhang: printOverhang)) }
             return settle(edges, visible: visible)
         }
 
