@@ -1,0 +1,26 @@
+# Screenshots
+
+- commit: bf99d73d1d3ca86043bf396cfe00e8f9642c812d (tmp/shots26-x27-type-accept)
+- run: https://github.com/albertliuspielbery-cloud/fridge-museum/actions/runs/53095946073
+- simulator: iPhone 18 Pro (F852F897-E237-4900-A00E-504F5C61EED1) (Shutdown) 
+
+- [ja-light-duplicates.png](ja-light-duplicates.png)
+- [ja-light-home-empty.png](ja-light-home-empty.png)
+- [ja-light-kind-ask.png](ja-light-kind-ask.png)
+- [ja-light-paywall.png](ja-light-paywall.png)
+- [ja-light-share-card.png](ja-light-share-card.png)
+- [zh-light-back-menu.png](zh-light-back-menu.png)
+- [zh-light-detail.png](zh-light-detail.png)
+- [zh-light-duplicates.png](zh-light-duplicates.png)
+- [zh-light-edit-flat.png](zh-light-edit-flat.png)
+- [zh-light-home-empty.png](zh-light-home-empty.png)
+- [zh-light-kind-ask.png](zh-light-kind-ask.png)
+- [zh-light-museum-large.png](zh-light-museum-large.png)
+- [zh-light-museum.png](zh-light-museum.png)
+- [zh-light-onboarding.png](zh-light-onboarding.png)
+- [zh-light-paywall.png](zh-light-paywall.png)
+- [zh-light-pending.png](zh-light-pending.png)
+- [zh-light-settings-about.png](zh-light-settings-about.png)
+- [zh-light-settings.png](zh-light-settings.png)
+- [zh-light-share-card.png](zh-light-share-card.png)
+- [zh-light-success.png](zh-light-success.png)
