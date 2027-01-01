@@ -561,12 +561,16 @@ struct HomePageLayoutTests {
         // Little on it: the door reaches the counter and its foot is behind it (24, and 24 under the page).
         #expect(abs(page(room: 600, works: 0) - 648) < 1)
         // Two works fit at their natural size; with less room they shrink until their row ends 10 pt above the counter.
-        let natural = 25 + 18 + 132 * 1.414 + 14 + 12 + 51
-        let above: CGFloat = 4 + 44 + 12 + 100 + 7 + 20
-        #expect(abs(page(room: above + natural + 60, works: 2) - (above + natural + 60 + 48)) < 1)
-        #expect(abs(page(room: above + natural - 15, works: 2) - (above + natural - 15 + 48)) < 1)
+        let artwork: CGFloat = 132 * 1.414
+        let natural: CGFloat = artwork + 120   // the title 25 and 18 under it; the mats 14, 12, the placard 51
+        let above: CGFloat = 187               // 4, the title row 44, 12, the freezer 100, the seam 7, the door's 20
+        for spare: CGFloat in [60, -15] {
+            let room = above + natural + spare
+            #expect(abs(page(room: room, works: 2) - room - 48) < 1)
+        }
         // Before anything is measured: everything at its own height.
-        #expect(abs(page(room: nil, works: 2) - (above + natural + 48)) < 1)
+        let own = above + natural + 48
+        #expect(abs(page(room: nil, works: 2) - own) < 1)
     }
 }
 
