@@ -8441,23 +8441,6 @@
         }
       }
     },
-    "版本資訊" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version Info"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バージョン情報"
-          }
-        }
-      }
-    },
     "狀態" : {
       "extractionState" : "manual",
       "localizations" : {

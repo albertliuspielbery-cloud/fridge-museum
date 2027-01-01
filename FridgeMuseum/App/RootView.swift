@@ -50,13 +50,17 @@ struct RootView: View {
                 if let toast = app.toast {
                     // P1-6 (UI polish round 3): the wall fades in behind the banner, so no half-cut line of text
                     // peeks out under it. Full width, under the banner; it only fades (also with Reduce Motion).
-                    ToastScrim(bannerBottom: toastBottom)
-                        .transition(.opacity)
+                    // Round 4: not on the phone's home, where the banner covers the freezer door (a celebration) or the
+                    // title row (one line of news) whole: nothing is cut, and the wall would fade out half the freezer.
+                    if homeSpot == nil {
+                        ToastScrim(bannerBottom: toastBottom)
+                            .transition(.opacity)
+                    }
                     // 1.6: iPad (regular width) keeps the banner at 560 pt, centred; with Reduce Motion it fades in.
                     ToastBanner(toast: toast)
                         .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
                         .padding(.horizontal, 14)
-                        .padding(.top, 4)
+                        .padding(.top, toast.isCelebration ? homeSpot ?? 4 : 4)
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { toastBottom = $0 }
                         .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                                     ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
@@ -64,6 +68,9 @@ struct RootView: View {
                         .onTapGesture { app.toast = nil }
                 }
             }
+            // Round 4: between the freezer door and the top of the screen (the home scrolled, another page) the banner
+            // glides — the banner only, not the page under it.
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: homeSpot)
         }
         .animation(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                    ? .spring(duration: 0.35, bounce: 0.3) : .easeInOut(duration: 0.25), value: app.toast)
@@ -148,6 +155,9 @@ struct RootView: View {
             await DemoMode.prepare(app: app, context: modelContext, path: $path, showSettings: $showSettings)
         }
     }
+
+    /// The phone's home is showing, unscrolled: where its freezer door starts (HomeView.bannerSpot).
+    private var homeSpot: CGFloat? { path.isEmpty ? app.homeBannerTop : nil }
 
     /// Full Version and never asked: explain iCloud sync once, on the home screen with nothing else open.
     private func offerSyncIntroIfNeeded() {

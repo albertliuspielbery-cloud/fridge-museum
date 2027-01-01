@@ -371,6 +371,8 @@ struct KindSwitch: View {
     @Binding var kind: ArtworkKind
     var long = true
     var compact = false
+    /// On each side of a word (nil: 16, compact 12). The home's counter takes it in on a narrow phone.
+    var sidePadding: CGFloat? = nil
     /// Round 3 (P1-5): the parent's own taps that changed the kind. The selection tick follows this count, not
     /// `kind`, so an automatic switch (1.5 自動判斷, DemoMode) never buzzes.
     @State private var taps = 0
@@ -392,7 +394,7 @@ struct KindSwitch: View {
                             .minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(selected ? Palette.ink : Palette.muted)
-                    .padding(.horizontal, compact ? 12 : 16)
+                    .padding(.horizontal, sidePadding ?? (compact ? 12 : 16))
                     .frame(minHeight: compact ? 38 : 44)
                     .background {
                         if selected {
@@ -407,6 +409,7 @@ struct KindSwitch: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(verbatim: k.longTitle) }
             }
         }
         .padding(4)

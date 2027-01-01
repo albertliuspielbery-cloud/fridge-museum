@@ -1,11 +1,41 @@
 import SwiftUI
 import UIKit
 
-/// The home title: Bibi waving next to 冰箱美術館 spelled in fridge magnets (one per character in Chinese and Japanese —
-/// the localized app name 冷蔵庫美術館 — one per word in English). Shrinks to fit the row; VoiceOver reads it as one header.
+/// The home title on iPad: Bibi waving next to the magnets. Shrinks to fit the row; VoiceOver reads it as one header.
+/// (The phone's title row has the magnets alone: HomeTitleRow.)
 struct MagnetWordmark: View {
-    /// 1 on iPhone; bigger on the iPad home (1.4.0).
+    /// 1 = 40 pt magnets.
     var size: CGFloat = 1
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(scale: size)
+            row(scale: size * 0.86)
+            row(scale: size * 0.74)
+            row(scale: size * 0.62)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("冰箱美術館"))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(scale: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 6 * scale) {
+            Image("bibi-wave")  // the asset has its own dark appearance
+                .resizable().scaledToFit()
+                .frame(height: 64 * scale)
+            MagnetLetters(scale: scale)
+        }
+        .padding(.vertical, 4)
+        .fixedSize()
+    }
+}
+
+/// 冰箱美術館 spelled in fridge magnets: one per character in Chinese and Japanese (the localized app name
+/// 冷蔵庫美術館), one per word in English. One size; whoever shows it picks the one that fits.
+struct MagnetLetters: View {
+    /// 1 = 40 pt magnets.
+    var scale: CGFloat = 1
 
     private struct Piece: Identifiable {
         let id: Int
@@ -39,45 +69,39 @@ struct MagnetWordmark: View {
         }
     }
 
+    /// The pieces are written out: this is one of the title row's choices (HomeTitleRow), and those must do without ForEach.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(scale: size)
-            row(scale: size * 0.86)
-            row(scale: size * 0.74)
-            row(scale: size * 0.62)
+        let pieces = self.pieces   // 5 in Chinese, 6 in Japanese, 3 in English
+        HStack(spacing: (AppLanguage.isCJK ? 4 : 6) * scale) {
+            magnet(pieces[0])
+            magnet(pieces[1])
+            magnet(pieces[2])
+            if pieces.count > 4 {
+                magnet(pieces[3])
+                magnet(pieces[4])
+            }
+            if pieces.count > 5 { magnet(pieces[5]) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("冰箱美術館"))
-        .accessibilityAddTraits(.isHeader)
+        .fixedSize()
+        .dynamicTypeSize(.large)   // a sign: its magnets don't grow with the text, so neither do the letters on them
     }
 
-    private func row(scale: CGFloat) -> some View {
+    private func magnet(_ piece: Piece) -> some View {
         let zh = AppLanguage.isCJK
         let tile: CGFloat = 40 * scale
-        return HStack(alignment: .center, spacing: 6 * scale) {
-            Image("bibi-wave")  // the asset has its own dark appearance
-                .resizable().scaledToFit()
-                .frame(height: 64 * scale)
-            HStack(spacing: (zh ? 4 : 6) * scale) {
-                ForEach(pieces) { piece in
-                    Text(verbatim: piece.text)
-                        .font(.fmDisplay((zh ? 26 : 21) * scale, relativeTo: .largeTitle))
-                        .foregroundStyle(piece.ink)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(minWidth: zh ? tile : nil, minHeight: zh ? tile : 34 * scale)
-                        .padding(.horizontal, zh ? 0 : 9 * scale)
-                        .background {
-                            RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
-                                .fill(Color.black.opacity(0.14)).offset(y: 2.5 * scale)
-                            RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).fill(piece.color)
-                        }
-                        .rotationEffect(.degrees(piece.angle))
-                }
+        return Text(verbatim: piece.text)
+            .font(.fmDisplay((zh ? 26 : 21) * scale, relativeTo: .largeTitle))
+            .foregroundStyle(piece.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: zh ? tile : nil, minHeight: zh ? tile : 34 * scale)
+            .padding(.horizontal, zh ? 0 : 9 * scale)
+            .background {
+                RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
+                    .fill(Color.black.opacity(0.14)).offset(y: 2.5 * scale)
+                RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).fill(piece.color)
             }
-        }
-        .padding(.vertical, 4)
-        .fixedSize()
+            .rotationEffect(.degrees(piece.angle))
     }
 }
 

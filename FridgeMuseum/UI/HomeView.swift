@@ -4,14 +4,16 @@ import SwiftUI
 
 /// Home = the kitchen: a fridge door with Bibi on the freezer (speech bubble = today's quota), this visit's works
 /// taped to the main door with crayon placards, and the counter dock (mode switch, shutter, Photos, museum).
+/// Round 4: the works take the biggest place. On the phone one title row, a lower freezer, prints as wide as their
+/// column (PhoneDoorLayout); on iPad prints as tall as the door has room for (PadWallLayout). See HomeLayout.swift.
 struct HomeView: View {
     /// Repaints the fridge door when 冰箱顏色 changes in Settings.
     @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// Top of the fridge inside the scroll content and top of the scroll view on screen: both stay put while
-    /// scrolling, so stretching the fridge down to the counter on iPad never feeds back into the layout.
-    @State private var fridgeTop: CGFloat = 0
+    /// Top of the scroll view and of the counter on screen. They are all this screen measures for its layout: nothing on
+    /// the page can move them (HomePageLayout does the rest in one pass).
     @State private var scrollTop: CGFloat = 0
+    @State private var counterTop: CGFloat = 0
     /// The home's size: decides the iPad layouts below (iPhone and narrow Split View keep the phone layout).
     @State private var homeSize: CGSize = .zero
     @Query(sort: \Child.createdAt) private var children: [Child]
@@ -21,25 +23,31 @@ struct HomeView: View {
     private enum PadHome { case portrait, landscape }
 
     private var pad: PadHome? {
-        // Before the first measurement on an iPad, start with the portrait layout instead of flashing the phone one.
-        if homeSize == .zero { return horizontalSizeClass == .regular ? .portrait : nil }
+        // Before the first measurement on an iPad (or a first one without any height), start with the portrait layout
+        // instead of flashing the phone one.
+        if homeSize.height <= 0 { return horizontalSizeClass == .regular ? .portrait : nil }
         guard horizontalSizeClass == .regular, homeSize.width >= 700 else { return nil }
         return homeSize.width >= 1100 && homeSize.width > homeSize.height ? .landscape : .portrait
     }
 
     private static let padSideMargin: CGFloat = 48
 
-    private var fridgeMinHeight: CGFloat? {
-        let top = scrollTop + fridgeTop
-        guard horizontalSizeClass == .regular, fridgeTop > 0, counterTop > top + 200 else { return nil }
-        return counterTop - top - 24
-    }
+    /// From the top of the page to the counter; nil until both are measured.
+    private var room: CGFloat? { counterTop > scrollTop ? counterTop - scrollTop : nil }
+
+    /// The iPad home's sizes: a smaller iPad gives up title row, freezer and margins for the works (PadSizes).
+    private var padSizes: PadSizes { .make(landscape: pad == .landscape, room: room ?? 0) }
     let open: (Route) -> Void
     let showSettings: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// iPad: 到美術館看全部 and the closed 拍照小技巧, growing with the text (PadDoorPlan).
+    @ScaledMetric(relativeTo: .callout) private var closedFoot = PadDoorPlan.closedFoot
+    /// iPad: for the placards' least widths. 「小明 · 5歲10個月」 on one line takes 122 pt at the default text size.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
     @Query(sort: \Artwork.createdAt, order: .reverse) private var artworks: [Artwork]
 
     @State private var showCamera = false
@@ -47,33 +55,34 @@ struct HomeView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var openAfterCamera: UUID?
     @State private var confirmDiscardPending = false
-    /// Empty fridge: where the 看範例 tiles end and the counter starts (global), to scroll them into view once.
-    @State private var samplesBottom: CGFloat = 0
-    @State private var counterTop: CGFloat = 0
-    @State private var revealedSamples = false
-    /// Phone home: where the prints' grid starts (scroll content space) and the first row's placard heights, for
-    /// `phonePrintHeight`. Neither depends on the print height, so measuring them never feeds back into the layout.
-    @State private var wallGridTop: CGFloat = 0
-    @State private var firstRowPlacards: [UUID: CGFloat] = [:]
+    /// The content is scrolled away from the top.
+    @State private var isScrolled = false
 
-    private static let phonePrintMax: CGFloat = 156
-    private static let phonePrintMin: CGFloat = 128
-    /// Between the first row's placards and the counter's edge.
-    private static let counterClearance: CGFloat = 6
+    /// A short phone (iPhone SE: 469 pt between the status bar and the counter; iPhone 13 mini has 550): the freezer and
+    /// the gaps give a little room to the works.
+    private var isTight: Bool { pad == nil && room.map { $0 < 520 } == true }
 
-    /// Round 3 (merger's note): on the first screen the counter cut the 這次收的作品 placards through their third line
-    /// (the gallery-label frame made them ~5.5 pt taller). The phone's prints now shrink a little — never below 128 pt
-    /// (from 156) — when that lets the first row (print, 12 pt, placard) end above the counter; when even 128 wouldn't
-    /// do it (small phones, a sticky note above), they keep their full size, as before. Wide or landscape artworks are
-    /// shorter than the cap already and don't change. Positions are in the scroll content's space (fixed while
-    /// scrolling); the counter's top on screen minus the scroll view's top is where the first screen ends.
-    private func phonePrintHeight(firstRow ids: [UUID]) -> CGFloat {
-        let placard = ids.compactMap { firstRowPlacards[$0] }.max() ?? 0
-        guard pad == nil, wallGridTop > 0, placard > 0, counterTop > scrollTop else { return Self.phonePrintMax }
-        let room = counterTop - scrollTop - wallGridTop - FridgeWork.compactPlacardGap - placard - Self.counterClearance
-        let image = (room - 2 * HungPrintMetrics.homeMat).rounded(.down)
-        if image >= Self.phonePrintMax { return Self.phonePrintMax }
-        return image >= Self.phonePrintMin ? image : Self.phonePrintMax
+    /// The phone's page: above the title row, the row itself (Settings' 44 pt; the capsule and the magnets are lower), and
+    /// between it and the fridge.
+    private static let phoneTop: CGFloat = Space.xxs
+    private static let titleRow: CGFloat = 44
+    private var phoneGap: CGFloat { isTight ? 10 : Space.s }
+
+    /// The phone's freezer door. Bibi and the bubble (62 pt) keep their size.
+    private var freezerHeight: CGFloat { isTight ? 84 : 100 }
+
+    /// On the phone's home, not scrolled, the celebration banner (已掛上冰箱！) takes the freezer door's place — right above
+    /// the work it is about — instead of covering the title row and half of Bibi's face: the freezer's top, from the top
+    /// of the scroll view. nil anywhere else: the banner's usual place at the top of the screen.
+    /// Added up, not measured: a measured top would be a new value in every frame while the page animates (the privacy
+    /// line leaves with the first work, just when the banner comes). Something was kept, so that line is never there.
+    private var bannerSpot: CGFloat? {
+        pad == nil && !isScrolled ? Self.phoneTop + Self.titleRow + phoneGap : nil
+    }
+
+    /// Tells RootView, which draws the banner.
+    private func placeBanner() {
+        if app.homeBannerTop != bannerSpot { app.homeBannerTop = bannerSpot }
     }
 
     private var museum: [Artwork] {
@@ -89,7 +98,8 @@ struct HomeView: View {
     /// The backup card: never with the sticky note (that comes first), never in demo screenshots; stays up while
     /// 全部存到照片 runs so its progress shows.
     private var showsBackupCard: Bool {
-        guard pending.isEmpty, !DemoMode.isActive else { return false }
+        guard pending.isEmpty, !DemoMode.isActive || DemoMode.showsBackupCard else { return false }
+        if DemoMode.showsBackupCard { return !unsaved.isEmpty }
         if app.saveAllProgress != nil { return !unsaved.isEmpty }
         return BackupReminder.shouldShow(unsavedKeptDates: unsaved.map { $0.keptAt ?? $0.createdAt }, now: Date(),
                                          launchedAt: app.launchedAt, snoozedUntil: app.backupSnoozedUntil)
@@ -101,54 +111,39 @@ struct HomeView: View {
 
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
-        ScrollViewReader { proxy in
-            content
-                .onChange(of: samplesBottom) { revealSamplesIfHidden(proxy) }
-                .onChange(of: counterTop) { revealSamplesIfHidden(proxy) }
-        }
-    }
-
-    /// Small phones: the empty fridge's 看範例 tiles can start under the counter. Scroll them into view once (on
-    /// first layout only, so it never fights the parent's own scrolling).
-    private func revealSamplesIfHidden(_ proxy: ScrollViewProxy) {
-        guard !revealedSamples, museum.isEmpty, samplesBottom > 0, counterTop > 0 else { return }
-        revealedSamples = true
-        if samplesBottom > counterTop - 4 {
-            proxy.scrollTo(Self.samplesAnchor, anchor: .bottom)
-        }
-    }
-
-    private static let samplesAnchor = "home-samples"
-
-    private var content: some View {
         ScrollView {
-            // Round 3: 16 on phones (was 20) — part of fitting the first row of prints above the counter.
-            VStack(alignment: .leading, spacing: pad == nil ? 16 : 26) {
-                if pad == nil { header } else { padHeader }
+            HomePageLayout(room: room, top: pad == nil ? Self.phoneTop : Space.xs, gap: pad == nil ? phoneGap : padSizes.headerGap,
+                           side: pad == nil ? Metrics.gutter : Self.padSideMargin,
+                           floor: pad == nil ? 0 : padSizes.floor, bottom: pad == nil ? Space.xl : padSizes.floor) {
+                Group {
+                    if pad == nil { header } else { padHeader }
+                }
                 Group {
                     if pad == .landscape {
                         padDoubleFridge
-                    } else {
+                    } else if pad == .portrait {
                         Fridge {
-                            if pad == nil { freezer } else { padFreezer(compact: false) }
+                            padFreezer(compact: false)
                         } main: {
-                            Group {
-                                if pad == nil { mainDoor } else { padMainDoor(museumPane: false) }
-                            }
-                            .frame(maxHeight: .infinity, alignment: .top)
+                            padMainDoor(museumPane: false)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                    } else {
+                        Fridge(freezerHandle: freezerHeight - 46,
+                               freezerStrip: CGRect(x: 7, y: 24, width: 6, height: freezerHeight - 44),
+                               mainStrip: CGRect(x: 7, y: 16, width: 6, height: 112)) {
+                            freezer
+                        } main: {
+                            mainDoor
                         }
                     }
                 }
-                // iPad: the fridge stands on the counter instead of ending halfway down the wall.
-                .frame(minHeight: fridgeMinHeight, alignment: .top)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { fridgeTop = $0 }
-                .padding(.horizontal, pad == nil ? Metrics.gutter : Self.padSideMargin)
             }
-            .padding(.top, 8)
-            .padding(.bottom, 24)
             .frame(maxWidth: pad == nil ? Metrics.readableWidth : .infinity)
             .frame(maxWidth: .infinity)
-            .coordinateSpace(.named("homeContent"))
+        }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, scrolled in
+            isScrolled = scrolled
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { homeSize = $0 }
@@ -161,6 +156,7 @@ struct HomeView: View {
                 museumThumb: museum.first,
                 museumCount: museum.count,
                 sessionCount: session.count,
+                width: homeSize.width,
                 onPhotos: { showPhotoPicker = true },
                 onShutter: { showCamera = true },
                 onMuseum: { open(.museum) }
@@ -168,6 +164,10 @@ struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0 }
         }
         .toolbar(.hidden, for: .navigationBar)
+        // Again with every banner: of two changes in one frame (a window that changes its size) onChange leaves out the
+        // second, and an iPad once kept the phone's place.
+        .onChange(of: bannerSpot, initial: true) { placeBanner() }
+        .onChange(of: app.toast) { placeBanner() }
         .onChange(of: app.captureKind) { app.persistPreferences() }
         .onChange(of: app.cameraRequest) { showCamera = true }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems, maxSelectionCount: 10, matching: .images)
@@ -212,36 +212,36 @@ struct HomeView: View {
 
     // MARK: Header
 
+    /// Phone: one row — the magnets, who new works go to, Settings (top-right, iOS convention). Siblings in one HStack,
+    /// so the title can never sit on top of the button.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Title (Bibi + magnet letters) | Settings (top-right, iOS convention). Siblings in one HStack, so the
-            // title can never sit on top of the button. (The kitchen window art made room for the wordmark in 1.3.0.)
-            HStack(alignment: .center, spacing: 8) {
-                MagnetWordmark()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                settingsButton(size: 44)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(alignment: .center, spacing: Space.xs) {
+                HomeTitleRow(children: children)
+                settingsButton(size: Self.titleRow)
             }
-            // Full width under the title row, so the line no longer wraps its last character.
-            privacyLine(font: .fmCaption())
-            // Which child new captures go to (hidden until a child profile exists).
-            CaptureChildMenu(style: .home)
+            if showsPrivacyLine { privacyLine(font: .fmCaption()) }
         }
-        .padding(.top, 6)
-        .padding(.horizontal, Metrics.gutter + 4)
+        .padding(.horizontal, Metrics.gutter + 2)
     }
 
-    /// iPad: one row — the big wordmark (with the privacy line under it) on the left, 拍給 and Settings on the right.
+    /// Only while the fridge is empty: a parent opening the app for the first time should see it; once there are works the
+    /// room is theirs (Settings › 關於 and › iCloud 同步 say the same).
+    private var showsPrivacyLine: Bool { museum.isEmpty }
+
+    /// iPad: one row — the big wordmark (on an empty fridge with the privacy line under it) on the left, 拍給 and Settings
+    /// on the right.
     private var padHeader: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                MagnetWordmark(size: pad == .landscape ? 1.1 : 1.4)
-                privacyLine(font: .fmCallout())
+                MagnetWordmark(size: padSizes.wordmark)
+                if showsPrivacyLine { privacyLine(font: .fmCallout()) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            CaptureChildMenu(style: .home)
+            CaptureChildMenu(style: .pad)
             settingsButton(size: 56)
         }
-        .padding(.top, 10)
+        .padding(.top, padSizes.headerTop)
         .padding(.horizontal, Self.padSideMargin + 4)
     }
 
@@ -263,11 +263,18 @@ struct HomeView: View {
     private func privacyLine(font: Font) -> some View {
         Label {
             // With iCloud sync on this session, "never uploaded" would no longer be true.
-            if app.sync.isActive {
-                Text("照片只在手機上處理，作品存在你自己的 iCloud")
-            } else {
-                Text("照片只在這支手機上處理，不會上傳")
+            let line = app.sync.isActive ? String(localized: "照片只在手機上處理，作品存在你自己的 iCloud")
+                                         : String(localized: "照片只在這支手機上處理，不會上傳")
+            // One line: a point smaller if that does it (English on an iPhone SE left 「uploaded」 alone); otherwise after
+            // the first clause (Japanese), otherwise as it comes.
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: line).lineLimit(1)
+                Text(verbatim: line).font(.fmCaption2()).lineLimit(1)
+                Text(verbatim: CJKType.breakAfterFirstClause(line)).fixedSize()
+                Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: line))
         } icon: {
             Image(systemName: app.sync.isActive ? "icloud" : "lock")
         }
@@ -286,110 +293,98 @@ struct HomeView: View {
     }
 
     private var freezer: some View {
-        HStack(spacing: 6) {
+        // Accessibility text sizes: a smaller face, so the words get the room, and they may break anywhere (kept together,
+        // 「1 張畫作喔！」 is wider than the bubble and fell apart letter by letter).
+        let large = dynamicTypeSize.isAccessibilitySize
+        let words = app.store.bubbleText(for: app.captureKind)
+        return HStack(spacing: isTight ? Space.xs : Space.s) {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 116)
-                .padding(.leading, 20)
+                .frame(width: large ? 84 : isTight ? 96 : 116)
+                .padding(.leading, large ? 14 : 20)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
-            Spacer(minLength: 0)
             // UI polish 12/31: 「收 1 張」 stays on one line (CJKType.bindNumbers); VoiceOver gets the plain text.
             // Round 3: the number lets go of the word before it and keeps the words after it —
             // 「今天還能再收／1 張畫作喔！」. Round 4: every line breaks between phrases (StoreBridge.bubbleLine).
-            Text(verbatim: app.store.bubbleLine(for: app.captureKind))
-                .font(.fmCallout(true))
+            // On a short phone a smaller face, words a point smaller and 8 pt wider: English and Japanese took a third line
+            // there, which cost the works below 20 pt.
+            Text(verbatim: large ? words : app.store.bubbleLine(for: app.captureKind))
+                .font(isTight ? .fmSubhead(true) : .fmCallout(true))
                 .foregroundStyle(Palette.bubbleInk)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 26)
-                .padding(.trailing, 16)
+                .padding(.trailing, isTight ? Space.s : Space.m)
                 .padding(.vertical, 12)
-                .frame(maxWidth: 220, alignment: .leading)
+                // On a phone the bubble reaches to the handle; in an iPad window it is as wide as its words, next to Bibi.
+                .frame(maxWidth: horizontalSizeClass == .regular ? nil : 220, alignment: .leading)
                 .background(SpeechBubble().fill(Palette.bubble).elevation(.card))
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 36)
-                .accessibilityLabel(Text(verbatim: app.store.bubbleText(for: app.captureKind)))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)  // beyond it a long word no longer fits its line
+                .accessibilityLabel(Text(verbatim: words))
         }
-        // Round 3: 16 (was 20), with the other phone tightenings, so a row of prints and placards fits above the counter.
-        .padding(.vertical, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: freezerHeight)
     }
 
     // MARK: Main door
 
+    /// The phone's main door. PhoneDoorLayout places everything in one pass: the first row ends above the counter, the next
+    /// one peeks over it, and nothing shows only its top edge there.
     private var mainDoor: some View {
-        VStack(alignment: .leading, spacing: Space.xl) {
+        // 40 on the right clears the handle.
+        PhoneDoorLayout(margins: EdgeInsets(top: isTight ? Space.m : Space.l, leading: Space.m, bottom: Space.xl, trailing: Space.xxxl),
+                        columns: phoneColumns, tight: isTight) {
             // The oldest pending capture: 繼續 steps through them in the order they were taken (連拍).
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
                             discard: { confirmDiscardPending = true }, keepAll: keepAllPending)
+                    .doorPiece(.note)
             } else if showsBackupCard {
                 BackupCard(count: unsaved.count, progress: app.saveAllProgress,
                            saveAll: { Task { await app.backUpAll(context: modelContext) } },
                            later: { withAnimation { app.snoozeBackupReminder() } })
                     .transition(.opacity)
+                    .doorPiece(.note)
             }
             if !session.isEmpty {
                 workWall(title: String(localized: "這次收的作品"), items: Array(session.prefix(6)), count: session.count)
             } else if !museum.isEmpty {
                 workWall(title: String(localized: "最近掛上的"), items: Array(museum.prefix(4)), count: nil)
             } else {
-                emptyFridge
+                emptyHeadline.doorPiece(.headline)
+                sampleTiles().doorPiece(.samples)   // their photos take the room that is left above the counter
+                howToRow.doorPiece(.howTo)
             }
             if !museum.isEmpty {
-                Button { open(.museum) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "building.columns")
-                        Text("到美術館看全部 \(museum.count) 件")
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
-                    }
-                }
-                .buttonStyle(SecondaryCapsuleStyle())
+                museumButton.doorPiece(.museum)
             }
-            TipsCard()
-            Button(action: showSettings) {
-                HStack(spacing: 8) {
-                    Image("bibi-head").resizable().scaledToFit().frame(width: 30, height: 22)
-                    Text("冰箱美術館").font(.fmFootnote())
-                    Text(verbatim: Bundle.main.shortVersion).font(.fmFootnote(true))
-                }
-                .foregroundStyle(Palette.cardInk)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 40)
-                .paperCard(radius: Radius.s)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel(Text("版本資訊"))
+            TipsCard().doorPiece(.tips)
         }
-        // UI polish phase 2: 24 / 40 (the right side clears the handle) / 24, on the 4-pt grid. Round 3: 20 at the top.
-        .padding(.leading, Space.xl)
-        .padding(.trailing, Space.xxxl)
-        .padding(.top, Space.l)
-        .padding(.bottom, Space.xl)
     }
 
+    /// Two prints to a row; one with accessibility text sizes (the placards need the width); four in a narrow iPad window.
+    private var phoneColumns: Int {
+        if dynamicTypeSize.isAccessibilitySize { return 1 }
+        return horizontalSizeClass == .regular ? 4 : 2
+    }
+
+    /// The title and the works, as pieces of the phone's main door.
+    @ViewBuilder
     private func workWall(title: String, items: [Artwork], count: Int?) -> some View {
-        let columns = horizontalSizeClass == .regular ? 4 : 2
-        let firstRow = items.prefix(columns).map(\.id)
-        let printHeight = phonePrintHeight(firstRow: firstRow)
-        return VStack(alignment: .leading, spacing: Space.m) {
-            CrayonHeader(title: title, count: count)
-            // Prints hang from one line (top-aligned); 16 / 24 grid.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: columns),
-                      alignment: .leading, spacing: Space.xl) {
-                ForEach(items) { a in
-                    Button { open(.detail(a.id)) } label: {
-                        FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), maxPrintHeight: printHeight,
-                                   onPlacardHeight: firstRow.contains(a.id) ? { (h: CGFloat) -> Void in
-                                       if firstRowPlacards[a.id] != h { firstRowPlacards[a.id] = h }
-                                   } : nil)
-                    }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.lift)  // iPad pointer
-                }
+        CrayonHeader(title: title, count: count)
+            .doorPiece(.title)
+        ForEach(items) { a in
+            Button { open(.detail(a.id)) } label: {
+                FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
+                    .contentShape(Rectangle())
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { wallGridTop = $0 }
+            .buttonStyle(.plain)
+            .hoverEffect(.lift)  // iPad pointer
+            .doorPiece(.work(aspect: a.aspectRatio))
         }
     }
 
@@ -408,7 +403,7 @@ struct HomeView: View {
             Image(bibiFace)
                 .resizable()
                 .scaledToFit()
-                .frame(width: compact ? 150 : 240)
+                .frame(width: padSizes.face)
                 .padding(.leading, compact ? 40 : 34)
                 .accessibilityHidden(true)
                 .animation(.easeInOut(duration: 0.2), value: bibiFace)
@@ -433,7 +428,7 @@ struct HomeView: View {
                 Color.clear.frame(width: 26, height: 1)
             }
         }
-        .padding(.vertical, compact ? 8 : 26)
+        .padding(.vertical, padSizes.freezerMargin)
     }
 
     /// 拍給 as fridge magnets: the first two characters of the current child's name (nothing when unassigned).
@@ -458,72 +453,71 @@ struct HomeView: View {
                         .offset(y: i == 0 ? -8 : 6)
                 }
             }
+            .dynamicTypeSize(.large)   // like the title's magnets, they don't grow with the text
             .accessibilityHidden(true)
         }
     }
 
     /// The main door on iPad portrait (and the left door in landscape): big prints, then 到美術館 + 拍照小技巧.
+    /// The works take the height the rest leaves (PadDoorLayout), so the fridge ends at the counter.
     private func padMainDoor(museumPane: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 26) {
+        PadDoorLayout(gap: padSizes.doorGap, closedFoot: closedFoot) {
             if let p = pending.last {
                 PendingCard(artwork: p, extra: pending.count - 1, resume: resumePending,
                             discard: { confirmDiscardPending = true }, keepAll: keepAllPending)
+                    .padDoorPiece(.note)
             } else if showsBackupCard {
                 BackupCard(count: unsaved.count, progress: app.saveAllProgress,
                            saveAll: { Task { await app.backUpAll(context: modelContext) } },
                            later: { withAnimation { app.snoozeBackupReminder() } })
                     .transition(.opacity)
+                    .padDoorPiece(.note)
             }
-            if !session.isEmpty {
-                padWall(title: String(localized: "這次收的作品"), items: session, count: session.count)
-            } else if !museum.isEmpty && !museumPane {
-                padWall(title: String(localized: "最近掛上的"), items: museum, count: nil)
-            } else if !museum.isEmpty {
-                padWall(title: String(localized: "這次收的作品"), items: [], count: nil)
-            } else {
-                // Centred in the tall iPad door: the extra height goes above and below, not all under the tips card.
-                emptyFridge
-                    .frame(maxHeight: .infinity, alignment: .center)
+            Group {
+                if !session.isEmpty {
+                    padWall(title: String(localized: "這次收的作品"), items: session, count: session.count)
+                } else if !museum.isEmpty && !museumPane {
+                    padWall(title: String(localized: "最近掛上的"), items: museum, count: nil)
+                } else if !museum.isEmpty {
+                    padWall(title: String(localized: "這次收的作品"), items: [], count: nil)
+                } else {
+                    // Centred in the tall iPad door: the extra height goes above and below, not all under the tips card.
+                    emptyFridge
+                        .frame(maxHeight: .infinity, alignment: .center)
+                }
             }
+            .padDoorPiece(.works)
             if !museumPane {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: PadWallPlan.gap) {  // under the two columns of prints
                     if !museum.isEmpty {
-                        museumButton.frame(maxWidth: .infinity)
+                        museumButton
                     }
                     TipsCard().frame(maxWidth: .infinity)
                 }
+                .padDoorPiece(.foot)
             }
         }
         .padding(.leading, 34)
         .padding(.trailing, 50)
-        .padding(.vertical, 30)
+        .padding(.vertical, padSizes.doorMargin)
     }
 
     /// Big prints by count: 1 → one big print and a dashed slot for the next; 2 → two big prints side by side;
     /// 3+ → the newest as the hero and the next four small (the rest wait in the museum).
+    /// Round 4: the prints hug their artworks and take the height the door has left, so the fridge stays on one screen
+    /// (PadWallLayout). On a 13-inch iPad that is 480 pt of artwork upright (was 440) and about 360 sideways (was 300).
     private func padWall(title: String, items: [Artwork], count: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            CrayonHeader(title: title, count: count, size: 32)
-            HStack(alignment: .top, spacing: 28) {
-                switch items.count {
-                case 0:
-                    nextSlot
-                case 1:
-                    bigWork(items[0])
-                    nextSlot
-                case 2:
-                    bigWork(items[0])
-                    bigWork(items[1])
-                default:
-                    bigWork(items[0])
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: 2),
-                              alignment: .leading, spacing: Space.xl) {
-                        ForEach(Array(items.dropFirst().prefix(4).enumerated()), id: \.element.id) { i, a in
-                            // Landscape is short: the small prints drop their placards so the door fits.
-                            smallWork(a, magnet: Self.magnets[i % Self.magnets.count], placard: pad != .landscape)
-                        }
+        VStack(alignment: .leading, spacing: padSizes.titleGap) {
+            CrayonHeader(title: title, count: count, size: padSizes.title)
+            PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 120 : 220) {
+                ForEach(items.prefix(items.count > 2 ? 1 : 2)) { bigWork($0).wallPiece(.big(aspect: $0.aspectRatio)) }
+                if items.count < 2 { nextSlot.wallPiece(.slot) }
+                if items.count > 2 {
+                    ForEach(Array(items.dropFirst().prefix(4).enumerated()), id: \.element.id) { i, a in
+                        // Landscape is short: the small prints drop their placards so the door fits.
+                        smallWork(a, magnet: Self.magnets[i % Self.magnets.count], placard: pad != .landscape)
+                            .wallPiece(.small)
                     }
-                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -531,24 +525,25 @@ struct HomeView: View {
 
     private func bigWork(_ a: Artwork) -> some View {
         Button { open(.detail(a.id)) } label: {
-            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id),
-                       maxPrintHeight: pad == .landscape ? 300 : 440, compactPlacard: false)
+            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), compactPlacard: false,
+                       placardLeast: 200 * textScale)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.lift)
-        .frame(maxWidth: .infinity)
     }
 
     private func smallWork(_ a: Artwork, magnet: String, placard: Bool = true) -> some View {
         Button { open(.detail(a.id)) } label: {
-            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id),
-                       maxPrintHeight: pad == .landscape ? 125 : 190, showsPlacard: placard, magnet: magnet)
+            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), showsPlacard: placard, magnet: magnet,
+                       placardLeast: 122 * textScale)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.lift)
     }
 
-    /// The empty spot next to a lone print: 下一張貼這裡 (opens the camera).
+    /// The empty spot next to a lone print, as tall as its paper: 下一張貼這裡 (opens the camera).
     private var nextSlot: some View {
         Button { showCamera = true } label: {
             VStack(spacing: 10) {
@@ -557,7 +552,7 @@ struct HomeView: View {
                 Text("點這裡拍下一張").font(.fmSubhead())
             }
             .foregroundStyle(Palette.doorMuted)
-            .frame(maxWidth: .infinity, minHeight: pad == .landscape ? 300 : 420)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Palette.doorMuted.opacity(0.55), style: StrokeStyle(lineWidth: 3, dash: [12, 9]))
@@ -566,14 +561,17 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
-        .frame(maxWidth: .infinity)
     }
 
+    /// 到美術館看全部 N 件 (phone and iPad).
     private var museumButton: some View {
-        Button { open(.museum) } label: {
+        let large = dynamicTypeSize.isAccessibilitySize   // two lines rather than 「到美術館看全…」
+        return Button { open(.museum) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "building.columns")
                 Text("到美術館看全部 \(museum.count) 件")
+                    .lineLimit(large ? 2 : 1)
+                    .minimumScaleFactor(large ? 0.6 : 0.8)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
             }
         }
@@ -618,72 +616,93 @@ struct HomeView: View {
         let items = mine.isEmpty ? museum : mine
         let title = (currentChild != nil && !mine.isEmpty) ? String(localized: "\(currentChild!.displayName)的美術館")
                                                          : String(localized: "美術館")
-        return VStack(alignment: .leading, spacing: 22) {
-            CrayonHeader(title: title, count: items.count, size: 28)
+        return VStack(alignment: .leading, spacing: padSizes.titleGap) {
+            CrayonHeader(title: title, count: items.count, size: padSizes.title - 4)
             if items.isEmpty {
-                HStack(spacing: 12) {
+                // In the middle of the door, not a small line under the title over a bare one.
+                VStack(spacing: Space.s) {
                     Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
-                        .resizable().scaledToFit().frame(height: 72)
+                        .resizable().scaledToFit().frame(height: padSizes.largeTiles ? 120 : 88)
                         .accessibilityHidden(true)
                     Text("收進美術館的作品，會掛在這扇門上。")
-                        .font(.fmCallout())
+                        .font(padSizes.largeTiles ? .fmBody() : .fmCallout())
                         .foregroundStyle(Palette.doorMuted)
+                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top), count: 3),
-                          alignment: .leading, spacing: Space.xl) {
+                PrintGridLayout(columns: 3) {
                     ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { i, a in
                         smallWork(a, magnet: Self.magnets[i % Self.magnets.count], placard: false)
                     }
                 }
-                museumButton.frame(maxWidth: .infinity)
+                museumButton
             }
         }
         .padding(.leading, 26)
         .padding(.trailing, 44)
-        .padding(.vertical, 30)
+        .padding(.vertical, padSizes.doorMargin)
     }
 
-    /// Headline, then the 看範例 tiles (so they sit above the counter on small phones), then the how-to with Bibi.
+    /// The empty iPad door: headline, the 看範例 tiles (their photos as tall as the door has room for), the how-to with
+    /// Bibi. (The phone hangs the same three on PhoneDoorLayout, so they fit above the counter.)
     private var emptyFridge: some View {
-        let headline = String(localized: "冰箱還空空的，拍第一張作品掛上來吧")
-        return VStack(spacing: 12) {
-            // One line when it fits (iPad); otherwise break after the first clause, so no character is left alone on
-            // the second line (UI polish 12/31: the 18 pt token moved 「來」 up and left 「吧」 alone).
-            ViewThatFits(in: .horizontal) {
-                Text(verbatim: headline).lineLimit(1)
-                Text(verbatim: CJKType.breakAfterFirstClause(headline))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .font(.fmHeadlineD)
-            .foregroundStyle(Palette.doorInk)
-            .multilineTextAlignment(.center)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: headline))
-            // Equal heights set by the text (not stretched — on iPad they used to fill the door).
-            HStack(alignment: .top, spacing: 12) {
-                SampleTile(kind: .flat) { openSample(.flat) }
-                SampleTile(kind: .craft) { openSample(.craft) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 10)
-            .id(Self.samplesAnchor)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { samplesBottom = $0 }
-            HStack(alignment: .center, spacing: 10) {
-                Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
-                    .resizable().scaledToFit().frame(height: 64)
-                    .accessibilityHidden(true)
-                // Round 4: a line per clause on phones (with full-width punctuation the second of its two lines was 2 pt
-                // too long and left 「裡。」 alone; three lines still fit beside Bibi). Japanese: as in round 3 (T6).
-                ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japanese: .wrapsKeepingQuotes)
-                    .font(.fmFootnote())
-                    .foregroundStyle(Palette.doorMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.top, 4)
+        VStack(spacing: 12) {
+            emptyHeadline
+            sampleTiles(tallest: SampleStrip.padTallest, large: padSizes.largeTiles)
+                .padding(.top, Space.m)
+            howToRow
+                .padding(.top, Space.s)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var emptyHeadline: some View {
+        let headline = String(localized: "冰箱還空空的，拍第一張作品掛上來吧")
+        // One line when it fits (iPad: also a little smaller — English left 「it up!」 alone); otherwise break after the
+        // first clause, so no character is left alone on the second line (UI polish 12/31: the 18 pt token moved 「來」 up
+        // and left 「吧」 alone).
+        return ViewThatFits(in: .horizontal) {
+            Text(verbatim: headline).lineLimit(1)
+            if pad != nil {
+                Text(verbatim: headline).font(.fmDisplay(padSizes.title * 0.84, relativeTo: .title)).lineLimit(1)
+            }
+            Text(verbatim: CJKType.breakAfterFirstClause(headline))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(pad == nil ? .fmHeadlineD : .fmDisplay(padSizes.title, relativeTo: .title))  // iPad: the door titles' size
+        .foregroundStyle(Palette.doorInk)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: headline))
+    }
+
+    /// Side by side, equally tall: their photos share the height the tiles are offered, the words below keep theirs.
+    private func sampleTiles(tallest: CGFloat = SampleStrip.tallest, large: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: large ? PadWallPlan.gap : Space.s) {
+            SampleTile(kind: .flat, tallest: tallest, large: large) { openSample(.flat) }
+            SampleTile(kind: .craft, tallest: tallest, large: large) { openSample(.craft) }
+        }
+    }
+
+    private var howToRow: some View {
+        let large = pad != nil && padSizes.largeTiles
+        return HStack(alignment: .center, spacing: large ? Space.m : pad == nil ? Space.xs : 10) {
+            Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
+                .resizable().scaledToFit().frame(height: large ? 88 : 64)
+                // Phone: without the picture's empty margin Bibi stands under the tile's edge, and the words get 12 pt more
+                // (English left 「here.」 alone on a fourth line).
+                .padding(.leading, pad == nil ? -10 : 0)
+                .accessibilityHidden(true)
+            // Round 4: between its clauses; Japanese as in round 3 (T6): a quoted name never splits across two lines.
+            ClauseText(String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。"), japanese: .wrapsKeepingQuotes)
+                .font(pad == nil ? .fmFootnote() : large ? .fmBody() : .fmCallout())
+                .foregroundStyle(Palette.doorMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: pad == nil ? .infinity : nil, alignment: .leading)  // iPad: Bibi and the words in the middle
+        }
     }
 
     // MARK: Actions
@@ -742,41 +761,89 @@ extension Bundle {
     var copyright: String { (infoDictionary?["NSHumanReadableCopyright"] as? String) ?? String(localized: "copyright.fallback") }
 }
 
-/// A finished work on the fridge door: taped print + compact crayon placard.
+/// A finished work on the fridge door: the print, hugging its artwork, over its placard (WorkCellLayout; the door or the
+/// wall it hangs on offers how tall the artwork may be).
 struct FridgeWork: View {
     let artwork: Artwork
     var processing = false
-    /// iPad home (1.4.0): big prints with the full placard, or small ones held by a fruit magnet.
-    var maxPrintHeight: CGFloat = 156
+    /// iPad home (1.4.0): big prints with a bigger placard, or small ones held by a fruit magnet.
     var compactPlacard = true
     var showsPlacard = true
     var magnet: String? = nil
-    /// The placard's height, for the phone home's fit above the counter (round 3).
-    var onPlacardHeight: ((CGFloat) -> Void)? = nil
+    /// The placard is as wide as the print, but at least this; nil (phone): at least as wide as its words (WorkCellLayout).
+    var placardLeast: CGFloat? = nil
 
-    /// Between the print and its compact placard (round 3: 12, was 14).
-    static let compactPlacardGap: CGFloat = 12
+    /// Drawings hang by tape; a craft — a photo of a thing — by a face magnet, always the same one.
+    private var holder: String? {
+        if let magnet { return magnet }
+        guard artwork.kind == .craft else { return nil }
+        let faces = ["mag-berry", "mag-cloud", "mag-lemon", "mag-tomato"]
+        return faces[Int((wobble(artwork.id, salt: 11) + 1) * 1.999)]
+    }
 
     var body: some View {
-        let card = VStack(alignment: .leading, spacing: compactPlacard ? Self.compactPlacardGap : 18) {
-            HungPrint(id: artwork.id, tilt: 2.5, magnet: magnet) {
-                ArtworkImage(artwork: artwork)
+        let card = WorkCellLayout(aspect: artwork.aspectRatio, gap: compactPlacard ? PhoneDoorPlan.placardGap : Space.m,
+                                  placardLeast: placardLeast) {
+            // Round 4: hung almost straight, with less tape: the artwork fills its paper now.
+            HungPrint(id: artwork.id, tilt: 1.2, magnet: holder, tapeWidth: compactPlacard ? 62 : 86,
+                      magnetWidth: compactPlacard ? 28 : 36) {
+                FridgeArtworkImage(artwork: artwork)
                     .aspectRatio(artwork.aspectRatio, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: maxPrintHeight)
             }
             .overlay(alignment: .bottomTrailing) {
                 if processing { ProgressView().padding(10) }
             }
-            if showsPlacard {
-                Placard(artwork: artwork, compact: compactPlacard)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onPlacardHeight?($0) }
-            }
+            if showsPlacard { Placard(onFridge: artwork, compact: compactPlacard) }
         }
         // Without a placard (small prints on the iPad home) VoiceOver still needs the artwork's name.
         if showsPlacard {
             card.accessibilityElement(children: .combine)
         } else {
             card.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: artwork.placardTitle))
+        }
+    }
+}
+
+/// The artwork on a fridge print: its thumbnail (480 px) at once. Round 4's prints are bigger than that — 561 px on a
+/// phone, 843 for a single work, 960 on an iPad, where the lines looked soft — so a decode at the print's own size takes
+/// its place when it is ready (in the background, like the museum's 大圖). Same shape: nothing moves.
+private struct FridgeArtworkImage: View {
+    let artwork: Artwork
+    @Environment(\.displayScale) private var displayScale
+    /// Measured from the print, used for nothing but the decode.
+    @State private var pixels = 0
+    @State private var sharp: Sharp?
+
+    private struct Sharp {
+        var version: Int
+        var image: UIImage
+    }
+
+    private struct Need: Equatable {
+        var version: Int
+        var pixels: Int
+    }
+
+    var body: some View {
+        let scale = displayScale
+        Group {
+            if let sharp, sharp.version == artwork.renderVersion {
+                Image(uiImage: sharp.image).resizable().scaledToFit()
+            } else {
+                ArtworkImage(artwork: artwork)
+            }
+        }
+        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0 }
+        .task(id: Need(version: artwork.renderVersion, pixels: pixels)) {
+            let version = artwork.renderVersion
+            guard pixels > 0 else { sharp = nil; return }
+            if MuseumImageLoader.shared.cached(artwork, maxPixel: pixels) == nil {
+                // The first drawing goes first; then the file (not there yet on a device iCloud is still filling).
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled, AppModel.isAlive(artwork), artwork.renderedImageData != nil else { return }
+            }
+            let image = await MuseumImageLoader.shared.image(for: artwork, maxPixel: pixels)
+            if let image, !Task.isCancelled { sharp = Sharp(version: version, image: image) }
         }
     }
 }
@@ -821,15 +888,23 @@ struct PendingCard: View {
     /// 全部收進 (shown when more than one capture is pending).
     let keepAll: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
+        // Accessibility text sizes: the little print stands over the words, which then have the whole width
+        // (「上一張／還沒收／進」 beside it).
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                                         : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        layout {
+            // Its little print hugs the artwork as well (round 4); the text keeps its place whatever the shape.
+            let photo = PrintFit.artwork(aspect: artwork.aspectRatio, width: 64, cap: 76)
             ArtworkImage(artwork: artwork)
-                .frame(width: 64, height: 76)
-                .clipped()
+                .frame(width: photo.width, height: photo.height)
                 .padding(4)
                 .background(Palette.print)
                 .rotationEffect(.degrees(-4))
                 .elevation(.printSmall)
+                .frame(width: 72)
             VStack(alignment: .leading, spacing: 4) {
                 Text(extra > 0 ? "還有 \(extra + 1) 張還沒收進" as LocalizedStringKey : "上一張還沒收進")
                     .font(.fmBody(true))
@@ -853,7 +928,7 @@ struct PendingCard: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         // Round 3 (P2-5): paper — a little lighter at the top by day, and its lower corners lift like the prints'.
@@ -965,11 +1040,15 @@ struct BackupCard: View {
 
 /// 看範例畫作 / 看範例勞作 — a cream tile with a face magnet.
 /// Round 3 (P2-4, to show the owner first): the sample photo itself as a header strip (the bundled sample drawing /
-/// craft, approved for public use 10/28 — not new art), 120 pt on iPad, 72 on iPhone; decoded once at 480 px.
+/// craft, approved for public use 10/28 — not new art), as tall as there is room for (SampleStrip: 48–112 pt on iPhone,
+/// 120–280 on iPad); decoded once (SamplePhotos).
 struct SampleTile: View {
     let kind: ArtworkKind
+    /// How tall the photo may get; it takes what the tile is offered beyond its words.
+    var tallest: CGFloat = SampleStrip.tallest
+    /// iPad: the words a size up, with the photo.
+    var large = false
     let action: () -> Void
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let photos = SamplePhotos.shared   // round 4: decoded off the main thread; until then the strip is surface2
@@ -979,7 +1058,7 @@ struct SampleTile: View {
                 if !missing {
                     // Inside the card's 1 pt edge, concentric with its 16 pt corners.
                     Rectangle().fill(Palette.surface2)
-                        .frame(height: sizeClass == .regular ? 120 : 72)
+                        .frame(minHeight: SampleStrip.least, idealHeight: SampleStrip.usual, maxHeight: tallest)
                         .frame(maxWidth: .infinity)
                         .overlay {
                             if let photo = photos.image(kind) {
@@ -993,43 +1072,57 @@ struct SampleTile: View {
                         .padding([.top, .horizontal], 1)
                         .accessibilityHidden(true)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: kind.longTitle).font(.fmHeadlineD).foregroundStyle(Palette.cardInk)
-                    // Round 3 (T6): one line when it fits, otherwise after the first clause (not 「拉／正」).
-                    ClauseText(kind == .flat ? String(localized: "找出紙張四角，拉正、修平光線")
-                                             : String(localized: "AI 去掉桌面，換上乾淨背景和陰影"))
-                        .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
-                    Spacer(minLength: 10)
-                    HStack(spacing: 4) {
-                        Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-                    }
-                    .font(.fmCaption(true))
-                    .foregroundStyle(Palette.color(for: kind))
-                    .environment(\.colorScheme, .light)
+                // As tall as the longer of the two tiles' words, so both photos end on one line, and both links.
+                ZStack(alignment: .topLeading) {
+                    words(.flat).hidden()
+                    words(.craft).hidden()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .overlay(alignment: .topLeading) { words(kind) }
                 // Chinese: 8 on the trailing side (round 4), so on a 375 pt phone 「AI 去掉桌面，換上」 still fits its line,
                 // as it did before the comma was full width.
-                .padding(EdgeInsets(top: missing ? 20 : 12, leading: 12, bottom: 12, trailing: AppLanguage.isChinese ? 8 : 12))
+                .padding(large ? Space.m : 12)
+                .padding(.trailing, AppLanguage.isChinese && !large ? -4 : 0)
+                .padding(.top, missing ? 8 : 0)
             }
             .paperCard()
             .overlay(alignment: .topTrailing) {
-                Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: 36)
-                    .offset(x: 6, y: -16)
+                Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: large ? 46 : 36)
+                    .offset(x: 6, y: large ? -20 : -16)
             }
         }
         .buttonStyle(.plain)
         .task { await photos.load(kind) }
     }
+
+    private func words(_ kind: ArtworkKind) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: kind.longTitle).font(large ? .fmTitle : .fmHeadlineD).foregroundStyle(Palette.cardInk)
+            // Round 3 (T6): one line when it fits, otherwise after the first clause (not 「拉／正」).
+            ClauseText(kind == .flat ? String(localized: "找出紙張四角，拉正、修平光線")
+                                     : String(localized: "AI 去掉桌面，換上乾淨背景和陰影"))
+                .font(large ? .fmSubhead() : .fmCaption()).foregroundStyle(Palette.cardMuted)
+            Spacer(minLength: 10)
+            HStack(spacing: 4) {
+                Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            }
+            .font(large ? .fmSubhead(true) : .fmCaption(true))
+            .foregroundStyle(Palette.color(for: kind))
+            .environment(\.colorScheme, .light)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
 }
 
-/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, ≤ 480 px) — in the background (round 4: two
+/// The bundled sample photos for the 看範例 tiles, decoded once (ImageIO, `pixels`) — in the background (round 4: two
 /// JPEGs on the main thread held up the first drawing of the empty fridge, a new parent's first screen).
 @MainActor
 @Observable
 final class SamplePhotos {
     static let shared = SamplePhotos()
+    /// What they (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
+    private static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
 
     private var images: [ArtworkKind: UIImage] = [:]
     private var missing: Set<ArtworkKind> = []
@@ -1047,10 +1140,11 @@ final class SamplePhotos {
     func load(_ kind: ArtworkKind) async {
         guard started.insert(kind).inserted else { return }
         let name = kind == .flat ? "sample-flat" : "sample-craft"
+        let pixels = Self.pixels
         let decoded = await Task.detached(priority: .userInitiated) { () -> RenderedImage? in
             guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"),
                   let data = try? Data(contentsOf: url) else { return nil }
-            return ImageMetadata.uprightThumbnail(of: data, maxPixelSize: 480).map { RenderedImage(cgImage: $0) }
+            return ImageMetadata.uprightThumbnail(of: data, maxPixelSize: pixels).map { RenderedImage(cgImage: $0) }
         }.value
         if let decoded {
             images[kind] = UIImage(cgImage: decoded.cgImage)
@@ -1179,17 +1273,36 @@ struct TipsCard: View {
 /// Photos on the left and the museum on the right.
 /// UI polish phase 2: a real worktop — a lit wooden edge with grain and a lip shadow, a soft worktop gradient, a shutter
 /// set in a groove, square keys on a base, and the cat and crayon cup standing on the counter. Same height as before.
+/// Round 4: a bar, so like the system's bars its words stop growing at the largest ordinary text size (at the
+/// accessibility sizes it took half the screen and still cut 「平面畫作」 to 「平…」); holding a key shows its name large.
 struct CounterDock: View {
     @Binding var kind: ArtworkKind
     var museumThumb: Artwork?
     var museumCount: Int
     var sessionCount: Int
+    /// The screen's (0: not known yet).
+    var width: CGFloat = 0
     let onPhotos: () -> Void
     let onShutter: () -> Void
     let onMuseum: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// On each side of the counter.
+    private static let side: CGFloat = 22
+    private static let largestText = DynamicTypeSize.xxxLarge
+
+    /// How the switch fits between the cat and the crayon cup, from the width of its words at this text size.
+    private var switchFit: (margin: CGFloat, props: Bool) {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(dynamicTypeSize, Self.largestText)))
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits)   // KindSwitch: fmBody
+        let font = UIFont(name: FMFont.bold, size: size) ?? .boldSystemFont(ofSize: size)
+        let words = ArtworkKind.allCases.map { ($0.longTitle as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }
+        return SwitchRowFit.make(width: max(width - 2 * Self.side, 0), words: words.reduce(0, +))
+    }
 
     var body: some View {
+        let fit = switchFit
         let museumImage = museumThumb.flatMap { ThumbnailCache.shared.image(for: $0) }
         // Round 3 (P2-2): on iPad bigger keys (66, icons 24), and the cat and the crayon cup close to the switch instead
         // of at the far ends of the 640 pt counter. The shutter stays 92 (it is already the centre of attention).
@@ -1199,18 +1312,23 @@ struct CounterDock: View {
             WoodEdge().frame(height: 12)
             VStack(spacing: 10) {
                 // The cat and the crayon cup live on the counter itself, beside the switch — never over the fridge
-                // door, so they can't cover artworks or placards.
+                // door, so they can't cover artworks or placards. Round 4: they leave when the switch's words need the
+                // room (SwitchRowFit).
                 HStack(alignment: .bottom, spacing: 0) {
-                    Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
-                        .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    propSpacer(regular)
-                    KindSwitch(kind: $kind)
-                    propSpacer(regular)
-                    Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
-                        .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                        .padding(.trailing, 8)
+                    if fit.props {
+                        Image("cat-peek").resizable().scaledToFit().frame(width: 52, height: 34)
+                            .background(alignment: .bottom) { ContactShadow(width: 40, height: 5) }
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                        propSpacer(regular)
+                    }
+                    KindSwitch(kind: $kind, sidePadding: fit.margin)
+                    if fit.props {
+                        propSpacer(regular)
+                        Image("prop-crayons").resizable().scaledToFit().frame(width: 22, height: 36)
+                            .background(alignment: .bottom) { ContactShadow(width: 18, height: 4) }
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                            .padding(.trailing, 8)
+                    }
                 }
                 HStack(alignment: .center) {
                     SideButton(title: String(localized: "相簿"), action: onPhotos) {
@@ -1246,7 +1364,7 @@ struct CounterDock: View {
             // iPad: the buttons stay within reach of each other instead of sitting in the far corners.
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 22)
+            .padding(.horizontal, Self.side)
             .padding(.top, 8)   // round 3: 8 (was 12), with the phone home's other tightenings
             .padding(.bottom, 4)
             .background(
@@ -1262,6 +1380,7 @@ struct CounterDock: View {
                     .accessibilityHidden(true)
             }
         }
+        .dynamicTypeSize(...Self.largestText)
         .overlay(alignment: .top) {
             // Round 3 (P1-9): the counter stands in front of the fridge — a faint shade on whatever passes just above
             // its edge, instead of a hard cut.
@@ -1359,12 +1478,13 @@ struct SideButton<Icon: View>: View {
         .buttonStyle(KeyPressStyle(title: title, regular: regular))
         .hoverEffect(.lift)  // iPad pointer
         .accessibilityLabel(Text(verbatim: title))
+        .accessibilityShowsLargeContentViewer { Text(verbatim: title) }
     }
 }
 
 /// The counter's square keys (round 3, P1-5): pressed, the face sinks 1.5 pt into its base (which stays), the key
 /// shrinks to 97 % and darkens a touch (easeOut 0.12). Reduce Motion: it only darkens. The name sits under the key
-/// (iPad: `fmFootnote`, wrapping rather than truncating).
+/// (iPad: `fmFootnote`), on one line.
 private struct KeyPressStyle: ButtonStyle {
     let title: String
     let regular: Bool
@@ -1385,8 +1505,8 @@ private struct KeyPressStyle: ButtonStyle {
             Text(verbatim: title)
                 .font(regular ? .fmFootnote(true) : .fmCaption(true))
                 .foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)   // at the largest text size 「Museum」 broke into 「Museu／m」
         }
         .frame(width: regular ? 84 : 72)
         .contentShape(Rectangle())
