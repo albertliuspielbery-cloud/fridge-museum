@@ -14,7 +14,7 @@ on:
       mac:
         description: 'macOS 機器（系統版本不同，Vision 的分數可能不同）'
         default: 'macos-26'
-  push:          # TEMPORARY: one last check on the branch, removed before merging
+  push:          # TEMPORARY: the last check on the branch (the final code), removed before merging
     branches: ['fix/kind-labels']
     paths: ['.github/workflows/kind-eval.yml']
 

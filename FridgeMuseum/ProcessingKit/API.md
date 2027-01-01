@@ -438,8 +438,8 @@ bytes + a JSON, system share sheet).
 fix/kind-labels (the check without depth; `KindLabelTests`, `tools/kind_port/check_labels.py`, numbers from
 `tools/kind_eval`):
 - `VisionPaths.imageLabels`: `VNClassifyImageRequest`, revision pinned to 2 (1 303 labels), on the same upright 640 px copy
-  as the foreground mask; part of iOS, on the device, nothing stored or sent. nil in the Simulator (it makes labels up)
-  and when the request fails: `imageCues(labels: nil)` is exactly the check as it was.
+  as the foreground mask; part of iOS, on the device, nothing stored or sent. nil in the Simulator (it makes labels up),
+  when the request fails or a later iOS no longer has revision 2: `imageCues(labels: nil)` is exactly the check as it was.
 - `KindLabels.craft` = the best of toy, origami, statue, jack_o_lantern, pumpkin, easter_egg, christmas_decoration,
   gingerbread, snowman; `.flat` = the best of illustrations, painting, graffiti, document. Labels are a tree (a parent
   scores at least as high as its children): toy covers blocks, stuffed_animals, figurine, doll, puppet, diorama…,
@@ -454,10 +454,11 @@ fix/kind-labels (the check without depth; `KindLabelTests`, `tools/kind_port/che
 - Craft capture: `showsObject` → no question; else `sheetOnly` as before, or `clearlyPicture` (flat ≥ 0.5 and > 2 × craft)
   → ask flat (`pictureLabels`), with or without an outline.
 - Confidence stays 0.6: always a question, never a switch. Depth goes first (`needsImageCues`, `combine`) as before.
-- Cost: one classification per capture, after the first preview, on the processor actor: 60 ms median (p95 90–110) on a CI
-  Mac without a Neural Engine (the foreground mask it runs beside: 215–235 ms); on a phone probably 10–40 ms, the first
-  one of a launch more (model load) — not measured on a device yet: the scores card prints it ("labels craft 0.88 flat
-  0.03 · 21 ms · …").
+- Cost: one classification per capture, on the processor actor, after the first preview — before it only where the flat
+  render waits for the cues anyway (depth rejected the outline and has no verdict: `renderDetection`). 60 ms median (p95
+  90–110) on a CI Mac without a Neural Engine (the foreground mask it runs beside: 215–235 ms); on a phone probably
+  10–40 ms, the first one of a launch more (model load) — not measured on a device yet: the scores card prints it
+  ("labels craft 0.88 flat 0.03 · 21 ms · …").
 - Scores card and capture.json: `KindScores.labels` (the best 15, plus the ones the decision uses) and
   `labelMilliseconds`; with the test tools on, `withAllCues` fills in labels and foreground also where the answer didn't
   need them.
