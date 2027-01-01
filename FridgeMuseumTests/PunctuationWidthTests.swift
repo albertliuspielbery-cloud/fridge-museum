@@ -66,10 +66,11 @@ struct PunctuationWidthTests {
             (Text("一次買斷，不是訂閱。支援「家人共享」。"), "一次買斷，不是訂閱。支援「家人共享」。"),
         ]
         for sample in samples {
-            let key = width(sample.key)
-            let string = width(Text(verbatim: sample.string))
-            #expect(abs(string - CGFloat(sample.string.count) * 20) < 1, "\(name) String \(sample.string): \(string)")
-            #expect(abs(key - string) < 1, "\(name) key: \(key), String: \(string) (\(sample.string))")
+            let key = width(sample.key).rounded()
+            let string = width(Text(verbatim: sample.string)).rounded()
+            let expected = CGFloat(sample.string.count) * 20
+            #expect(string == expected, "\(name): \(sample.string)")
+            #expect(key == string, "\(name): \(sample.string)")
         }
     }
 }
