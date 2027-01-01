@@ -37,7 +37,8 @@ P = dict(
     shift=3,             # px from the line that still count as "under it" (sheets held in the air are bent)
     chroma=11.0, darker=0.55, brighter=0.35,      # same paint / paper
     keep=0.8,            # pieces under this much of a side: never touched
-    bad=0.6,             # … nor a side with this quality: only what is clearly not on an edge is replaced
+    bad=0.6,             # … nor a side with this quality: only what is clearly not on an edge is replaced; a side that
+                         # stays below it makes the outline "unsure"
     gain=0.3,            # the new side's quality − the old one's, at least
     veto=0.25,           # neighbours that agree less than this reject a line …
     vetoBeyond=0.35,     # … unless what lies beyond it is clearly not paper
@@ -45,7 +46,6 @@ P = dict(
     range=0.3, angle=32.0,
     hinge=12,            # px a good end may still move while the side turns about it
     accept=0.0,          # score of an accepted candidate (see `score`)
-    unsure=0.45,         # quality of a side below which the outline is marked unsure
 )
 # score = WEIGHTS · (1, new quality, old quality, paper beyond, neighbours, proportions, distance): logistic fit on the
 # app's own outlines (Vision on a Mac, paper-eval) of 1200 scenes
@@ -454,9 +454,12 @@ def candidates(pl, q, k, ev, col, hints=()):
         lines += [(wide, v) for end, t in ((0, ev[pr].trusted), (1, ev[nx].trusted)) if t for v in turned(wide, col, end)]
         lines += [(wide, v) for v in told if abs(v[0]) + abs(v[1]) > 8]
     prop0 = proportions(q, w, h)
-    out = []
+    out, tried = [], []
     for st, (da, db) in lines:
         x, y = polish(st, da, db)
+        if any(abs(x - i) + abs(y - j) < 0.5 for i, j in tried):
+            continue                     # two starting lines ended on the same edge
+        tried.append((x, y))
         na, nb = a + st.n * x, b + st.n * y
         ca = D.line_intersection(na, nb, q[pr], q[k])
         cb = D.line_intersection(na, nb, q[nx], q[op])
@@ -596,7 +599,7 @@ def refit(quad, pl, hints=(), debug=None):
         changed.append(best[0])
         q = settle(pl, best[2], best[0], col)
         ev, col = measure(pl, q)
-    unsure = any(e.measured and e.quality < P["unsure"] for e in ev)
+    unsure = any(e.measured and e.quality < P["bad"] for e in ev)
     if debug is not None:
         debug.update(first=first, last=ev, tried=tried, colours=col)
     return (D.normalize(q, w, h, 1) if changed else quad), changed, unsure

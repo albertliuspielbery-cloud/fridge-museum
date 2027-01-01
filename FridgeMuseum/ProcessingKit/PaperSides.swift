@@ -2,20 +2,23 @@ import Foundation
 
 /// fix/paper-hand: checks a found paper outline side by side and refits a side that does not lie on the sheet's edge.
 ///
-/// With the sheet in one hand, Vision's document outline is often right on three sides and wrong on one — a corner on
-/// the wrist (that side leaves the sheet) or a side cutting through the drawing — with full confidence.
+/// With the sheet in one hand, Vision's document outline is often right on three corners and wrong on one — it slid onto
+/// the wrist (that side leaves the sheet) or into the drawing (the side cuts through it) — with full confidence.
 ///
 /// 1. Every side is unrolled (`Strip`: 48 scanlines on the 360 px planes). An edge *piece* is a step that runs along the
 ///    side over ±3 scanlines with one sign and is a narrow local maximum. A side's `quality`: the share of it with a
 ///    piece under it (paper inside, something else or a clear step outside), averaged with its longest unbroken run.
-/// 2. A side with pieces under ≥ 80 % of its length is never touched, so a good outline stays bit for bit what it was.
-/// 3. Otherwise the pieces around it vote for straight lines up to 30 % of its length / 32° away. Each candidate is
-///    scored by its own quality, the old side's, whether the area swept over is paper (moving out) or is not (moving in),
-///    whether the neighbours' edges run exactly to the new corners, its distance and the sheet's proportions.
-/// 4. The best candidate over all sides replaces its side when its score is ≥ `accept`; then everything is checked again
-///    (at most once per side). A hand hides part of an edge: the rest of it still gives the line.
+/// 2. A side with pieces under ≥ 80 % of its length, or of quality ≥ 0.6, is never touched, so a good outline stays bit
+///    for bit what it was.
+/// 3. Otherwise straight lines are collected: the pieces' own votes up to 30 % of the side's length / 32° away, lines
+///    through a good corner turned by up to 42° (the other corner may be far off, on an arm), and the matching sides of
+///    the other detectors' outlines (`hints`). Each is scored by its own quality, the old side's, whether what lies
+///    beyond it still is paper (a line of text, a drawn frame, a shadow's edge), whether the neighbours' edges run
+///    exactly to the new corners, its distance and the sheet's proportions.
+/// 4. The best line over all sides replaces its side when it is clearly better (`Candidate.isAcceptable`); then
+///    everything is checked again (at most once per side). A hand hides part of an edge: the rest still gives the line.
 ///
-/// Pure and deterministic. Reference with the same steps and numbers: tools/paper_port/sides.py (its evaluation:
+/// Pure and deterministic. Reference with the same steps and numbers: tools/paper_port/sides.py (before / after table:
 /// tools/paper_port/evaluate.py).
 enum PaperSides {
     typealias P = SIMD2<Double>
@@ -25,7 +28,7 @@ enum PaperSides {
         var quad: Quad
         /// Replaced sides in the order they were replaced (0 top, 1 right, 2 bottom, 3 left).
         var changed: [Int] = []
-        /// A side still has hardly any edge under it (and nothing better was found): the corners may be off.
+        /// A side is still not on an edge (nothing clearly better was found): the corners may be off.
         var isUnsure = false
         /// Quality of each side before / after; -1: on the frame's edge, not measured.
         var before: [Double] = []
@@ -43,6 +46,8 @@ enum PaperSides {
     static let margin = 6, near = 9
     static let checkSlopes: [Double] = [-0.12, -0.06, 0, 0.06, 0.12]
     static let voteSlopes = 6
+    /// A side turned about its good end: ± steps of 0.1 (42°); px that end may still move.
+    static let turnSlopes = 9, hinge = 12
 
     /// Smallest step of a piece (sum of the three channels; a shadowless white-on-white paper edge ≈ 5–9).
     static let minStep = 3.0
@@ -54,16 +59,21 @@ enum PaperSides {
     static let chroma = 11.0, darker = 0.55, brighter = 0.35
     /// Pieces under this much of a side: never touched / trusted as a neighbour / teaches the colours.
     static let keep = 0.8, trusted = 0.6, teach = 0.5
+    /// Nor is a side of this quality touched: only what clearly is not on an edge. A side that stays below it makes the
+    /// outline unsure.
+    static let bad = 0.6
     /// A side with fewer visible scanlines lies on the frame's edge.
     static let visibleShare = 0.3
     /// Search: share of the longer neighbouring length (and of the image's long edge), degrees.
     static let range = 0.3, angle = 32.0
-    static let accept = 0.0
-    static let unsureQuality = 0.45
-    /// Score = constant + Σ weight × (new quality, old quality, swept area, neighbours, distance, proportions).
-    static let scoreConstant = -0.77
-    static let weightNew = 0.70, weightOld = -0.50, weightSwept = 0.48, weightNeighbours = 0.22
-    static let weightDistance = -0.33, weightProportions = 0.19
+    /// A line is taken when its score is ≥ `accept`, its quality `gain` above the old side's, and not when the neighbours
+    /// agree with it less than `veto` while more than `vetoBeyond` of what lies behind it still looks like paper.
+    static let accept = 0.0, gain = 0.3, veto = 0.25, vetoBeyond = 0.35
+    /// Score = constant + Σ weight × (new quality, old quality, paper beyond, neighbours, proportions, distance): logistic
+    /// fit on the outlines Vision really gives for 1200 synthetic photos (tools/paper_port, paper-eval on a Mac runner).
+    static let scoreConstant = -0.41
+    static let weightNew = 0.73, weightOld = -0.36, weightBeyond = -0.42, weightNeighbours = 0.09
+    static let weightProportions = 0.13, weightDistance = -0.155
 
     @inline(__always) static func along(_ j: Int) -> Double {
         low + (high - low) * (Double(j) + 0.5) / Double(scanlines)
@@ -72,6 +82,14 @@ enum PaperSides {
     @inline(__always) static func ramp(_ x: Double, _ a: Double, _ b: Double) -> Double { ((x - a) / (b - a)).clamped(0, 1) }
     @inline(__always) static func size(_ c: Colour) -> Double { abs(c.x) + abs(c.y) + abs(c.z) }
     @inline(__always) static func dist(_ a: P, _ b: P) -> Double { PaperDetector.dist(a, b) }
+
+    /// Unit normal of a → b that points away from `centre`.
+    static func outwards(_ a: P, _ b: P, _ centre: P) -> P {
+        var n = P(b.y - a.y, a.x - b.x)
+        let length = dist(n, .zero)
+        n /= (length > 0 ? length : 1)
+        return (((a + b) / 2 - centre) * n).sum() < 0 ? -n : n
+    }
 
     /// ImageOps.feature in Double: brightness and two chroma axes scaled up in the dark.
     @inline(__always) static func feature(_ c: Colour) -> Colour {
@@ -83,21 +101,24 @@ enum PaperSides {
 
     // MARK: Entry point
 
-    /// `quad`: TL, TR, BR, BL normalized; `planes`: of the 360 px detection image.
-    static func refit(_ quad: Quad, planes: PaperDetector.Planes) -> Result {
+    /// `quad`: TL, TR, BR, BL normalized; `planes`: of the 360 px detection image; `hints`: the other detectors' outlines
+    /// (each of their sides is only one more line to try).
+    static func refit(_ quad: Quad, planes: PaperDetector.Planes, hints: [Quad] = []) -> Result {
         let w = planes.w, h = planes.h
         guard w > 8, h > 8, quad.isConvex else { return Result(quad: quad) }
-        var q = quad.points.map { P($0.x * Double(w), $0.y * Double(h)) }
+        func pixels(_ quad: Quad) -> [P] { quad.points.map { P($0.x * Double(w), $0.y * Double(h)) } }
+        var q = pixels(quad)
+        let told = hints.filter(\.isConvex).map(pixels)
         let area0 = PaperDetector.polyArea(q)
         var (sides, colours) = measure(q, planes)
         var result = Result(quad: quad)
         result.before = sides.map { $0.isMeasured ? $0.quality : -1 }
         while result.changed.count < 4, colours.paper != nil {
             var best: (side: Int, candidate: Candidate, quad: [P])?
-            for k in 0..<4 where !result.changed.contains(k) && sides[k].isMeasured && sides[k].share < keep {
-                var found = candidates(q, k, sides, colours, planes)
+            for k in 0..<4 where !result.changed.contains(k) && sides[k].isMeasured && sides[k].share < keep && sides[k].quality < bad {
+                var found = candidates(q, k, sides, colours, planes, told)
                 if let border = frameLine(q, k, sides, colours, planes) { found.append(border) }
-                for c in found where c.score >= accept && (best == nil || c.score > best!.candidate.score) {
+                for c in found where c.isAcceptable && (best == nil || c.score > best!.candidate.score) {
                     var nq = q
                     nq[k] = c.corners.0
                     nq[(k + 1) % 4] = c.corners.1
@@ -111,7 +132,7 @@ enum PaperSides {
             (sides, colours) = measure(q, planes)
         }
         result.after = sides.map { $0.isMeasured ? $0.quality : -1 }
-        result.isUnsure = sides.contains { $0.isMeasured && $0.quality < unsureQuality }
+        result.isUnsure = sides.contains { $0.isMeasured && $0.quality < bad }
         if !result.changed.isEmpty { result.quad = PaperDetector.normalize(q, w, h, shrink: 1) }
         return result
     }
@@ -144,11 +165,7 @@ enum PaperSides {
             self.a = a
             self.b = b
             self.reach = reach
-            var nrm = P(b.y - a.y, a.x - b.x)
-            let ln = PaperSides.dist(nrm, .zero)
-            nrm /= (ln > 0 ? ln : 1)
-            if (((a + b) / 2 - centre) * nrm).sum() < 0 { nrm = -nrm }
-            let outwards = nrm
+            let outwards = PaperSides.outwards(a, b, centre)
             n = outwards
             length = PaperSides.dist(a, b)
             spacing = length * (PaperSides.high - PaperSides.low) / Double(PaperSides.scanlines)
@@ -388,13 +405,15 @@ enum PaperSides {
         /// false: (mostly) on the frame's edge.
         var isMeasured: Bool
         var isTrusted: Bool { isMeasured && share >= PaperSides.trusted }
-        /// Per scanline: a piece with paper inside (0…1), and is it visible.
+        /// Per scanline: a piece under it, a piece with paper inside (0…1), and is it visible.
+        var on: [Bool]
         var paperEdge: [Double]
         var visible: [Bool]
 
         init(_ s: Strip, _ c: Strip.Check, _ colours: Colours) {
             let N = PaperSides.scanlines
             share = c.share
+            on = c.on
             visible = c.visible
             isMeasured = Double(c.visibleCount) >= PaperSides.visibleShare * Double(N)
             paperEdge = [Double](repeating: 0, count: N)
@@ -437,22 +456,27 @@ enum PaperSides {
         /// The side's two new corners (px).
         var corners: (P, P)
         var new: Double, old: Double
-        var swept: Double?, neighbours: Double?
+        var beyond: Double?, neighbours: Double?
         var distance: Double, proportions: Double
 
-        init(corners: (P, P), new: Double, old: Double, swept: Double?, neighbours: Double?, distance: Double,
+        init(corners: (P, P), new: Double, old: Double, beyond: Double?, neighbours: Double?, distance: Double,
              proportions: Double) {
             self.corners = corners
             self.new = new
             self.old = old
-            self.swept = swept
+            self.beyond = beyond
             self.neighbours = neighbours
             self.distance = distance
             self.proportions = proportions
             var s: Double = PaperSides.scoreConstant + PaperSides.weightNew * new + PaperSides.weightOld * old
-            s += PaperSides.weightSwept * (swept ?? 0.5) + PaperSides.weightNeighbours * (neighbours ?? 0.5)
-            s += PaperSides.weightDistance * distance + PaperSides.weightProportions * proportions
+            s += PaperSides.weightBeyond * (beyond ?? 0.3) + PaperSides.weightNeighbours * (neighbours ?? 0.5)
+            s += PaperSides.weightProportions * proportions + PaperSides.weightDistance * distance
             score = s
+        }
+
+        var isAcceptable: Bool {
+            score >= PaperSides.accept && new - old >= PaperSides.gain
+                && !((neighbours ?? 0.5) < PaperSides.veto && (beyond ?? 0.3) > PaperSides.vetoBeyond)
         }
     }
 
@@ -464,92 +488,166 @@ enum PaperSides {
     }
 
     /// Scored lines for side k (q[k] → q[k+1]).
-    static func candidates(_ q: [P], _ k: Int, _ sides: [Evidence], _ colours: Colours, _ pl: PaperDetector.Planes) -> [Candidate] {
+    static func candidates(_ q: [P], _ k: Int, _ sides: [Evidence], _ colours: Colours, _ pl: PaperDetector.Planes,
+                           _ hints: [[P]]) -> [Candidate] {
         guard let paper = colours.paper else { return [] }
         let L = Double(max(pl.w, pl.h)), c = q.reduce(P.zero, +) / 4
         let prev = (k + 3) % 4, next = (k + 1) % 4, far = (k + 2) % 4
         let a = q[k], b = q[next]
         let R = iround(min(range * L, max(10, range * max(dist(a, b), dist(q[next], q[far])))))
         let s = Strip(pl, a, b, centre: c, reach: R)
-        let here = proportions(q, pl.w, pl.h)
-        let like = likeness(s, paper, colours.back)
-        var out: [Candidate] = []
-        for v in vote(s, paper, colours) {
-            let (x, y) = polish(s, v.0, v.1)
+        var lines = vote(s, paper, colours).map { (strip: s, line: $0) }
+        let told = hintLines(s, hints)
+        if !told.isEmpty || sides[prev].isTrusted || sides[next].isTrusted {
+            let reach = Int(((Double(turnSlopes) + 0.5) * 0.1 * s.length).rounded(.up)) + hinge
+            let wide = Strip(pl, a, b, centre: c, reach: reach)
+            if sides[prev].isTrusted { lines += turned(wide, aboutEnd: false, paper, colours).map { (wide, $0) } }
+            if sides[next].isTrusted { lines += turned(wide, aboutEnd: true, paper, colours).map { (wide, $0) } }
+            lines += told.filter { abs($0.0) + abs($0.1) > 8 }.map { (wide, $0) }
+        }
+        let here = proportions(q, pl.w, pl.h), limit = max(2.2 * Double(R), s.length)
+        var out: [Candidate] = [], tried: [(Double, Double)] = []
+        for (strip, line) in lines {
+            let (x, y) = polish(strip, line.0, line.1)
+            // two starting lines often end on the same edge
+            guard !tried.contains(where: { abs(x - $0.0) + abs(y - $0.1) < 0.5 }) else { continue }
+            tried.append((x, y))
             let na = a + s.n * x, nb = b + s.n * y
             guard let ca = PaperDetector.lineIntersection(na, nb, q[prev], q[k]),
                   let cb = PaperDetector.lineIntersection(na, nb, q[next], q[far]),
-                  dist(ca, a) <= 2.2 * Double(R), dist(cb, b) <= 2.2 * Double(R), dist(ca, cb) >= 20 else { continue }
+                  dist(ca, a) <= limit, dist(cb, b) <= limit, dist(ca, cb) >= 20,
+                  // the neighbours keep their direction and ≥ 40 % of their length (not the sheet's other side)
+                  ((ca - q[prev]) * (a - q[prev])).sum() >= 0.4 * ((a - q[prev]) * (a - q[prev])).sum(),
+                  ((cb - q[far]) * (b - q[far])).sum() >= 0.4 * ((b - q[far]) * (b - q[far])).sum() else { continue }
             let t = Strip(pl, ca, cb, centre: c, reach: near)
             let e = Evidence(t, t.check(), colours)
-            guard e.isMeasured, e.good >= 0.45 else { continue }
+            guard e.isMeasured, e.good >= 0.45, e.quality - sides[k].quality >= gain else { continue }
             var nq = q
             nq[k] = ca
             nq[next] = cb
-            out.append(Candidate(corners: (ca, cb), new: e.quality, old: sides[k].quality, swept: swept(s, like, x, y),
+            out.append(Candidate(corners: (ca, cb), new: e.quality, old: sides[k].quality, beyond: beyond(t, e, paper, colours.back),
                                  neighbours: neighbours(q, k, ca, cb, c, sides, colours, pl),
                                  distance: (abs(x) + abs(y)) / 2 / Double(R), proportions: proportions(nq, pl.w, pl.h) - here))
         }
         return out
     }
 
-    /// The pieces' votes for lines (px moved outwards at a and at b): the most voted first, > 6 px apart, at most 8.
-    static func vote(_ s: Strip, _ paper: Palette, _ colours: Colours) -> [(Double, Double)] {
-        let N = scanlines, R = s.reach, C = 2 * R + 1, W = s.width, i0 = s.i0
-        var weight = [Double](repeating: 0, count: N * C)
-        for j in 0..<N {
-            for o in 0..<C {
-                let k = j * W + i0 - R + o
-                let f = feature(s.inner[k])
-                weight[j * C + o] = colours.inside(f, min(paper.distance(f), paper.distance(feature(s.colour[k - 5]))))
-            }
-        }
-        // one map per direction: full votes ±1 px around a piece, 0.6 at ±2 px
-        var maps = [[Double]]()
-        for t in -voteSlopes...voteSlopes {
-            let p = s.pieces(slope: Double(t) * 0.1) { _ in (i0 - R)...(i0 + R) }
-            var map = [Double](repeating: 0, count: N * C)
-            for j in 0..<N {
-                for o in 0..<C where p.edge(j, i0 - R + o) {
-                    let v = weight[j * C + o]
-                    for d in -2...2 where o + d >= 0 && o + d < C {
-                        let u = abs(d) == 2 ? 0.6 * v : v
-                        if u > map[j * C + o + d] { map[j * C + o + d] = u }
-                    }
+    /// The pieces along one direction as votes, per scanline and column of the strip: full within ±1 px of a piece, 0.6 at
+    /// ±2 px, each weighted by how well what lies inside of it fits the sheet (looked up once per cell: `known`, −1 = not
+    /// yet).
+    static func votes(_ s: Strip, slope: Double, _ paper: Palette, _ colours: Colours, known: inout [Double],
+                      columns: (Int) -> ClosedRange<Int>) -> [Double] {
+        let W = s.width
+        let p = s.pieces(slope: slope, columns: columns)
+        var map = [Double](repeating: 0, count: scanlines * W)
+        for j in 0..<scanlines {
+            for i in columns(j) where p.edge(j, i) {
+                let k = j * W + i
+                if known[k] < 0 {
+                    let f = feature(s.inner[k]), deeper = i >= 5 ? feature(s.colour[k - 5]) : .zero
+                    known[k] = colours.inside(f, min(paper.distance(f), paper.distance(deeper)))
+                }
+                let v = known[k]
+                for d in -2...2 where i + d >= 0 && i + d < W {
+                    map[k + d] = max(map[k + d], abs(d) == 2 ? 0.6 * v : v)
                 }
             }
-            maps.append(map)
         }
-        var visible = [Bool](repeating: false, count: N * C)
-        for j in 0..<N { for o in 0..<C { visible[j * C + o] = s.ok[j * W + i0 - R + o] } }
+        return map
+    }
+
+    struct Line {
+        var da: Double, db: Double, score: Double
+    }
+
+    /// The most voted lines first, > 6 px apart.
+    static func strongest(_ all: [Line], _ count: Int) -> [(Double, Double)] {
+        var lines = all.filter { $0.score >= 0.35 }, out: [(Double, Double)] = []
+        while out.count < count {
+            var best = -1
+            for (i, l) in lines.enumerated() where l.score > 0 && (best < 0 || l.score > lines[best].score) { best = i }
+            guard best >= 0 else { break }
+            let b = lines[best]
+            out.append((b.da, b.db))
+            for i in lines.indices where abs(lines[i].da - b.da) + abs(lines[i].db - b.db) <= 6 { lines[i].score = 0 }
+        }
+        return out
+    }
+
+    /// The pieces' votes for lines (px moved outwards at a and at b), at most 8.
+    static func vote(_ s: Strip, _ paper: Palette, _ colours: Colours) -> [(Double, Double)] {
+        let N = scanlines, R = s.reach, W = s.width, i0 = s.i0
+        var known = [Double](repeating: -1, count: N * W)
+        let maps = (-voteSlopes...voteSlopes).map { t in
+            votes(s, slope: Double(t) * 0.1, paper, colours, known: &known) { _ in (i0 - R)...(i0 + R) }
+        }
         let u = (0..<N).map { along($0) }
         let stride = R > 30 ? 2 : 1, limit = tan(angle * Double.pi / 180)
-        var lines: [(da: Int, db: Int, score: Double)] = []
+        var lines: [Line] = []
         for da in Swift.stride(from: -(R / stride) * stride, through: R, by: stride) {
             for db in Swift.stride(from: -(R / stride) * stride, through: R, by: stride) {
                 let k = Double(db - da) / s.length
                 guard abs(k) <= limit else { continue }
                 let t = iround(k / 0.1).clamped(-voteSlopes, voteSlopes) + voteSlopes
-                let score: Double = maps[t].withUnsafeBufferPointer { map in
-                    var votes = 0.0, seen = 0
+                var sum = 0.0, seen = 0
+                maps[t].withUnsafeBufferPointer { map in
                     for j in 0..<N {
-                        let o = iround(Double(da) + Double(db - da) * u[j]) + R
-                        votes += map[j * C + o]
-                        if visible[j * C + o] { seen += 1 }
+                        let i = j * W + iround(Double(da) + Double(db - da) * u[j]) + i0
+                        sum += map[i]
+                        if s.ok[i] { seen += 1 }
                     }
-                    return Double(seen) >= 0.35 * Double(N) ? votes / max(Double(seen), 0.6 * Double(N)) : 0
                 }
-                if score >= 0.35 { lines.append((da, db, score)) }
+                guard Double(seen) >= 0.35 * Double(N) else { continue }
+                lines.append(Line(da: Double(da), db: Double(db), score: sum / max(Double(seen), 0.6 * Double(N))))
             }
         }
+        return strongest(lines, 8)
+    }
+
+    /// The same for a side with a good corner (`aboutEnd`: b, else a): lines through it (± `hinge` px), turned by up to 42°,
+    /// at most 4.
+    static func turned(_ s: Strip, aboutEnd: Bool, _ paper: Palette, _ colours: Colours) -> [(Double, Double)] {
+        let N = scanlines, W = s.width, i0 = s.i0
+        let v = (0..<N).map { aboutEnd ? 1 - along($0) : along($0) }        // 0 at the good corner
+        var known = [Double](repeating: -1, count: N * W)
+        var lines: [Line] = []
+        for t in -turnSlopes...turnSlopes {
+            let slopes = [-1.0, 0, 1].map { Double(t) * 0.1 + $0 / 30 }
+            let map = votes(s, slope: Double(aboutEnd ? -t : t) * 0.1, paper, colours, known: &known) { j in
+                let lo = iround(Double(-hinge) + slopes[0] * s.length * v[j]) + i0 - 2
+                let hi = iround(Double(hinge) + slopes[2] * s.length * v[j]) + i0 + 2
+                return lo.clamped(0, W - 1)...hi.clamped(0, W - 1)
+            }
+            for k in slopes {
+                for d in Swift.stride(from: -hinge, through: hinge, by: 2) {
+                    var sum = 0.0, seen = 0
+                    for j in 0..<N {
+                        let i = iround(Double(d) + k * s.length * v[j]) + i0
+                        guard i >= 3, i < W - 3 else { continue }
+                        sum += map[j * W + i]
+                        if s.ok[j * W + i] { seen += 1 }
+                    }
+                    guard Double(seen) >= 0.35 * Double(N) else { continue }
+                    lines.append(Line(da: Double(d), db: Double(d) + k * s.length, score: sum / max(Double(seen), 0.6 * Double(N))))
+                }
+            }
+        }
+        return strongest(lines, 4).map { aboutEnd ? ($0.1, $0.0) : $0 }
+    }
+
+    /// The sides of the other detectors' outlines that face the same way (≤ 45° off), at most one side length away.
+    static func hintLines(_ s: Strip, _ hints: [[P]]) -> [(Double, Double)] {
         var out: [(Double, Double)] = []
-        while out.count < 8 {
-            var best = -1
-            for (i, l) in lines.enumerated() where l.score > 0 && (best < 0 || l.score > lines[best].score) { best = i }
-            guard best >= 0 else { break }
-            let b = lines[best]
-            out.append((Double(b.da), Double(b.db)))
-            for i in lines.indices where abs(lines[i].da - b.da) + abs(lines[i].db - b.db) <= 6 { lines[i].score = 0 }
+        for q in hints {
+            let centre = q.reduce(P.zero, +) / 4
+            for i in 0..<4 {
+                let p = q[i], r = q[(i + 1) % 4]
+                guard (outwards(p, r, centre) * s.n).sum() >= 0.7,
+                      let x = PaperDetector.lineIntersection(p, r, s.a, s.a + s.n),
+                      let y = PaperDetector.lineIntersection(p, r, s.b, s.b + s.n) else { continue }
+                let da = ((x - s.a) * s.n).sum(), db = ((y - s.b) * s.n).sum()
+                if abs(db - da) <= s.length, max(abs(da), abs(db)) <= s.length { out.append((da, db)) }
+            }
         }
         return out
     }
@@ -625,18 +723,29 @@ enum PaperSides {
         return abs(height) < 1 ? 0 : height.clamped(-8, 8)
     }
 
-    /// Per cell of a strip: 1 = paper, 0 = background, in between when it could be both or is neither.
-    static func likeness(_ s: Strip, _ paper: Palette, _ back: Palette?) -> [Double] {
-        s.colour.map { c in
-            let f = feature(c)
-            let p = paper.distance(f) < 1, b = (back?.distance(f) ?? 1e9) < 1
-            return p ? (b ? 0.5 : 1) : (b ? 0 : 0.25)
+    /// 1 = paper, 0 = background, in between when it could be both or is neither.
+    static func likeness(_ c: Colour, _ paper: Palette, _ back: Palette?) -> Double {
+        let f = feature(c)
+        let p = paper.distance(f) < 1, b = (back?.distance(f) ?? 1e9) < 1
+        return p ? (b ? 0.5 : 1) : (b ? 0 : 0.25)
+    }
+
+    /// 0…1: how much the strip 7–11 px outside a line still looks like paper (a line of text, a drawn frame, a crease, the
+    /// edge of a shadow: the sheet goes on behind it). nil: not visible.
+    static func beyond(_ s: Strip, _ e: Evidence, _ paper: Palette, _ back: Palette?) -> Double? {
+        var sum = 0.0, n = 0
+        for j in 0..<scanlines where e.on[j] {
+            for o in [7, 9, 11] where s.inFrame[j * s.width + s.i0 + o] {
+                sum += likeness(s.colour[j * s.width + s.i0 + o], paper, back)
+                n += 1
+            }
         }
+        return n >= 12 ? sum / Double(n) : nil
     }
 
     /// 0…1: the area between the old side and the new line looks as it should — paper where the line moves out, not paper
     /// where it moves in. nil: hardly any area.
-    static func swept(_ s: Strip, _ like: [Double], _ da: Double, _ db: Double) -> Double? {
+    static func swept(_ s: Strip, _ paper: Palette, _ back: Palette?, _ da: Double, _ db: Double) -> Double? {
         var good = 0.0, total = 0.0
         for j in 0..<scanlines {
             let o = da + (db - da) * along(j)
@@ -646,8 +755,9 @@ enum PaperSides {
             for x in from...to {
                 let i = s.i0 + x
                 guard i >= 0, i < s.width, s.inFrame[j * s.width + i] else { continue }
+                let like = likeness(s.colour[j * s.width + i], paper, back)
                 total += 1
-                good += o > 0 ? like[j * s.width + i] : 1 - like[j * s.width + i]
+                good += o > 0 ? like : 1 - like
             }
         }
         return total >= 12 ? good / total : nil
@@ -702,10 +812,7 @@ enum PaperSides {
         let w = Double(pl.w), h = Double(pl.h), c = q.reduce(P.zero, +) / 4
         let prev = (k + 3) % 4, next = (k + 1) % 4, far = (k + 2) % 4
         let a = q[k], b = q[next]
-        var n = P(b.y - a.y, a.x - b.x)
-        let ln = dist(n, .zero)
-        n /= (ln > 0 ? ln : 1)
-        if (((a + b) / 2 - c) * n).sum() < 0 { n = -n }
+        let n = outwards(a, b, c)
         let border: (P, P)
         if abs(n.x) >= abs(n.y) {
             let x = n.x > 0 ? w : 0
@@ -719,12 +826,12 @@ enum PaperSides {
         let x = ((ca - a) * n).sum(), y = ((cb - b) * n).sum(), R = range * max(w, h)
         guard min(x, y) >= -1, max(x, y) >= 5, max(x, y) <= R else { return nil }
         let s = Strip(pl, a, b, centre: c, reach: Int(max(x, y).rounded(.up)))
-        guard let area = swept(s, likeness(s, paper, colours.back), x, y), area >= 0.85,
+        guard let area = swept(s, paper, colours.back, x, y), area >= 0.85,
               let agree = neighbours(q, k, ca, cb, c, sides, colours, pl) else { return nil }
         var nq = q
         nq[k] = ca
         nq[next] = cb
-        return Candidate(corners: (ca, cb), new: area, old: sides[k].quality, swept: area, neighbours: agree,
+        return Candidate(corners: (ca, cb), new: area, old: sides[k].quality, beyond: nil, neighbours: agree,
                          distance: (abs(x) + abs(y)) / 2 / R,
                          proportions: proportions(nq, pl.w, pl.h) - proportions(q, pl.w, pl.h))
     }
