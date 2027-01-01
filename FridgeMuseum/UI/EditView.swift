@@ -467,9 +467,12 @@ struct EditView: View {
                 discardOnDisappear = true
                 dismiss()
             } label: {
-                // Icon + text as a plain HStack: toolbars collapse a `Label` to its icon, which hid what 重拍 does.
+                // Icon + text as a plain HStack: toolbars collapse a `Label` to its icon, which hid what 重拍 does. The
+                // word alone on a 375 pt phone in English, or the switch beside it says 「Dra…」.
                 HStack(spacing: 5) {
-                    Image(systemName: "camera").fontWeight(.semibold)
+                    if AppLanguage.isCJK || pageSize.width == 0 || pageSize.width >= 385 {
+                        Image(systemName: "camera").fontWeight(.semibold)
+                    }
                     Text("重拍")
                 }
                 .font(.fmCallout(true))

@@ -127,6 +127,8 @@ struct CrayonHeader: View {
     var ink: Color? = nil
     /// nil: `fmTitle` (22). The museum passes 24; the iPad home its bigger sizes (28 / 32).
     var size: CGFloat? = nil
+    /// The badge shows the bare number (VoiceOver still says 件).
+    var shortCount = false
     @AppStorage(FridgeColor.storageKey) private var fridgeColor = FridgeColor.mint.rawValue
     @Environment(\.colorScheme) private var colorScheme
     /// Scales the marker with Dynamic Type (× 100 for precision).
@@ -215,7 +217,7 @@ struct CrayonHeader: View {
 
     @ViewBuilder private var badge: some View {
         if let count {
-            CountBadge.label(count, onDoor: onDoor)
+            CountBadge.label(count, onDoor: onDoor, numberOnly: shortCount)
                 .fixedSize()
         }
     }
@@ -242,5 +244,6 @@ struct CountBadge: View {
             .frame(minHeight: 22)
             .background(Capsule().fill(onDoor ? Palette.card : Palette.surface))
             .overlay(Capsule().strokeBorder(onDoor ? Palette.cardLine : Palette.line, lineWidth: Border.hairline))
+            .accessibilityLabel(Text("\(count) 件"))
     }
 }

@@ -377,9 +377,12 @@ struct MuseumView: View {
     private var childPills: some View {
         HStack(spacing: 8) {
             childPill(selected: childFilter == .all, title: String(localized: "全部"), count: artworks.count) {
-                Image("bibi-face-smile").resizable().scaledToFit().frame(width: 27)
+                // Ringed and bright at night too, like the children's avatars beside it (AvatarDot).
+                Image("bibi-face-smile").resizable().scaledToFit().frame(width: 26)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Palette.door))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2.5))
+                    .environment(\.colorScheme, .light)
             } action: {
                 childFilter = .all
             }
@@ -726,8 +729,9 @@ struct MuseumView: View {
                 if mode == .small {
                     CompactSectionHeader(title: section.title, subtitle: section.subtitle, count: section.items.count)
                 } else {
+                    // English on a phone: 「2 artworks」 would push the school year under some titles and not under others.
                     CrayonHeader(title: section.title, subtitle: section.subtitle, count: section.items.count,
-                                 ink: Palette.title, size: 24)
+                                 ink: Palette.title, size: 24, shortCount: !AppLanguage.isCJK && !MuseumViewMode.isWide(width))
                 }
             }
             .padding(.leading, mode.titleInset(forWidth: width))

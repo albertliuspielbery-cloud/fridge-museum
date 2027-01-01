@@ -556,6 +556,10 @@ struct ChildWords: View {
     @State private var confirmReplace = false
     /// One line of the note (fmQuote), growing with Dynamic Type.
     @ScaledMetric(relativeTo: .subheadline) private var quoteLine: CGFloat = 20
+    /// The column in front of the words: the opening mark (a full-width 「 fills it) and, under it, the sound wave — so the
+    /// note and the transcript start on one edge.
+    @ScaledMetric(relativeTo: .subheadline) private var markWidth: CGFloat = 15
+    @ScaledMetric(relativeTo: .subheadline) private var waveSize: CGFloat = 10
 
     private var note: String { artwork.note.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var heard: String { artwork.voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -623,8 +627,9 @@ struct ChildWords: View {
                         .accessibilityLabel(Text("孩子說：「\(main)」"))
                 }
                 if !note.isEmpty, !heard.isEmpty, heard != note {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "waveform").font(.fmCaption2(true))
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Image(systemName: "waveform").font(.system(size: waveSize, weight: .bold))
+                            .frame(width: markWidth, alignment: .leading)
                         lines(of: heard)
                             .lineSpacing(FMFont.relaxedLineSpacing)
                     }
@@ -660,7 +665,7 @@ struct ChildWords: View {
     private func quote(_ words: String) -> some View {
         let marks = Self.quoteMarks(around: words)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if !marks.open.isEmpty { Text(verbatim: marks.open) }
+            if !marks.open.isEmpty { Text(verbatim: marks.open).fixedSize().frame(width: markWidth, alignment: .trailing) }
             lines(of: words + marks.close)
         }
         .accessibilityElement(children: .ignore)
