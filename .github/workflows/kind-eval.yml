@@ -51,24 +51,19 @@ jobs:
       - run: python3 tools/kind_eval/discover.py commons
 
   eval:
-    name: 跑判斷（第 ${{ matrix.shard }} 份，共 3 份）
+    name: 跑判斷
     needs: plan
     if: contains(needs.plan.outputs.what, 'eval')
-    runs-on: ${{ needs.plan.outputs.mac }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2]
+    runs-on: ${{ needs.plan.outputs.mac }}     # 只用一台：整個帳號同時只有 5 台 Mac
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - name: 編譯
         run: tools/kind_eval/build.sh build/kind-eval
       - name: 下載公開照片到暫存資料夾（Commons 每分鐘約 10 張，要等）
         env:
-          SHARD: ${{ matrix.shard }}/3
           GROUPS_ONLY: ${{ needs.plan.outputs.groups }}
-        run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --shard "$SHARD" --groups "$GROUPS_ONLY"
+        run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --groups "$GROUPS_ONLY"
       - name: 合成「畫作放在桌上」的照片
         run: |
           python3 -m pip install -q --break-system-packages pillow numpy
@@ -76,7 +71,7 @@ jobs:
       - name: 跑判斷（只印數字）
         run: |
           build/kind-eval info | grep -E '^#(os|classify)'
-          build/kind-eval run "$RUNNER_TEMP/photos.tsv" | tee "$RUNNER_TEMP/kind-eval-${{ matrix.shard }}.txt"
+          build/kind-eval run "$RUNNER_TEMP/photos.tsv" | tee "$RUNNER_TEMP/kind-eval.txt"
       - name: 丟掉照片
         if: always()
         run: rm -rf "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv"
@@ -84,6 +79,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: kind-eval-${{ matrix.shard }}
-          path: ${{ runner.temp }}/kind-eval-${{ matrix.shard }}.txt
+          name: kind-eval
+          path: ${{ runner.temp }}/kind-eval.txt
           if-no-files-found: ignore

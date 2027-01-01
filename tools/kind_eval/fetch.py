@@ -3,7 +3,7 @@
 list `kind-eval run` reads. Nothing is kept: the workflow deletes the folder when it is done (no photo goes into the
 repo, an artifact or the log — only ids).
 
-  python3 fetch.py <manifest.tsv> <out dir> <list.tsv> [--shard 0/3] [--groups kidscan,childart]
+  python3 fetch.py <manifest.tsv> <out dir> <list.tsv> [--groups kidscan,childart]
 
 manifest.tsv (tab separated, one header line): id, kind (flat / craft), group, half (tune / check), license, title.
 ids: `oi/<t|v>/<image id>` Open Images V7 (test / validation; images as hosted by CVDF, ≤ 1024 px long side);
@@ -94,14 +94,11 @@ def main():
     ap.add_argument("manifest")
     ap.add_argument("out")
     ap.add_argument("listing")
-    ap.add_argument("--shard", default="0/1")
     ap.add_argument("--groups", default="")
     a = ap.parse_args()
     out, listing = a.out, a.listing
-    i, n = (int(v) for v in a.shard.split("/"))
     only = set(filter(None, a.groups.split(",")))
     rows = [r for r in read_manifest(a.manifest) if not only or r["group"] in only]
-    rows = [r for k, r in enumerate(rows) if k % n == i]
     os.makedirs(out, exist_ok=True)
     commons = commons_urls([r["id"].split("/")[1] for r in rows if r["id"].startswith("wc/")])
 
@@ -140,7 +137,7 @@ def main():
         for r in rows:
             if r["id"] in got:
                 f.write(f"{r['id']}\t{got[r['id']]}\n")
-    print(f"#fetched {len(got)} of {len(rows)} (shard {i}/{n}), missing {missing}")
+    print(f"#fetched {len(got)} of {len(rows)}, missing {missing}")
 
 
 if __name__ == "__main__":
