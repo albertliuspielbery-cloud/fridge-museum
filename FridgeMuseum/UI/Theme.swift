@@ -831,6 +831,7 @@ enum CJKType {
     /// The ways to break a Chinese text between its clauses, as texts with line breaks in them, best first: the fewest
     /// lines, then the most even ones (the shortest longest line), then breaks that end a sentence. Use them in a
     /// `ViewThatFits` after the one-line text, so the first one whose lines all fit is drawn (ClauseText).
+    /// A way that leaves a very short line above a long one (「加入後，」 on its own) is left out: wrapping reads better.
     /// Empty when there is no pause inside the text, and for a paragraph (more than three: it wraps as usual).
     /// - Parameter maxLines: only ways with at most this many lines.
     static func clauseBreaks(_ s: String, maxLines: Int = 4, chinese: Bool = AppLanguage.isChinese) -> [String] {
@@ -863,7 +864,9 @@ enum CJKType {
                 let mark = chars[...cut].last { !closers.contains($0) }
                 return mark.map { sentenceEnds.contains($0) } ?? false
             }.count
-            let longest = lines.map { ems($0) }.max() ?? 0
+            let widths = lines.map { ems($0) }
+            let longest = widths.max() ?? 0
+            guard widths.dropLast().allSatisfy({ $0 >= longest / 4 }) else { continue }
             ways.append((lines.count, longest, sentences, mask, lines.joined(separator: "\n")))
         }
         return ways.sorted { a, b in
@@ -881,26 +884,42 @@ enum CJKType {
     }
 
     /// A Chinese text that wraps anywhere in its clauses (none of `clauseBreaks` fits): numbers stay with their words,
-    /// short quoted names and Latin names (「App Store」) stay whole, and the last line never holds one or two
+    /// short quoted names, Latin names (「App Store」) and `words` stay whole, and the last line never holds one or two
     /// characters (`keepTail`). VoiceOver should get the text as written.
     static func wrapping(_ s: String, chinese: Bool = AppLanguage.isChinese) -> String {
         guard chinese else { return s }
-        return keepTail(bindLatin(bindQuoted(bindNumbers(s, cjk: true), cjk: true)), chinese: true)
+        return keepTail(bindPhrases(bindLatin(bindQuoted(bindNumbers(s, cjk: true), cjk: true)), words), chinese: true)
     }
+
+    /// The words our longer texts are made of: a wrapped line never ends inside one (Chinese has no spaces, so iOS
+    /// breaks between any two characters: 「家庭美／術館」). Not a dictionary — add a word when a screen shows it split.
+    private static let words = [
+        "美術館", "冰箱", "作品", "照片", "手機", "相簿", "勞作", "畫作", "孩子", "小朋友", "家人", "家庭", "完整版",  // nl10n
+        "帳號", "網路", "同步", "裝置", "空間", "設定", "背景", "桌面", "紙張", "開發者", "資料", "學期", "年齡", "標籤",  // nl10n
+        "日期", "打開", "重新", "連上", "繼續", "復原", "刪除", "刪掉", "複製", "邀請", "登入", "聯絡", "處理", "上傳",  // nl10n
+        "去背", "#紅色", "乾淨",  // nl10n
+        "看到", "自動", "已經", "可以", "不同", "原本", "為了", "購買", "保留", "分享", "生效", "帳戶", "語言",  // nl10n
+    ]
 
     /// The last `tail` characters (and the punctuation after them) stay on one line — the whole last clause when it is
     /// at most `tailClause` long — so 「…就會掛在這／裡。」 can't happen; it breaks as 「…就會／掛在這裡。」.
     static func keepTail(_ s: String, chinese: Bool = AppLanguage.isChinese) -> String {
         guard chinese else { return s }
         let chars = Array(s)
-        guard let last = chars.lastIndex(where: { !isMark($0) }), isHan(chars[last]) else { return s }
-        var clause = last
-        while clause > 0, last - clause < tailClause, isHan(chars[clause - 1]) { clause -= 1 }
-        let first = last - clause < tailClause ? clause : last - tail + 1
-        guard first < last else { return s }
+        guard let last = chars.lastIndex(where: { !isMark($0) && $0 != wordJoiner }) else { return s }
+        // The letters of the last clause, from its end (joiners already there don't count).
+        var letters: [Int] = []
+        var i = last
+        while i >= 0, letters.count <= tailClause {
+            if isHan(chars[i]) { letters.append(i) } else if chars[i] != wordJoiner { break }
+            i -= 1
+        }
+        let kept = letters.count <= tailClause ? letters.count : tail
+        guard kept > 1 else { return s }
+        let first = letters[kept - 1]
         var out = String(chars[..<first])
         for k in first...last {
-            if k > first { out.append(wordJoiner) }
+            if k > first, chars[k] != wordJoiner, chars[k - 1] != wordJoiner { out.append(wordJoiner) }
             out.append(chars[k])
         }
         return out + String(chars[(last + 1)...])

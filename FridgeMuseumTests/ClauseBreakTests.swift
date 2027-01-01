@@ -45,6 +45,14 @@ struct ClauseBreakTests {
         #expect(breaks("").isEmpty)
     }
 
+    @Test func aVeryShortLineAboveALongOneIsNoWayToBreak() {
+        // 4 + 19 + 13: 「加入後，」 alone looks like a slip; the text wraps instead.
+        let ways = breaks("加入後，你和家人都可以新增、編輯作品和小朋友，大家看到的是同一個美術館。")
+        #expect(ways == ["加入後，你和家人都可以新增、編輯作品和小朋友，\n大家看到的是同一個美術館。"])
+        // A short last line is fine.
+        #expect(breaks("所有處理都在這支手機上完成，不會上傳。") == ["所有處理都在這支手機上完成，\n不會上傳。"])
+    }
+
     @Test func aLineLimitAndParagraphs() {
         let text = "一二三，四五六，七八九，十"
         #expect(breaks(text).count == 7)
@@ -78,11 +86,20 @@ struct ClauseBreakTests {
         #expect(CJKType.keepTail("。", chinese: true) == "。")
     }
 
+    @Test func wrappingNeverSplitsTheAppsWords() {
+        let j = joiner
+        // 美術館 stays whole although the last four characters start inside it.
+        #expect(CJKType.wrapping("這個連結不是冰箱美術館的家庭美術館邀請。", chinese: true)
+                == "這個連結不是冰\(j)箱美\(j)術\(j)館的家\(j)庭美\(j)術\(j)館\(j)邀\(j)請。")
+        #expect(CJKType.wrapping("照片只在手機上處理", chinese: true) == "照\(j)片只在手\(j)機\(j)上\(j)處\(j)理")
+    }
+
     @Test func wrappingKeepsNumbersAndNamesTogether() {
         let out = CJKType.wrapping("已把 3 張存到「照片」，無法連線到 App Store 請稍後再試一次", chinese: true)
         #expect(out.contains("把\(nbsp)3\(nbsp)張"))
         #expect(out.contains("「\(joiner)照\(joiner)片\(joiner)」"))
         #expect(out.contains("App\(nbsp)Store 請"))
+        #expect(out.hasSuffix("再\(joiner)試\(joiner)一\(joiner)次"))
         #expect(plain(out) == "已把 3 張存到「照片」，無法連線到 App Store 請稍後再試一次")
         #expect(CJKType.wrapping(out, chinese: true) == out)
     }

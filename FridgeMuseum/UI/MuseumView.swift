@@ -549,7 +549,7 @@ struct MuseumView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("有 \(duplicatePairs) 組作品很像").font(.fmCallout(true)).foregroundStyle(Palette.cardInk)
-                Text("可能拍了兩次，或家人也收了同一張。").font(.fmCaption()).foregroundStyle(Palette.cardMuted)
+                ClauseText(key: "可能拍了兩次，或家人也收了同一張。").font(.fmCaption()).foregroundStyle(Palette.cardMuted)
             }
             Spacer(minLength: 0)
             Button { showDuplicates = true } label: { Text("看看") }
@@ -791,7 +791,7 @@ struct MuseumView: View {
         VStack(spacing: 12) {
             Image("bibi-empty").resizable().scaledToFit().frame(height: 160)
             Text("美術館還是空的").font(.fmTitle).foregroundStyle(Palette.title)
-            Text("回到廚房拍下第一張作品，按「收進這次」就會掛到這裡。")
+            ClauseText(key: "回到廚房拍下第一張作品，按「收進這次」就會掛到這裡。")
                 .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)

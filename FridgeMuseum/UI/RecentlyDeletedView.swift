@@ -25,7 +25,7 @@ struct RecentlyDeletedView: View {
                     ScrollView {
                         // P1-10: 22 pt sides, 24 pt between the note and the prints.
                         VStack(alignment: .leading, spacing: 24) {
-                            Text("作品會在這裡保留 30 天，之後自動永久刪除。點選作品可以只復原或刪除其中幾件。")
+                            ClauseText(key: "作品會在這裡保留 30 天，之後自動永久刪除。點選作品可以只復原或刪除其中幾件。")
                                 .font(.fmFootnote()).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 220), spacing: 16)],
@@ -126,7 +126,7 @@ struct RecentlyDeletedView: View {
             Image("bibi-empty").resizable().scaledToFit().frame(height: 140)
                 .accessibilityHidden(true)
             Text("最近刪除是空的").font(.fmTitle).foregroundStyle(Palette.title)
-            Text("刪掉的作品會在這裡放 30 天，可以隨時復原。")
+            ClauseText(key: "刪掉的作品會在這裡放 30 天，可以隨時復原。")
                 .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .padding(32)

@@ -68,12 +68,13 @@ struct KindAdviceBanner: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var title: Text {
+    /// Round 4: on two lines it breaks after its comma (iPhone SE left 「作」」 alone).
+    private var title: ClauseText {
         switch (advice.mode, advice.to) {
-        case (.switched, .craft): Text("看起來是立體勞作，已切換成「勞作」")
-        case (.switched, .flat): Text("看起來是平面畫作，已切換成「畫作」")
-        case (.suggested, .craft): Text("這張像是立體勞作嗎？")
-        case (.suggested, .flat): Text("這張像是平面畫作嗎？")
+        case (.switched, .craft): ClauseText(key: "看起來是立體勞作，已切換成「勞作」")
+        case (.switched, .flat): ClauseText(key: "看起來是平面畫作，已切換成「畫作」")
+        case (.suggested, .craft): ClauseText(key: "這張像是立體勞作嗎？")
+        case (.suggested, .flat): ClauseText(key: "這張像是平面畫作嗎？")
         }
     }
 

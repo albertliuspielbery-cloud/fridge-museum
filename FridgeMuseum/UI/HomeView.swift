@@ -1061,23 +1061,32 @@ final class SamplePhotos {
     }
 }
 
-/// A short Chinese / Japanese text on a card, a banner or a label (round 3, T6): one line when it fits; otherwise
-/// broken between its clauses when every line then fits; otherwise wrapped. English: one line or wrapped, as usual.
-/// VoiceOver reads the text once, as written.
+/// A Chinese / Japanese text that may need a second line (round 3, T6): one line when it fits; otherwise broken between
+/// its clauses when every line then fits; otherwise wrapped. English: one line or wrapped, as usual. VoiceOver reads the
+/// text once, as written.
 /// Round 4: Chinese tries every way to break between clauses, the fewest and most even lines first
-/// (`CJKType.clauseBreaks`), and a text that still has to wrap keeps its numbers, names and last words together
-/// (`CJKType.wrapping`), so no character is left alone on the last line. Japanese breaks after the first clause only.
+/// (`CJKType.clauseBreaks`), and a text that still has to wrap keeps its numbers, names, words and last characters
+/// together (`CJKType.wrapping`), so nothing is left alone on the last line. Japanese breaks after the first clause only.
 struct ClauseText: View {
     let text: String
     /// false: Japanese wraps as usual — for the texts that got clause breaks in round 4, whose Japanese was fine.
-    var japaneseClauses: Bool
+    private var japaneseClauses = false
     /// The most lines the wrapped text may take (nil: as many as it needs).
-    var maxLines: Int?
+    private var maxLines: Int?
+    /// `init(key:)`: what Japanese and English draw.
+    private var plain: Text?
 
     init(_ text: String, japaneseClauses: Bool = true, maxLines: Int? = nil) {
         self.text = text
         self.japaneseClauses = japaneseClauses
         self.maxLines = maxLines
+    }
+
+    /// A text from the catalog by its key (one without values in it). Japanese and English draw exactly `Text("…")`:
+    /// unlike a String it is tagged with its language, which gives Japanese the spacing around Latin letters.
+    init(key: String) {
+        text = String(localized: String.LocalizationValue(key))
+        plain = Text(LocalizedStringKey(key))
     }
 
     private var breaks: [String] {
@@ -1086,15 +1095,28 @@ struct ClauseText: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            Text(verbatim: text).lineLimit(1)
-            ForEach(breaks, id: \.self) { Text(verbatim: $0).fixedSize() }
-            Text(verbatim: AppLanguage.isChinese ? CJKType.wrapping(text) : CJKType.bindQuoted(text))
-                .lineLimit(maxLines)
-                .fixedSize(horizontal: false, vertical: true)
+        if let plain, !AppLanguage.isChinese {
+            plain
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: text).lineLimit(1)
+                ForEach(breaks, id: \.self) { Text(verbatim: $0).fixedSize() }
+                Wrapped(text: text)
+                    .lineLimit(maxLines)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: text))
+    }
+
+    /// The last choice, worked out only when it is measured.
+    private struct Wrapped: View {
+        let text: String
+
+        var body: some View {
+            Text(verbatim: AppLanguage.isChinese ? CJKType.wrapping(text) : CJKType.bindQuoted(text))
+        }
     }
 }
 
@@ -1125,7 +1147,7 @@ struct TipsCard: View {
                     tip("拍畫作時盡量讓整張紙入鏡，四周留一點桌面。")
                     tip("拍勞作時放在素色桌面上，四周留空。")
                     tip("光線均勻最好；不用開閃光燈，App 會幫你修平光線。")
-                    tip(app.sync.isActive ? "所有處理都在這支手機上完成；作品同步到你自己的 iCloud，開發者看不到。" as LocalizedStringKey
+                    tip(app.sync.isActive ? "所有處理都在這支手機上完成；作品同步到你自己的 iCloud，開發者看不到。"
                         : "所有處理都在這支手機上完成，不會上傳。")
                 }
                 .transition(.opacity)
@@ -1136,10 +1158,11 @@ struct TipsCard: View {
         .overlay(alignment: .topLeading) { Tape(style: .mint, width: 74, angle: -6).offset(x: 24, y: -10) }
     }
 
-    private func tip(_ key: LocalizedStringKey) -> some View {
+    private func tip(_ key: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(Palette.teal).frame(width: 6, height: 6)
-            Text(key).font(.fmFootnote()).foregroundStyle(Palette.cardMuted).fixedSize(horizontal: false, vertical: true)
+            ClauseText(key: key).font(.fmFootnote()).foregroundStyle(Palette.cardMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

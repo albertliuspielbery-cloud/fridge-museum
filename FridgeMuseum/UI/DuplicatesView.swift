@@ -157,7 +157,7 @@ struct DuplicatesView: View {
             Text(handled > 0 ? "整理好了！" as LocalizedStringKey : "沒有找到重複的作品")
                 .font(.fmTitle).foregroundStyle(Palette.title)
             if handled > 0 {
-                Text("沒留的作品在「最近刪除」，30 天內可以復原。")
+                ClauseText(key: "沒留的作品在「最近刪除」，30 天內可以復原。")
                     .font(.fmSubhead()).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             }
         }
