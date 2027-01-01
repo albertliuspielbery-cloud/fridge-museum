@@ -3,16 +3,17 @@
 list `kind-eval run` reads. Nothing is kept: the workflow deletes the folder when it is done (no photo goes into the
 repo, an artifact or the log — only ids).
 
-  python3 fetch.py <manifest.tsv> <out dir> <list.tsv> [--shard 0/3]
+  python3 fetch.py <manifest.tsv> <out dir> <list.tsv> [--shard 0/3] [--groups kidscan,childart]
 
 manifest.tsv (tab separated, one header line): id, kind (flat / craft), group, half (tune / check), license, title.
 ids: `oi/<t|v>/<image id>` Open Images V7 (test / validation; images as hosted by CVDF, ≤ 1024 px long side);
-`wc/<page id>` Wikimedia Commons (the 1280 px thumbnail, or the original when smaller).
+`wc/<page id>` Wikimedia Commons (the camera's original file, as the app would get it; above MAX_PIXELS the 1920 px
+thumbnail. Thumbnails are rendered on demand and rate-limited hard, originals are not).
 """
+import argparse
 import concurrent.futures
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -20,7 +21,8 @@ import urllib.request
 
 UA = {"User-Agent": "kind-eval/1.0 (offline image-classifier evaluation)"}
 OI = {"t": "test", "v": "validation"}
-WIDTH = 1280
+WIDTH = 1920
+MAX_PIXELS = 30e6
 
 
 def get(url, tries=7):
@@ -69,18 +71,37 @@ def commons_urls(pageids):
             time.sleep(5)
         for p in d.get("query", {}).get("pages", []):
             ii = (p.get("imageinfo") or [{}])[0]
-            urls[str(p.get("pageid"))] = ii.get("thumburl") or ii.get("url")
+            big = (ii.get("width") or 0) * (ii.get("height") or 0) > MAX_PIXELS
+            urls[str(p.get("pageid"))] = (ii.get("thumburl") if big else None) or ii.get("url")
         time.sleep(0.5)
     return urls
 
 
+def pages(ids, out):
+    """Wikimedia Commons pages (compose.py's table surfaces)."""
+    os.makedirs(out, exist_ok=True)
+    for page, url in commons_urls(ids).items():
+        try:
+            with open(os.path.join(out, f"wc_{page}.jpg"), "wb") as f:
+                f.write(get(url))
+        except Exception as e:  # noqa: BLE001
+            print(f"M|wc/{page}|{type(e).__name__}")
+        time.sleep(0.5)
+
+
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    manifest, out, listing = args[:3]
-    i, n = 0, 1
-    if "--shard" in sys.argv:
-        i, n = (int(v) for v in sys.argv[sys.argv.index("--shard") + 1].split("/"))
-    rows = [r for k, r in enumerate(read_manifest(manifest)) if k % n == i]
+    ap = argparse.ArgumentParser()
+    ap.add_argument("manifest")
+    ap.add_argument("out")
+    ap.add_argument("listing")
+    ap.add_argument("--shard", default="0/1")
+    ap.add_argument("--groups", default="")
+    a = ap.parse_args()
+    out, listing = a.out, a.listing
+    i, n = (int(v) for v in a.shard.split("/"))
+    only = set(filter(None, a.groups.split(",")))
+    rows = [r for r in read_manifest(a.manifest) if not only or r["group"] in only]
+    rows = [r for k, r in enumerate(rows) if k % n == i]
     os.makedirs(out, exist_ok=True)
     commons = commons_urls([r["id"].split("/")[1] for r in rows if r["id"].startswith("wc/")])
 
@@ -100,19 +121,21 @@ def main():
         with open(path, "wb") as f:
             f.write(data)
         if source == "wc":
-            time.sleep(0.35)
+            time.sleep(0.25)
         return r["id"], path, ""
 
     got, missing = {}, 0
     groups = ([r for r in rows if r["id"].startswith("oi/")], 8), ([r for r in rows if r["id"].startswith("wc/")], 2)
     for part, workers in groups:
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            for name, path, why in pool.map(one, part):
+            for k, (name, path, why) in enumerate(pool.map(one, part)):
                 if path:
                     got[name] = path
                 else:
                     missing += 1
                     print(f"M|{name}|{why}")
+                if k % 50 == 49:
+                    print(f"#{k + 1}/{len(part)}", flush=True)
     with open(listing, "w", encoding="utf-8") as f:
         for r in rows:
             if r["id"] in got:

@@ -24,10 +24,11 @@ jobs:
     outputs:
       what: ${{ steps.run.outputs.what }}
       mac: ${{ steps.run.outputs.mac }}
+      groups: ${{ steps.run.outputs.groups }}
     steps:
       - uses: actions/checkout@v5
       - id: run
-        run: grep -E '^(what|mac)=' tools/kind_eval/RUN | tee -a "$GITHUB_OUTPUT"
+        run: grep -E '^(what|mac|groups)=' tools/kind_eval/RUN | tee -a "$GITHUB_OUTPUT"
 
   discover-oi:
     name: 找照片（Open Images）
@@ -63,8 +64,15 @@ jobs:
       - uses: actions/checkout@v5
       - name: 編譯
         run: tools/kind_eval/build.sh build/kind-eval
-      - name: 下載公開照片到暫存資料夾
-        run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --shard ${{ matrix.shard }}/3
+      - name: 下載公開照片到暫存資料夾（Commons 每分鐘約 10 張，要等）
+        env:
+          SHARD: ${{ matrix.shard }}/3
+          GROUPS_ONLY: ${{ needs.plan.outputs.groups }}
+        run: python3 tools/kind_eval/fetch.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv" --shard "$SHARD" --groups "$GROUPS_ONLY"
+      - name: 合成「畫作放在桌上」的照片
+        run: |
+          python3 -m pip install -q --break-system-packages pillow numpy
+          python3 tools/kind_eval/compose.py tools/kind_eval/manifest.tsv "$RUNNER_TEMP/photos" "$RUNNER_TEMP/photos.tsv"
       - name: 跑判斷（只印數字）
         run: |
           build/kind-eval info | grep -E '^#(os|classify)'

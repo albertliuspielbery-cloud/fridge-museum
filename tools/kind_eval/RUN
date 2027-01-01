@@ -1,5 +1,7 @@
 # Push a change to this file to start .github/workflows/kind-eval.yml (the only path that triggers it).
 # what: space-separated list of  eval (manifest.tsv through the app's check)  discover-oi  discover-commons
+# groups: only these groups of manifest.tsv (comma-separated; empty = all)
 what=eval
 mac=macos-26
-note=3
+groups=kidscan,childart,drawnoctx
+note=4

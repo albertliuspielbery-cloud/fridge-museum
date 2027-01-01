@@ -56,6 +56,9 @@ enum KindEval {
         var whole: [String: Double]
         var crop: [String: Double]?
         var cropHi: [String: Double]?
+        /// Vision's feature print of the whole photo (768 numbers as signed bytes, base64): only to see what another
+        /// method could do, the app doesn't use it.
+        var fp: String?
         /// Milliseconds: the app's check (flat), the foreground, one classification.
         var ms: [Double]
     }
@@ -101,10 +104,11 @@ enum KindEval {
         let t3 = Date()
         let whole = labels(small.cgImage)
         let t4 = Date()
+        let features = featurePrint(small.cgImage)
         var row = Row(id: id, size: [large.width, large.height], paper: paper.isGuess ? "guess" : paper.method.rawValue,
                       area: round4(paper.isGuess ? 0 : paper.quad.area), det: paper.detectorScore.map(round4),
                       quad: paper.isGuess ? nil : corners(paper.quad), doc: paper.document.map(corners),
-                      flat: answer(flat, .flat), craft: answer(craft, .craft), whole: whole ?? [:],
+                      flat: answer(flat, .flat), craft: answer(craft, .craft), whole: whole ?? [:], fp: features,
                       ms: [t1.timeIntervalSince(t0), t3.timeIntervalSince(t2), t4.timeIntervalSince(t3)].map { ($0 * 1000).rounded() })
         if let fg {
             row.fg = ForegroundCues.measure(alpha: fg.alpha, width: small.width, height: small.height,
@@ -139,6 +143,17 @@ enum KindEval {
         var out: [String: Double] = [:]
         for r in results where Double(r.confidence) >= minLabel { out[r.identifier] = round4(Double(r.confidence)) }
         return out
+    }
+
+    static func featurePrint(_ cg: CGImage) -> String? {
+        let request = VNGenerateImageFeaturePrintRequest()
+        request.revision = VNGenerateImageFeaturePrintRequestRevision2
+        guard (try? VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:]).perform([request])) != nil,
+              let o = request.results?.first, o.elementType == .float else { return nil }
+        let v = o.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let top = v.map(abs).max() ?? 0
+        guard top > 0 else { return nil }
+        return Data(v.map { UInt8(bitPattern: Int8(($0 / top * 127).rounded())) }).base64EncodedString()
     }
 
     /// The mask's box with a margin of 12 % of its longer side, cut out of the photo; nil when that is (nearly) all of it.
