@@ -400,7 +400,7 @@ def solid_share(m, seen, z, rx, ry, floor, n0, l0, height, sx, sy):
         up = (1 - pdisp(floor, (j % w + 0.5) / w, (j // w + 0.5) / h) / m.d[j].astype(float)) / l0
         total += len(j)
         solid += int(np.sum(up >= 0.5 * (1 - f) * height))
-    return solid / total if total >= max(40, len(z) // 10) else None
+    return solid / total if total >= 40 else None
 
 
 def is_table(t):

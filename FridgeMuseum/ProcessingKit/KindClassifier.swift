@@ -1019,7 +1019,7 @@ enum KindClassifier {
                 if rise >= 0.5 * (1 - f) * height { solid += 1 }
             }
         }
-        return total >= max(40, on.count / 10) ? Double(solid) / Double(total) : nil
+        return total >= 40 ? Double(solid) / Double(total) : nil
     }
 
     /// The table most of the readings at `points` lie on (`isTable`), if any. When what was found is itself the flat top of
