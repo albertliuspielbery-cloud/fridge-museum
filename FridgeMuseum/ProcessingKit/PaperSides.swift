@@ -65,7 +65,7 @@ enum PaperSides {
     static let bad = 0.6
     /// A side with fewer visible scanlines lies on the frame's edge.
     static let visibleShare = 0.3
-    /// Search: share of the longer neighbouring length (and of the image's long edge), degrees.
+    /// Search: share of the longer of the side and the next one (at most that share of the image's long edge); degrees.
     static let range = 0.3, angle = 32.0
     /// A line is taken when its score is ≥ `accept`, its quality `gain` above the old side's, and not when the neighbours
     /// agree with it less than `veto` while more than `vetoBeyond` of what lies behind it still looks like paper; beyond
@@ -132,7 +132,9 @@ enum PaperSides {
             }
             guard let b = best else { break }
             result.changed.append(b.side)
-            q = settle(b.quad, b.side, planes)
+            // never seen, but the fine adjustment must not leave a twisted outline
+            let settled = settle(b.quad, b.side, planes)
+            q = PaperDetector.normalize(settled, w, h, shrink: 1).isConvex ? settled : b.quad
             (sides, colours) = measure(q, planes)
         }
         result.after = sides.map { $0.isMeasured ? $0.quality : -1 }
@@ -567,7 +569,7 @@ enum PaperSides {
 
     /// The pieces along one direction as votes, per scanline and column of the strip: full within ±1 px of a piece, 0.6 at
     /// ±2 px, each weighted by how well what lies inside of it fits the sheet (looked up once per cell: `known`, −1 = not
-    /// yet). Valid in `columns`, except their outer two at the strip's inner side (the lines never ask for them).
+    /// yet). Writes `columns` of `map` only, and knows no pieces outside them.
     static func votes(_ s: Strip, slope: Double, columns: [ClosedRange<Int>], _ paper: Palette, _ colours: Colours,
                       known: inout [Double], into map: inout [Double]) {
         let W = s.width

@@ -615,6 +615,8 @@ def refit(quad, pl, hints=(), debug=None):
             break
         changed.append(best[0])
         q = settle(pl, best[2], best[0], col)
+        if not D.is_convex(D.normalize(q, w, h, 1)):        # never seen
+            q = best[2]
         ev, col = measure(pl, q)
     unsure = any(e.measured and e.quality < P["bad"] for e in ev)
     if debug is not None:
