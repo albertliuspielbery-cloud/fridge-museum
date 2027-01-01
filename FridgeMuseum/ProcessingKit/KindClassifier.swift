@@ -44,7 +44,8 @@ import Foundation
 // the floor, or too small to use) or nothing was found. Now the level surface under the outline, or on top of the tall
 // thing in the middle of the photo, is measured (`levelSurface`: its real size and how high it is, straight up from the
 // floor): table-high and table-sized, it is a table (`isTable`), and only what stands on it is judged. Nothing there:
-// no verdict (the photo's cues decide) — a question when its sides are solid down to the floor (a big box craft).
+// no verdict (the photo's cues decide) — or a question, when it may be a box craft all the same (`boxOrTable`: its sides
+// are solid down to the floor, or it is open underneath but only as high as such a craft).
 
 /// What the editor should do with a suggestion.
 enum KindAction: Sendable, Equatable {
@@ -563,9 +564,12 @@ enum KindClassifier {
     /// …the outline is that table's top when the two overlap this much (intersection / union), else a sheet lying on it.
     static let outlineIsTable = 0.6
     /// A table is open underneath; a box craft as high and as big is not. When nothing stands on such a top and at least
-    /// this share of what shows below its near side is a side going down, not the floor, the parent is asked (`solidBlock`).
+    /// this share of what shows below its near side is a side going down, not the floor, the parent is asked (`boxOrTable`).
     /// Synthetic scenes: tables 0.02–0.31, with storage bins or a chair in front up to 0.84, boxes 0.98–1.
     static let solidSides = 0.85
+    /// …and a lower top (20–32 cm) of a box craft's size that is seen to be open underneath (≤ `openSides`) is a low folding
+    /// table — or a box craft open to the front: asked about too, not switched.
+    static let lowTableHeight = 0.20
     /// The lens when neither the photo's EXIF nor the depth calibration says (focal length / long side of the frame):
     /// the 1× camera, 24 mm equivalent — depth only comes from it (or a Portrait photo).
     static let assumedFocal = 24 * 1.25 / 43.27
@@ -631,7 +635,7 @@ enum KindClassifier {
         let quad: Quad? = aligned ? usable : nil
         // 1.6: the lens's field of view, for the outline's real size (`outlineSize`).
         let focal = photo?.focalOverLongSide ?? map.focalOverLongSide ?? assumedFocal
-        var table: LevelSurface?
+        var askAbout: LevelSurface?      // the table under an untrusted outline that read as a craft (`boxOrTable`)
         var result: KindSuggestion
         if quad != nil {
             let finder = TableFinder()
@@ -646,8 +650,8 @@ enum KindClassifier {
                 result = onTop
             } else if let found = finder.table {
                 // fix/kind-tables: the outline lies on a table that stands on the ring's floor: judged on that table.
-                table = found
                 let plain = result
+                if !outlineTrusted, plain.kind == .craft { askAbout = found }
                 result = judged(evaluate(map, quad: quad, outlineTrusted: outlineTrusted, base: base, on: found, focal: focal),
                                 on: found, plain: plain, inMiddle: false)
                 result.scores.outlineLong = plain.scores.outlineLong
@@ -671,7 +675,12 @@ enum KindClassifier {
                 // behind, …): judge the middle of the photo instead — only a question, unless that analysis is clean.
                 var center = middle(map, outline: nil, outlineTrusted: outlineTrusted, base: base, focal: focal)
                 center.scores.fallback = String(format: "%@ ring %.1f%%", result.reason, result.scores.planeInliers * 100)
-                if center.kind != nil, !isStrongMiddle(center) {
+                var strong = isStrongMiddle(center)
+                if strong, center.scores.tableInMiddle {
+                    // (On a table: only when the middle was that clean without knowing it.)
+                    strong = isStrongMiddle(evaluate(map, quad: nil, outlineTrusted: outlineTrusted, base: base))
+                }
+                if center.kind != nil, !strong {
                     center.confidence = min(center.confidence, uncertainCap)
                     center.scores.fallbackCapped = true
                 }
@@ -714,7 +723,7 @@ enum KindClassifier {
                 }
             }
         }
-        if let table, !outlineTrusted { result = boxOrTable(result, table) }
+        if let askAbout { result = boxOrTable(result, askAbout) }
         if !aligned, result.kind != nil { result.confidence = min(result.confidence, uncertainCap) }
         // (12/9: no focus-range gate any more — the maker note's 0x000C is no focus distance; see `KindScores.focusNear`.)
         return result
@@ -765,11 +774,14 @@ enum KindClassifier {
         return r
     }
 
-    /// Nothing stands on that top, but its sides are solid down to the floor: a big box craft (or a drawing on a chest):
-    /// ask, rather than say nothing.
+    /// Nothing stands on that top, and it may be a box craft's all the same: its sides are solid down to the floor (or it
+    /// is a chest with a drawing on it), or it is only as high as one (a low folding table, or a box open to the front).
+    /// Ask, rather than switch or say nothing.
     private static func boxOrTable(_ r: KindSuggestion, _ table: LevelSurface) -> KindSuggestion {
-        guard r.kind != .craft, let solid = table.solid, solid >= solidSides else { return r }
-        return KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "solidBlock", scores: r.scores)
+        let solid = (table.solid ?? 0) >= solidSides
+        let low = table.height < tallTableHeight && table.long < tableTopOpenSpan
+        guard r.kind != .craft, solid || low else { return r }
+        return KindSuggestion(kind: .craft, confidence: 0.6, basis: .depth, reason: "boxOrTable", scores: r.scores)
     }
 
     /// The flat render must not warp to this (detector) outline (`ImageProcessor.renderDetection`): depth has a craft
@@ -980,12 +992,14 @@ enum KindClassifier {
     }
 
     /// A level surface that is furniture: table-high from `tallTableSpan`; a lower one (from `tableTopHeight`) from
-    /// `tableTopBigSpan`, or from `tableTopOpenSpan` when it is seen to be open underneath.
+    /// `tableTopBigSpan`, or, when it is seen to be open underneath, from `tableTopOpenSpan` or (from `lowTableHeight`) from
+    /// `tallTableSpan`.
     static func isTable(_ t: LevelSurface) -> Bool {
         guard t.height >= tableTopHeight else { return false }
         if t.height >= tallTableHeight, t.long >= tallTableSpan { return true }
         if t.long >= tableTopBigSpan { return true }
-        return t.long >= tableTopOpenSpan && (t.solid ?? 1) <= openSides
+        guard (t.solid ?? 1) <= openSides else { return false }
+        return t.long >= tableTopOpenSpan || (t.height >= lowTableHeight && t.long >= tallTableSpan)
     }
 
     /// A disparity plane as n · P = 1 in camera space (metres): its normal n, pointing from the camera to the plane, which

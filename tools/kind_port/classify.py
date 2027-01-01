@@ -106,6 +106,9 @@ OUTLINE_IS_TABLE = 0.6
 # the near side of such a top (`solidShare`) is a side going down, not the floor, the photo is asked about (tables
 # 0.02-0.31, with storage bins or a chair in front up to 0.84; boxes 0.98-1)
 SOLID_SIDES = 0.85
+# ...and a lower top (20-32 cm) of a box craft's size that is seen to be open underneath (<= OPEN_SIDES) is a low folding
+# table -- or a box craft open to the front: asked about too, not switched
+LOW_TABLE_HEIGHT = 0.20
 ASSUMED_FOCAL = 24 * 1.25 / 43.27
 # port only (check.py's "as in 1.5" / "as in 1.6.0" runs): 1.5: no real size (the area rule), 1.5's action(); 1.6.0: no
 # level surface
@@ -383,12 +386,14 @@ def solid_share(m, seen, z, rx, ry, floor, n0, l0, height, sx, sy):
 
 def is_table(t):
     """KindClassifier.isTable: a level surface that is furniture -- table-high from TALL_TABLE_SPAN; a lower one (from
-    TABLE_TOP_HEIGHT) from TABLE_TOP_BIG_SPAN, or from TABLE_TOP_OPEN_SPAN when it is open underneath."""
+    TABLE_TOP_HEIGHT) from TABLE_TOP_BIG_SPAN, or, when it is seen to be open underneath, from TABLE_TOP_OPEN_SPAN or (from
+    LOW_TABLE_HEIGHT) from TALL_TABLE_SPAN."""
     if t is None or t['height'] < TABLE_TOP_HEIGHT:
         return False
-    if t['height'] >= TALL_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN:
+    if (t['height'] >= TALL_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN) or t['long'] >= TABLE_TOP_BIG_SPAN:
         return True
-    return t['long'] >= TABLE_TOP_BIG_SPAN or (t['long'] >= TABLE_TOP_OPEN_SPAN and t['solid'] is not None and t['solid'] <= OPEN_SIDES)
+    return t['solid'] is not None and t['solid'] <= OPEN_SIDES and (
+        t['long'] >= TABLE_TOP_OPEN_SPAN or (t['height'] >= LOW_TABLE_HEIGHT and t['long'] >= TALL_TABLE_SPAN))
 
 
 def evaluate(m, quad, base, trusted=True, on_top=False, focal=None, found=None, table=None):
@@ -690,10 +695,13 @@ def on_table(r, old, t, in_middle=False):
 
 
 def box_or_table(r, t):
-    """KindClassifier.boxOrTable: nothing stands on that top, but its sides are solid down to the floor: a big box craft
-    (or a chest with a drawing on it) -- ask."""
-    if r['kind'] != 'craft' and t['solid'] is not None and t['solid'] >= SOLID_SIDES:
-        return dict(kind='craft', conf=0.6, reason='solidBlock', s=r['s'])
+    """KindClassifier.boxOrTable: nothing stands on that top, and it may be a box craft's all the same -- its sides are
+    solid down to the floor (or a chest with a drawing on it), or it is only as high as one (a low folding table, or a
+    box open to the front): ask."""
+    solid = t['solid'] is not None and t['solid'] >= SOLID_SIDES
+    low = t['height'] < TALL_TABLE_HEIGHT and t['long'] < TABLE_TOP_OPEN_SPAN
+    if r['kind'] != 'craft' and (solid or low):
+        return dict(kind='craft', conf=0.6, reason='boxOrTable', s=r['s'])
     return r
 
 
@@ -791,6 +799,7 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
         elif found:
             # fix/kind-tables: the outline lies on a table that stands on the ring's floor: judged on that table
             table, old = found[0], r
+            may_ask = not trusted and old['kind'] == 'craft'
             r = on_table(evaluate(m, quad, base, trusted, focal=focal, table=table), old, table)
             for k in ('outlineLong', 'outlineShort'):
                 if k in old['s']:
@@ -801,7 +810,9 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
         if r['kind'] is None and r['reason'] in FALLBACK_REASONS:
             c = middle(m, base, focal)
             c['s']['fallback'] = f"{r['reason']} ring {r['s'].get('inl', 0) * 100:.1f}%"
-            if c['kind'] is not None and not strong_center(c):
+            # (on a table: only when the middle was that clean without knowing it)
+            if c['kind'] is not None and not (strong_center(c) and (not c['s'].get('tableInMiddle')
+                                                                    or strong_center(evaluate(m, None, base)))):
                 c['conf'] = min(c['conf'], UNCERTAIN)
                 c['s']['fallbackCapped'] = True
             r = c
@@ -828,7 +839,7 @@ def classify(depth, paper_quad, trusted=True, focus=None, focal=None):
                 if c['kind'] == 'craft' and c['conf'] >= (0.75 if trusted else UNCERTAIN):
                     r = dict(kind=None, conf=0.0, reason='outlineDisagrees', s=r['s'])
                     r['s']['cross'] = f"{c['reason']} {c['conf']:.2f}"
-    if table is not None and not trusted:
+    if table is not None and may_ask:
         r = box_or_table(r, table)
     if V15_TABLE_RULE:
         r['v15'] = True                         # action() as in 1.5 too (check.py's comparisons)

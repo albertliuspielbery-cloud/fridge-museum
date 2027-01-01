@@ -1485,7 +1485,7 @@ for wd, ln, tall in ((0.55, 0.40, 0.35), (0.60, 0.45, 0.40)):
         for what, q in (("its top", room.rect(0, 0, wd, ln, tall, inset=0.01)), ("no outline", None)):
             rs = three(room.map(), q)
             expect(f"big box {cm(wd)}x{cm(ln)}x{cm(tall)}, {name}, outline = {what}: {' → '.join(acts(rs))}; now {say(rs[2])}, sides "
-                   f"{rs[2]['s'].get('tableSolid') or 0:.2f}", acts(rs)[2] == 'suggest' and rs[2]['reason'] == 'solidBlock')
+                   f"{rs[2]['s'].get('tableSolid') or 0:.2f}", acts(rs)[2] == 'suggest' and rs[2]['reason'] == 'boxOrTable')
     room = Room(0.999, 1.45, tall).box(0, 0, wd, ln, 0, tall)
     rs = three(room.map(), None)
     expect(f"big box {cm(wd)}x{cm(ln)}x{cm(tall)} from straight above: {' → '.join(acts(rs))} ({say(rs[2])}): its sides don't show",
@@ -1496,6 +1496,14 @@ for what, build in (("coffee table", lambda r: r.table(0.70, 0.45, 0.30)), ("box
     rs = three(room.map(), room.rect(0, 0, 0.70, 0.45, 0.30, inset=0.01))
     expect(f"a 70x45x30 cm {what}, standing: {' → '.join(acts(rs))}; now {say(rs[2])}",
            acts(rs)[2] == ('keep' if what == "coffee table" else 'switch'))
+# …and a low folding table, as high and as big as a box craft but open underneath (20–32 cm, from 38 cm): asked about, not
+# switched; a sheet Vision found on it: no question. From straight above it can't be told from the box: as in 1.6.0
+for wd, ln, tall in ((0.60, 0.40, 0.27), (0.60, 0.45, 0.30), (0.45, 0.30, 0.27)):
+    room = Room(0.8, 1.30, tall).table(wd, ln, tall)
+    m = room.map()
+    got = [three(m, room.rect(0, 0, wd, ln, tall, inset=0.01)), three(m, None), three(m, room.rect(0, 0, 0.297, 0.21, tall), True)]
+    expect(f"low folding table {cm(wd)}x{cm(ln)}x{cm(tall)}, standing (outline = its top / none / Vision's A4 sheet on it): 1.6.0 "
+           f"{[acts(r)[1] for r in got]}, now {[acts(r)[2] for r in got]}", [acts(r)[2] for r in got] == ['suggest', 'suggest', 'keep'])
 
 # 5. a craft really standing on a children's table: as in 1.6.0, or surer (its own verdict now, not the table's)
 CRAFTS = (("15 cm puppet", lambda r, z: r.cylinder(0.05, 0.03, 0.035, z, z + 0.15)),

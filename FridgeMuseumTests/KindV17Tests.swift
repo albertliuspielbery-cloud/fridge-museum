@@ -255,7 +255,7 @@ struct KindV17Tests {
             let map = room.map()
             for outline in [room.outline(0, 0, w, l, at: tall, inset: 0.01), nil] {
                 let s = Self.judge(map, outline)
-                #expect(s.kind == .craft && s.reason == "solidBlock" && s.action(current: .flat) == .suggest(.craft), "\(s.short)")
+                #expect(s.kind == .craft && s.reason == "boxOrTable" && s.action(current: .flat) == .suggest(.craft), "\(s.short)")
                 #expect(s.action(current: .craft) == .keep && (s.scores.tableSolid ?? 0) >= K.solidSides)
             }
             var above = Room(sin: 0.999, camera: 1.45, aim: tall)
@@ -263,13 +263,25 @@ struct KindV17Tests {
             let s = Self.judge(above.map(), nil)
             #expect(s.kind == nil && s.reason == "onTable" && s.scores.tableSolid == nil, "\(s.short)")
         }
-        // a lower top of 65–75 cm is a table only when it is seen to be open underneath
+        // a lower top of 65–75 cm is a table only when it is seen to be open underneath…
         var low = Room(sin: 0.8, camera: 1.30, aim: 0.30)
         low.table(0.70, 0.45, top: 0.30)
         #expect(Self.judge(low.map(), low.outline(0, 0, 0.70, 0.45, at: 0.30, inset: 0.01)).action(current: .flat) == .keep)
         var block = Room(sin: 0.8, camera: 1.30, aim: 0.30)
         block.box(0, 0, 0.70, 0.45, from: 0, to: 0.30)
         #expect(Self.judge(block.map(), block.outline(0, 0, 0.70, 0.45, at: 0.30, inset: 0.01)).action(current: .flat) == .switchTo(.craft))
+        // …and a low folding table (a box craft's size and height, the floor shows under it) is asked about, not switched
+        for (w, l, tall) in [(0.60, 0.40, 0.27), (0.60, 0.45, 0.30)] {
+            var folding = Room(sin: 0.8, camera: 1.30, aim: tall)
+            folding.table(w, l, top: tall)
+            let map = folding.map()
+            for (outline, trusted, want) in [(folding.outline(0, 0, w, l, at: tall, inset: 0.01), false, KindAction.suggest(.craft)),
+                                             (nil, false, .suggest(.craft)), (folding.outline(0, 0, 0.297, 0.21, at: tall), true, .keep)]
+                as [(Quad?, Bool, KindAction)] {
+                let s = Self.judge(map, outline, trusted: trusted)
+                #expect(s.action(current: .flat) == want, "\(w)×\(l)×\(tall) \(trusted): \(s.short)")
+            }
+        }
     }
 
     /// A craft really standing on a children's table still switches — on its own verdict now, not the table's.
