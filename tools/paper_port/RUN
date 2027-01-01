@@ -1,5 +1,5 @@
 # Push a change to this file to start .github/workflows/paper-eval.yml (the only path that triggers it).
 # scenes: first and last seed of tools/paper_port/scenes.py (even seeds: held in a hand, odd: on a table)
-from=0
-to=400
-note=1
+from=400
+to=2000
+note=2

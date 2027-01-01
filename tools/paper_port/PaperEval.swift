@@ -45,6 +45,9 @@ enum PaperEval {
         var app: [Double]?
         var method: String
         var ms: Double
+        /// `PaperSides.refit` on that outline: the corners when it changed something, and its milliseconds.
+        var fix: [Double]?
+        var fixMs: Double?
     }
 
     static func vision(path: String, id: String) async {
@@ -61,15 +64,38 @@ enum PaperEval {
         let t = Date()
         let app = await processor.detectPaper(id: UUID(), originalData: data)
         let ms = Date().timeIntervalSince(t) * 1000
+        var fix: [Double]?, fixMs: Double?
+        if !app.isGuess, let tiny = ImageMetadata.uprightThumbnail(of: data, maxPixelSize: ImageProcessor.detectionEdge),
+           let pixels = rgba(tiny) {
+            let planes = PaperDetector.Planes(pixels)
+            let t = Date()
+            let r = PaperSides.refit(app.quad, planes: planes)
+            fixMs = round4(Date().timeIntervalSince(t) * 1000)
+            if !r.changed.isEmpty { fix = corners(r.quad) }
+        }
         let row = Row(id: id, size: [image.width, image.height],
                       doc: found.first { $0.source == .document }.map { Outline(q: corners($0.quad), c: round4($0.confidence)) },
                       rects: found.filter { $0.source == .rectangles }.map { Outline(q: corners($0.quad), c: round4($0.confidence)) },
                       fg: sheet.map { Outline(q: corners($0.quad), c: round4($0.fit)) },
                       app: app.isGuess ? nil : corners(app.quad), method: app.isGuess ? "none" : app.method.rawValue,
-                      ms: ms.rounded())
+                      ms: ms.rounded(), fix: fix, fixMs: fixMs)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let json = try? encoder.encode(row) { print("V|" + String(decoding: json, as: UTF8.self)) }
+    }
+
+    /// A CGImage as 8-bit sRGB RGBA, row 0 = top.
+    static func rgba(_ image: CGImage) -> RGBA8Image? {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 255, count: w * h * 4)
+        let ok = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return ok ? RGBA8Image(width: w, height: h, pixels: px) : nil
     }
 
     static func corners(_ q: Quad) -> [Double] { q.points.flatMap { [round4($0.x), round4($0.y)] } }
