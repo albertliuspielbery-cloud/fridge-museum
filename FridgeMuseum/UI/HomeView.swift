@@ -114,6 +114,7 @@ struct HomeView: View {
     }
 
     var body: some View {
+        let _ = NSLog("GEO home body")
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
         ScrollView {
             VStack(alignment: .leading, spacing: pad == nil ? (isTight ? 10 : Space.s) : padSizes.headerGap) {
@@ -139,7 +140,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { fridgeTop = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { fridgeTop = $0; NSLog("GEO fridgeTop %.3f", $0) }
                 .padding(.horizontal, pad == nil ? Metrics.gutter : Self.padSideMargin)
             }
             .padding(.top, pad == nil ? Space.xxs : Space.xs)
@@ -149,10 +150,10 @@ struct HomeView: View {
             .coordinateSpace(.named("homeContent"))
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, scrolled in
-            isScrolled = scrolled
+            isScrolled = scrolled; NSLog("GEO isScrolled %d", scrolled ? 1 : 0)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0 }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { homeSize = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0; NSLog("GEO scrollTop %.3f", $0) }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { homeSize = $0; NSLog("GEO homeSize %.1f %.1f", $0.width, $0.height) }
         .ignoresSafeArea(.keyboard)  // a sheet's keyboard must not reshuffle the fridge underneath
         .scrollIndicators(.hidden)
         .background(Wallpaper())
@@ -166,10 +167,10 @@ struct HomeView: View {
                 onShutter: { showCamera = true },
                 onMuseum: { open(.museum) }
             )
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { counterTop = $0; NSLog("GEO counterTop %.3f", $0) }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: bannerSpot, initial: true) { bannerTop = bannerSpot }
+        .onChange(of: bannerSpot, initial: true) { bannerTop = bannerSpot; NSLog("GEO bannerSpot %.3f", bannerSpot ?? -1) }
         .onChange(of: app.captureKind) { app.persistPreferences() }
         .onChange(of: app.cameraRequest) { showCamera = true }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems, maxSelectionCount: 10, matching: .images)
@@ -364,7 +365,7 @@ struct HomeView: View {
             }
             TipsCard().doorPiece(.tips)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { doorTop = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("homeContent")).minY } action: { doorTop = $0; NSLog("GEO doorTop %.3f", $0) }
         // 40 on the right clears the handle.
         .padding(.leading, Space.m)
         .padding(.trailing, Space.xxxl)
@@ -833,7 +834,7 @@ private struct FridgeArtworkImage: View {
                 ArtworkImage(artwork: artwork)
             }
         }
-        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0 }
+        .onGeometryChange(for: Int.self) { PrintFit.pixels(for: $0.size, scale: scale) } action: { pixels = $0; NSLog("GEO pixels %d", $0) }
         .task(id: Need(version: artwork.renderVersion, pixels: pixels)) {
             let version = artwork.renderVersion
             guard pixels > 0 else { sharp = nil; return }

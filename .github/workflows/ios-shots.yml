@@ -89,6 +89,17 @@ jobs:
           fi
           set -e
           ci/summarize_log.sh build/shots.log "$status" 截圖
+      - name: 閃退紀錄（暫時）
+        if: always()
+        run: |
+          ls -lat ~/Library/Logs/DiagnosticReports | head -12 || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/FridgeMuseum*.ips 2>/dev/null | head -2); do python3 ci/print_ips.py "$f" || true; done
+          echo "--- log"
+          xcrun simctl spawn "${{ steps.sim.outputs.udid }}" log show --style compact --last 15m --predicate 'process == "FridgeMuseum" AND (eventMessage CONTAINS "GEO " OR eventMessage CONTAINS "cycling" OR eventMessage CONTAINS "multiple times per frame")' > build/geo.log 2>/dev/null || true
+          wc -l build/geo.log
+          cut -c1-15,24-400 build/geo.log | sed 's/FridgeMuseum\[[^]]*\]//' | awk '{k=$0; sub(/^[^ ]* */,"",k); c[k]++} END {for (k in c) print c[k], k}' | sort -rn | head -60
+          echo "--- first 250"; head -250 build/geo.log | cut -c1-220
+          echo "--- last 120"; tail -120 build/geo.log | cut -c1-220
       - name: 從結果包補收截圖
         if: always()
         run: |

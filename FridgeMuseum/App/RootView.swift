@@ -25,6 +25,7 @@ struct RootView: View {
     @State private var homeBannerTop: CGFloat?
 
     var body: some View {
+        let _ = NSLog("GEO root body toast %d spot %.3f", app.toast == nil ? 0 : 1, homeSpot ?? -1)
         @Bindable var app = app
         @Bindable var family = app.family
         NavigationStack(path: $path) {
@@ -63,7 +64,7 @@ struct RootView: View {
                         .frame(maxWidth: BibiMotion.bannerMaxWidth(regularWidth: horizontalSizeClass == .regular))
                         .padding(.horizontal, 14)
                         .padding(.top, toast.isCelebration ? homeSpot ?? 4 : 4)
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { toastBottom = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { toastBottom = $0; NSLog("GEO toastBottom %.3f", $0) }
                         .transition(BibiMotion.bannerSlidesIn(reduceMotion: reduceMotion)
                                     ? AnyTransition.move(edge: .top).combined(with: .opacity) : AnyTransition.opacity)
                         .id(toast.id)
