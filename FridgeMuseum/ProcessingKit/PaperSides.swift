@@ -68,8 +68,10 @@ enum PaperSides {
     static let range = 0.3, angle = 32.0
     /// A line is taken when its score is ≥ `accept`, its quality `gain` above the old side's, and not when the neighbours
     /// agree with it less than `veto` while more than `vetoBeyond` of what lies behind it still looks like paper; beyond
-    /// a distance of `far` (share of the search range) the neighbours must not disagree at all (≥ 0.5).
-    static let accept = 0.0, gain = 0.3, veto = 0.25, vetoBeyond = 0.35, far = 0.7
+    /// a distance of `farAway` (share of the search range) the neighbours must not disagree at all (≥ 0.5).
+    static let accept = 0.0, gain = 0.3, veto = 0.25, vetoBeyond = 0.35, farAway = 0.7
+    /// A side of at least this quality (nearly on an edge) goes to an acceptable line closer than `close`, if there is one.
+    static let almost = 0.45, close = 0.1
     /// Score = constant + Σ weight × (new quality, old quality, paper beyond, neighbours, proportions, distance): logistic
     /// fit on the outlines Vision really gives for 1200 synthetic photos (tools/paper_port, paper-eval on a Mac runner).
     static let scoreConstant = -0.41
@@ -119,7 +121,7 @@ enum PaperSides {
             for k in 0..<4 where !result.changed.contains(k) && sides[k].isMeasured && sides[k].share < keep && sides[k].quality < bad {
                 var found = candidates(q, k, sides, colours, planes, told)
                 if let border = frameLine(q, k, sides, colours, planes) { found.append(border) }
-                for c in found where c.isAcceptable && (best == nil || c.score > best!.candidate.score) {
+                for c in choices(found, old: sides[k].quality) where best == nil || c.score > best!.candidate.score {
                     var nq = q
                     nq[k] = c.corners.0
                     nq[(k + 1) % 4] = c.corners.1
@@ -499,8 +501,15 @@ enum PaperSides {
             let agree = neighbours ?? 0.5
             return score >= PaperSides.accept && new - old >= PaperSides.gain
                 && !(agree < PaperSides.veto && (beyond ?? 0.3) > PaperSides.vetoBeyond)
-                && !(agree < 0.5 && distance > PaperSides.far)
+                && !(agree < 0.5 && distance > PaperSides.farAway)
         }
+    }
+
+    /// The lines that may replace a side of quality `old`.
+    static func choices(_ found: [Candidate], old: Double) -> [Candidate] {
+        let all = found.filter(\.isAcceptable)
+        let beside = old >= almost ? all.filter { $0.distance < close } : []
+        return beside.isEmpty ? all : beside
     }
 
     /// How sheet-like the outline is (`aspectScore`), 0 when it is not convex.

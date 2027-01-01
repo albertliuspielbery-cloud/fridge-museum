@@ -43,6 +43,7 @@ P = dict(
     veto=0.25,           # neighbours that agree less than this reject a line …
     vetoBeyond=0.35,     # … unless what lies beyond it is clearly not paper
     far=0.7,             # a line further away than this (`dist`) needs neighbours that do not disagree (≥ 0.5)
+    almost=0.45, close=0.1,      # a side of at least this quality with such a line right next to it: nothing further away
     teach=0.5,           # … under this much: its two sides teach the paper's and the background's colours
     range=0.3, angle=32.0,
     hinge=12,            # px a good end may still move while the side turns about it
@@ -435,6 +436,13 @@ def acceptable(c):
         and not (nb < P["veto"] and out > P["vetoBeyond"]) and not (nb < 0.5 and c["dist"] > P["far"])
 
 
+def choices(found, old):
+    """The lines that may replace a side of quality `old`: a side that is nearly on an edge goes to the edge next to it."""
+    ok = [c for c in found if acceptable(c)]
+    beside = [c for c in ok if c["dist"] < P["close"]] if old >= P["almost"] else []
+    return beside or ok
+
+
 def proportions(q, w, h):
     n = D.normalize(q, w, h, 1)
     return KP.aspect_score(KP.sheet_aspect(n, w / h)) if D.is_convex(n) else 0.0
@@ -588,9 +596,10 @@ def refit(quad, pl, hints=(), debug=None):
                 continue
             found = candidates(pl, q, k, ev, col, hints)
             border = frame_line(pl, q, k, ev, col)
-            for cand in found + ([border] if border else []):
-                tried.append((k, cand))
-                if acceptable(cand) and (best is None or cand["score"] > best[1]["score"]):
+            found += [border] if border else []
+            tried += [(k, cand) for cand in found]
+            for cand in choices(found, ev[k].quality):
+                if best is None or cand["score"] > best[1]["score"]:
                     nq = list(q)
                     nq[k], nq[(k + 1) % 4] = cand["corners"]
                     r = D.poly_area(nq) / max(1, area0)
