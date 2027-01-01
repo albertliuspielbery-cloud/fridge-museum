@@ -427,11 +427,13 @@ height: the middle decides; an 八開 sheet's ring is mostly the floor), Vision'
 - `solidShare`: points 50 % and 70 % of the way from that top down to the floor, in the photo beside it (two cells clear of
   its edge): the share whose readings stand above the floor. Tables 0–0.39 (the floor shows, but for the legs), boxes
   0.97–1; nil under 40 readings (looking down by more than about 70°).
-- `isTable`: ≥ `tallTableHeight` 32 cm high and ≥ `tallTableSpan` 38 cm long (table tops stand 42–52 cm off the floor, box
-  crafts of that size 20–25 cm; both read up to 20 % off); ≥ `tableTopHeight` 15 cm and ≥ `tableTopBigSpan` 75 cm (was 65:
-  a 60 × 45 cm box read 20 % long is 70–72 cm); or open underneath (`solid` ≤ `openSides` 0.5) and ≥ `tableTopOpenSpan`
-  65 cm, or ≥ `lowTableHeight` 20 cm high and ≥ 38 cm long. `findTable`: the same, or the larger, lower table the found top
-  stands on (a flat-topped 40 cm craft on a children's table).
+- `isTable`: shaped like a table (`LevelSurface.isTableShaped`) — ≥ `tallTableHeight` 32 cm high, ≥ `tallTableSpan` 38 cm long
+  (table tops stand 42–52 cm off the floor, box crafts of that size 20–25 cm; both read up to 20 % off) and ≥ `tallTableShape`
+  2/3 of its height long (tables 0.79 and up; the flat top of a cardboard castle that hides the children's table under it
+  0.49–0.63, a 40 × 30 × 60 cm robot 0.67) —; ≥ `tableTopHeight` 15 cm and ≥ `tableTopBigSpan` 75 cm (was 65: a 60 × 45 cm box
+  read 20 % long is 70–72 cm); or open underneath (`solid` ≤ `openSides` 0.5) and ≥ `tableTopOpenSpan` 65 cm, or ≥
+  `lowTableHeight` 20 cm high and ≥ 38 cm long. `findTable`: the same, or the larger, lower table the found top stands on (a
+  flat-topped 40 cm craft on a children's table).
 - `classify`: `evaluate` reports such a table (`TableFinder`: the outline's readings when the outline floats ≥ 15 cm, else
   the largest high object of the region) without changing its verdict. Only when that verdict is a craft, the outline is
   judged again `on:` the table — its readings are the plane; only things ≥ 50 % above it count (`tallestInside`) —, never
@@ -440,9 +442,9 @@ height: the middle decides; an 八開 sheet's ring is mostly the floor), Vision'
   something tall elsewhere on the table only asks). The `outlineDisagrees` cross-check keeps the plain `evaluate`.
   So the rule only takes crafts away: no switch and no flat verdict 1.6.0 didn't have (except by the 65 → 75 cm change).
 - `boxOrTable` (craft 0.6, asks; not on a Vision outline): nothing stands on the top, but it may be a craft all the same —
-  `solid` ≥ `solidSides` 0.85 (a big box, or a chest), a low open top (20–32 cm: a folding table, or a box open to the
-  front), or something big right beside it (`KindScores.besideTable` ≥ `besideShare` 0.5: a big craft hiding the corner it
-  stands on, or a child).
+  `solid` ≥ `solidSides` 0.85 (a big box, or a chest), an open top not shaped like a table (20–32 cm high: a folding table,
+  or a box open to the front; or too narrow for its height: a high stool), or something big right beside it
+  (`KindScores.besideTable` ≥ `besideShare` 0.5: a big craft hiding the corner it stands on, or a child).
 - `KindScores.tableHeight` / `tableLong` / `tableShort` / `tableSolid` / `tableInMiddle` / `besideTable`; card: "table ~45cm
   high, ~60×41cm, sides 16% solid, under the outline → judged on it". `tableTopHeight` (the render looks for the sheet on
   the outline: `sheetOnTable`) is set when outline and top overlap ≥ `outlineIsTable` 0.6, not for a sheet lying on a table.

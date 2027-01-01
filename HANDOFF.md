@@ -277,11 +277,11 @@
     - `check.py` 的「1.6 batch」把這幾張的照片線索數字（只有數字）寫進去（名稱用中性編號）：桌上的積木會問、其他三張照舊不問，並和 drawnFigure 保護條件並列。
   - **整張兒童桌（`fix/kind-tables`，1/1，從 main `9f7ea7a` 開；沒改資料模型、版本號、上架文字、相機、UI）**：
     - 問題：整張 55–63 cm 的兒童桌在照片裡、站著拍、桌上一張畫 → 深度看到「高出地板 45 cm 的一大塊」→ craft 0.92 自動切成勞作。1.5 和 1.6.0 都會；相機 1.6 起預設 1 倍（有深度），會更常遇到。查過後發現**外框是什麼都會錯**：偵測器框到桌面、框到畫（A4 站著拍 < 5% 不採用 → 看照片中間；八開那圈多半是地板）、Vision 找到畫、沒找到紙；70×45 茶几也只有「外框＝桌面」時才是對的。
-    - 修正（`KindClassifier.levelSurface`／`findTable`／`isTable`／`middle`）：外框底下（沒外框、外框 < 5%、外框被退回時是照片中間那個高東西）自己的平面，往外長滿 → 真實大小＋**離地垂直高度**。高 ≥ 32 cm、長 ≥ 38 cm（`tallTableHeight`、`tallTableSpan`）→ 桌子：桌面當平面，只看桌面正上方的東西。有高東西 → 勞作（信心不超過原本）；沒有 → 不判斷（`onTable`，或外框的 `outlineDisagrees`），照片線索決定。**只在原本會說勞作時才套用**，所以只會變保守。
-    - 分不出桌子還是勞作時**問**（`boxOrTable`，0.6）：側面實心到地板（大紙箱；`solidShare` ≥ 0.85）、和紙箱一樣高但底下是空的（20–32 cm：矮折疊桌，或正面開口的箱子）、緊鄰桌子的大東西（壓在桌角的大勞作，或孩子）。Vision 找到紙時不問。
+    - 修正（`KindClassifier.levelSurface`／`findTable`／`isTable`／`middle`）：外框底下（沒外框、外框 < 5%、外框被退回時是照片中間那個高東西）自己的平面，往外長滿 → 真實大小＋**離地垂直高度**。高 ≥ 32 cm、長 ≥ 38 cm、而且長至少是高的 2/3（`tallTableHeight`、`tallTableSpan`、`tallTableShape`；最後一條擋掉桌上的紙箱城堡、地上的紙箱機器人）→ 桌子：桌面當平面，只看桌面正上方的東西。有高東西 → 勞作（信心不超過原本）；沒有 → 不判斷（`onTable`，或外框的 `outlineDisagrees`），照片線索決定。**只在原本會說勞作時才套用**，所以只會變保守。
+    - 分不出桌子還是勞作時**問**（`boxOrTable`，0.6）：側面實心到地板（大紙箱；`solidShare` ≥ 0.85）、底下是空的但太矮或太窄、不像桌子（矮折疊桌、高腳凳，或正面開口的箱子）、緊鄰桌子的大東西（壓在桌角的大勞作，或孩子）。Vision 找到紙時不問。
     - `tableTopBigSpan` 65 → 75 cm（60×45×25 紙箱量長 20% 要照樣自動切）；65–75 cm 看得出底下是空的才算桌面。
     - 分數卡多一行：`table ~45cm high, ~60×41cm, sides 16% solid, under the outline → judged on it`（或 `in the middle of the photo`；旁邊有東西時多 `beside it N%`）。JSON 多 `tableHeight`／`tableLong`／`tableShort`／`tableSolid`／`tableInMiddle`／`besideTable`；`run_real.py` 的分數欄也有。
-    - 測試：`FridgeMuseumTests/KindV17Tests.swift`（8 個 `@Test`，`Room`：真的有桌腳、側面的房間）；`tools/kind_port/synth.py` 的 `Room`、`check.py` 新章節（舊的 268 項輸出逐字不變，共 351 項、0 失敗，印出 1.5／1.6.0／現在三種結果）。16 張實拍（`run_real.py`）逐格不變。
+    - 測試：`FridgeMuseumTests/KindV17Tests.swift`（9 個 `@Test`，`Room`：真的有桌腳、側面的房間）；`tools/kind_port/synth.py` 的 `Room`、`check.py` 新章節（舊的 268 項輸出逐字不變，共 361 項、0 失敗，印出 1.5／1.6.0／現在三種結果）。16 張實拍（`run_real.py`）逐格不變。
     - 已知還會錯或沒反應的：見 DECISIONS「整張兒童桌」最後的取捨。**只能實機驗證**：真的兒童桌量出來的高度和大小、桌子底下的深度是不是真的看得到地板（看 `sides …% solid`）、大紙箱會不會問。
   - 回歸測試在 `KindRealDataTests.swift` 的 `KindCardTests`（用卡片的幾何做的合成場景；原圖是孩子的照片，不放 repo）；`tools/kind_port/check.py` 會印出舊規則和新規則的結果。門檻還是只用這幾張卡片和合成資料定的，下一輪請擁有者用「匯出原始照片（含深度）」傳原圖再調。
   - 有把握（≥ 0.75，只有深度能到）才自動切換；0.55–0.75 只問；沒有深度只問，不會自己切。
