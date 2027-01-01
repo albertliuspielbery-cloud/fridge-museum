@@ -28,6 +28,7 @@ MARGIN = 6               # columns beyond the search range
 NEAR = 9                 # search range of a check
 CHECK_SLOPES = (-0.12, -0.06, 0.0, 0.06, 0.12)
 VOTE_SLOPES = 6          # ± steps of 0.1
+TURN = 9                 # a side turned about its good end: ± steps of 0.1 (42°)
 
 P = dict(
     minStep=3.0,         # an edge piece's step, sum of the three channels (a shadowless white-on-white edge ≈ 5–9)
@@ -36,16 +37,19 @@ P = dict(
     shift=3,             # px from the line that still count as "under it" (sheets held in the air are bent)
     chroma=11.0, darker=0.55, brighter=0.35,      # same paint / paper
     keep=0.8,            # pieces under this much of a side: never touched
-    bad=0.5,             # … nor a side with this quality: only what is clearly not on an edge is replaced
-    gain=0.35,           # the new side's quality − the old one's, at least
-    veto=0.25,           # neighbours that agree less than this reject a line (unless the area swept over is clear, 0.7)
+    bad=0.6,             # … nor a side with this quality: only what is clearly not on an edge is replaced
+    gain=0.3,            # the new side's quality − the old one's, at least
+    veto=0.25,           # neighbours that agree less than this reject a line …
+    vetoBeyond=0.35,     # … unless what lies beyond it is clearly not paper
     teach=0.5,           # … under this much: its two sides teach the paper's and the background's colours
     range=0.3, angle=32.0,
+    hinge=12,            # px a good end may still move while the side turns about it
     accept=0.0,          # score of an accepted candidate (see `score`)
     unsure=0.45,         # quality of a side below which the outline is marked unsure
 )
-# score = WEIGHTS · (1, new quality, old quality, swept, neighbours, distance, proportions)
-WEIGHTS = (-0.77, 0.76, -0.44, 0.50, 0.25, -0.44, 0.21)
+# score = WEIGHTS · (1, new quality, old quality, paper beyond, neighbours, proportions, distance): logistic fit on the
+# app's own outlines (Vision on a Mac, paper-eval) of 1200 scenes
+WEIGHTS = (-0.41, 0.73, -0.36, -0.42, 0.09, 0.13, -0.155)
 
 
 def feature(c):
@@ -258,6 +262,41 @@ def vote(st, col):
     return out
 
 
+def turned(st, col, end):
+    """Like `vote` for a side whose end `end` (0: a, 1: b) is a good corner: lines through it (± `hinge` px), turned by up
+    to 42° — the other corner may be far off, on an arm."""
+    i0, W = st.i0, st.width
+    FI = feature(st.inner)
+    shifted = np.zeros_like(st.F)
+    shifted[:, 5:] = st.F[:, :-5]
+    w = col.inside(FI, np.minimum(col.paper.d(FI), col.paper.d(shifted)))
+    v = U if end == 0 else 1 - U                     # 0 at the good end
+    lines = []
+    for t in range(-TURN, TURN + 1):
+        x = np.pad(st.pieces((t if end == 0 else -t) * 0.1)[0] * w, ((0, 0), (2, 2)))
+        m = np.maximum(np.maximum(np.maximum(x[:, 1:-3], x[:, 2:-2]), x[:, 3:-1]), 0.6 * np.maximum(x[:, :-4], x[:, 4:]))
+        for third in (-1, 0, 1):
+            k = t * 0.1 + third / 30.0
+            for d in range(-P["hinge"], P["hinge"] + 1, 2):
+                o = iround(d + k * st.len * v) + i0
+                inside = (o >= 3) & (o < W - 3)
+                oc = np.clip(o, 0, W - 1)
+                seen = int((st.ok[J, oc] & inside).sum())
+                if seen < 0.35 * N:
+                    continue
+                sc = float((m[J, oc] * inside).sum()) / max(seen, 0.6 * N)
+                far = d + k * st.len
+                lines.append((sc, d, far))
+    out = []
+    for i in sorted(range(len(lines)), key=lambda i: -lines[i][0]):
+        sc, d, far = lines[i]
+        if sc < 0.35 or len(out) >= 4:
+            break
+        if all(abs(d - x) + abs(far - y) > 6 for x, y in out):
+            out.append((float(d), float(far)))
+    return [(d, f) if end == 0 else (f, d) for d, f in out]
+
+
 def polish(st, da, db):
     """The line through the edge pieces within ~3 px (least squares, three rounds); for a bent edge the straight line
     that is equally far from its middle and its ends."""
@@ -349,14 +388,49 @@ def neighbour(pl, far, old, new, c, col):
     return (x if t > L else 1 - x), hi - lo
 
 
-def score(new, old, sw, nb, dist, prop):
-    f = (1.0, new, old, 0.5 if sw is None else sw, 0.5 if nb is None else nb, dist, prop)
+def hint_lines(st, hints):
+    """(da, db) of the other detectors' outlines' sides (px quads) that face the same way (≤ 45° off), at most one side
+    length away."""
+    out = []
+    for q in hints:
+        m = sum(q) / 4
+        for i in range(4):
+            p, r = q[i], q[(i + 1) % 4]
+            if float(np.dot(D.outward_normal(p, r, m), st.n)) < 0.7:
+                continue
+            x = D.line_intersection(p, r, st.a, st.a + st.n)
+            y = D.line_intersection(p, r, st.b, st.b + st.n)
+            if x is None or y is None:
+                continue
+            da, db = float(np.dot(x - st.a, st.n)), float(np.dot(y - st.b, st.n))
+            if abs(db - da) <= st.len and max(abs(da), abs(db)) <= st.len:
+                out.append((da, db))
+    return out
+
+
+def beyond(st, e, col):
+    """0…1: how much the strip 7–11 px outside the new line still looks like paper (a line of text, a drawn frame, a crease
+    or the edge of a shadow: the sheet goes on behind it). None: not visible."""
+    good = n = 0.0
+    for o in (7, 9, 11):
+        m = e.on & st.val[:, st.i0 + o]
+        if m.any():
+            F = st.F[m, st.i0 + o]
+            p = col.paper.d(F) < 1
+            b = col.back.d(F) < 1 if col.back is not None else np.zeros_like(p)
+            good += float(np.where(p & ~b, 1.0, np.where(b & ~p, 0.0, np.where(p, 0.5, 0.25))).sum())
+            n += int(m.sum())
+    return good / n if n >= 12 else None
+
+
+def score(new, old, out, nb, prop, dist):
+    f = (1.0, new, old, 0.3 if out is None else out, 0.5 if nb is None else nb, prop, dist)
     return sum(a * b for a, b in zip(WEIGHTS, f))
 
 
 def acceptable(c):
-    sw, nb = 0.5 if c["sw"] is None else c["sw"], 0.5 if c["nb"] is None else c["nb"]
-    return c["score"] >= P["accept"] and c["new"] - c["old"] >= P["gain"] and not (nb < P["veto"] and sw < 0.7)
+    nb, out = 0.5 if c["nb"] is None else c["nb"], 0.3 if c["beyond"] is None else c["beyond"]
+    return c["score"] >= P["accept"] and c["new"] - c["old"] >= P["gain"] and not (nb < P["veto"] and out > P["vetoBeyond"])
 
 
 def proportions(q, w, h):
@@ -364,7 +438,7 @@ def proportions(q, w, h):
     return KP.aspect_score(KP.sheet_aspect(n, w / h)) if D.is_convex(n) else 0.0
 
 
-def candidates(pl, q, k, ev, col):
+def candidates(pl, q, k, ev, col, hints=()):
     """Scored candidates for side k of q: dicts score, corners (the two new corners), line (a, b) + the features."""
     w, h = pl.w, pl.h
     L = max(w, h)
@@ -373,16 +447,28 @@ def candidates(pl, q, k, ev, col):
     a, b = q[k], q[nx]
     R = int(iround(min(P["range"] * L, max(10.0, P["range"] * max(math.dist(a, b), math.dist(q[nx], q[op]))))))
     st = Strip(pl, a, b, c, R)
+    lines = [(st, v) for v in vote(st, col)]
+    told = hint_lines(st, hints)
+    if told or ev[pr].trusted or ev[nx].trusted:
+        wide = Strip(pl, a, b, c, int(math.ceil((TURN + 0.5) * 0.1 * st.len)) + P["hinge"])
+        lines += [(wide, v) for end, t in ((0, ev[pr].trusted), (1, ev[nx].trusted)) if t for v in turned(wide, col, end)]
+        lines += [(wide, v) for v in told if abs(v[0]) + abs(v[1]) > 8]
     prop0 = proportions(q, w, h)
     out = []
-    for da, db in vote(st, col):
+    for st, (da, db) in lines:
         x, y = polish(st, da, db)
         na, nb = a + st.n * x, b + st.n * y
         ca = D.line_intersection(na, nb, q[pr], q[k])
         cb = D.line_intersection(na, nb, q[nx], q[op])
-        if ca is None or cb is None or math.dist(ca, a) > 2.2 * R or math.dist(cb, b) > 2.2 * R or math.dist(ca, cb) < 20:
+        far = max(2.2 * R, st.len)
+        if ca is None or cb is None or math.dist(ca, a) > far or math.dist(cb, b) > far or math.dist(ca, cb) < 20:
             continue
-        e = Evidence(Strip(pl, ca, cb, c, NEAR), col)
+        # the neighbours keep their direction and ≥ 40 % of their length (not the sheet's other side)
+        if float(np.dot(ca - q[pr], a - q[pr])) < 0.4 * math.dist(a, q[pr]) ** 2 \
+                or float(np.dot(cb - q[op], b - q[op])) < 0.4 * math.dist(b, q[op]) ** 2:
+            continue
+        near = Strip(pl, ca, cb, c, NEAR)
+        e = Evidence(near, col)
         if e.visible < 0.3 * N or e.good < 0.45:
             continue
         ends = []
@@ -394,11 +480,11 @@ def candidates(pl, q, k, ev, col):
         agree = sum(z[0] * z[1] for z in ends) / sum(z[1] for z in ends) if ends else None
         nq = list(q)
         nq[k], nq[nx] = ca, cb
-        sw = swept(st, col, x, y)
         dist = (abs(x) + abs(y)) / 2 / R
         prop = proportions(nq, w, h) - prop0
-        out.append(dict(score=score(e.quality, ev[k].quality, sw, agree, dist, prop), corners=(ca, cb), line=(na, nb), new=e.quality,
-                        good=e.good, run=e.run, old=ev[k].quality, sw=sw, nb=agree, dist=dist, prop=prop))
+        past = beyond(near, e, col)
+        out.append(dict(score=score(e.quality, ev[k].quality, past, agree, prop, dist), corners=(ca, cb), line=(na, nb),
+                        new=e.quality, good=e.good, run=e.run, old=ev[k].quality, beyond=past, nb=agree, prop=prop, dist=dist))
     return out
 
 
@@ -441,8 +527,8 @@ def frame_line(pl, q, k, ev, col):
     nq[k], nq[nx] = ca, cb
     dist = (abs(x) + abs(y)) / 2 / R
     prop = proportions(nq, w, h) - proportions(q, w, h)
-    return dict(score=score(sw, ev[k].quality, sw, agree, dist, prop), corners=(ca, cb), line=(na, nb), new=sw, good=sw, run=1.0,
-                old=ev[k].quality, sw=sw, nb=agree, dist=dist, prop=prop, frame=True)
+    return dict(score=score(sw, ev[k].quality, None, agree, prop, dist), corners=(ca, cb), line=(na, nb), new=sw, good=sw, run=1.0,
+                old=ev[k].quality, beyond=None, nb=agree, prop=prop, dist=dist, frame=True)
 
 
 def settle(pl, q, k, col):
@@ -478,12 +564,14 @@ def measure(pl, q):
     return ev, col
 
 
-def refit(quad, pl, debug=None):
-    """(outline, changed sides, unsure): `quad` normalized TL, TR, BR, BL; pl = Planes of the 360 px image."""
+def refit(quad, pl, hints=(), debug=None):
+    """(outline, changed sides, unsure): `quad` normalized TL, TR, BR, BL; pl = Planes of the 360 px image; hints: the
+    other detectors' outlines (normalized)."""
     w, h = pl.w, pl.h
     if w <= 8 or h <= 8 or not D.is_convex(quad):
         return quad, [], False
     q = D.to_px(quad, w, h)
+    hints = [D.to_px(x, w, h) for x in hints if D.is_convex(x)]
     area0 = D.poly_area(q)
     changed, tried = [], []
     ev, col = measure(pl, q)
@@ -493,7 +581,7 @@ def refit(quad, pl, debug=None):
         for k in range(4):
             if k in changed or not ev[k].measured or ev[k].share >= P["keep"] or ev[k].quality >= P["bad"]:
                 continue
-            found = candidates(pl, q, k, ev, col)
+            found = candidates(pl, q, k, ev, col, hints)
             border = frame_line(pl, q, k, ev, col)
             for cand in found + ([border] if border else []):
                 tried.append((k, cand))
