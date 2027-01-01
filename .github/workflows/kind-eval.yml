@@ -1,0 +1,75 @@
+# 畫作／勞作「沒有深度」判斷的離線評估（tools/kind_eval，只用公開授權的照片）
+# - App 真正的 ProcessingKit 編成 macOS 命令列工具，在一般的 macOS 雲端電腦上用 Vision 跑，只輸出數字。
+# - 照片在執行時下載到暫存資料夾，跑完就丟；不進 repo、不進 artifact，log 只有編號、類別、數字。
+# - 擁有者的照片絕對不能放進來。
+# 觸發：改 tools/kind_eval/RUN 再推（其他檔案的改動不會觸發）；進 main 之後也可以手動按。
+name: Kind Eval
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/kind-labels']
+    paths: ['tools/kind_eval/RUN']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kind-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: 讀設定
+    runs-on: ubuntu-latest
+    outputs:
+      what: ${{ steps.run.outputs.what }}
+      mac: ${{ steps.run.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: run
+        run: grep -E '^(what|mac)=' tools/kind_eval/RUN | tee -a "$GITHUB_OUTPUT"
+
+  discover-oi:
+    name: 找照片（Open Images）
+    needs: plan
+    if: contains(needs.plan.outputs.what, 'discover-oi')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/kind_eval/discover.py oi
+
+  discover-commons:
+    name: 找照片（Wikimedia Commons）
+    needs: plan
+    if: contains(needs.plan.outputs.what, 'discover-commons')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/kind_eval/discover.py commons
+
+  probe:
+    name: 這台 Mac 的 Vision 能不能用
+    needs: plan
+    if: contains(needs.plan.outputs.what, 'probe')
+    runs-on: ${{ needs.plan.outputs.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: 編譯
+        run: tools/kind_eval/build.sh build/kind-eval
+      - name: 試跑
+        run: |
+          build/kind-eval info
+          mkdir -p "$RUNNER_TEMP/probe"
+          n=0
+          for f in "Origami-crane.jpg" "Lego Color Bricks.jpg" "Jack-o'-Lantern 2003-10-31.jpg"; do
+            n=$((n+1))
+            curl -sSL --fail -A "kind-eval/1.0 (offline image-classifier evaluation)" -o "$RUNNER_TEMP/probe/p$n.jpg" \
+              "https://commons.wikimedia.org/wiki/Special:FilePath/$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$f")?width=1280" \
+              || echo "no $f"
+          done
+          ls -la "$RUNNER_TEMP/probe"
+          build/kind-eval probe "$RUNNER_TEMP"/probe/*.jpg
+          rm -rf "$RUNNER_TEMP/probe"
