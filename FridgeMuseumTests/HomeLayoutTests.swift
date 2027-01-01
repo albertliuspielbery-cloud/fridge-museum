@@ -237,7 +237,7 @@ struct PhoneDoorPlanTests {
                     i == 0 ? note : measure(i, width, offer)
                 }
                 let shown = visible - (plan.places[2].frame.maxY - 51)
-                #expect(shown <= 0 || shown >= PhoneDoorPlan.placardLeast - 0.01, "\(phone.name) \(aspects) \(note) \(shown)")
+                #expect(shown <= 0 || shown >= PhoneDoorPlan.placardShows - 0.01, "\(phone.name) \(aspects) \(note) \(shown)")
                 // The title goes along with the row.
                 let gap = plan.places[2].frame.minY - plan.places[1].frame.maxY
                 #expect(abs(gap - PhoneDoorPlan.spacing(.title, .work(aspect: 1), tight: phone.tight)) < 0.01)
@@ -338,58 +338,71 @@ struct PadWallPlanTests {
     private static let bigLabel: CGFloat = 16 + 70
     private static let smallLabel: CGFloat = 12 + 51
 
-    private static func heights(_ pieces: [WallPiece], _ aspects: [CGFloat], placards: Bool = true)
+    /// The views' heights. `small`: the shapes of the small prints, in order.
+    private static func heights(_ pieces: [WallPiece], small: [CGFloat] = [], placards: Bool = true)
         -> (Int, CGFloat, CGFloat?) -> CGFloat {
-        { i, width, offer in
-            let label = pieces[i] == .big ? bigLabel : (placards ? smallLabel : 0)
-            return PrintFit.artwork(aspect: aspects[i], width: width - mats, cap: offer).height + mats + label
+        let firstSmall = pieces.firstIndex(of: .small) ?? 0
+        return { i, width, offer in
+            let big = pieces[i].bigAspect
+            let label = big != nil ? bigLabel : (placards ? smallLabel : 0)
+            return PrintFit.artwork(aspect: big ?? small[i - firstSmall], width: width - mats, cap: offer).height + mats + label
         }
     }
 
     @Test func twoBigPrintsTakeTheHeightTheDoorHas() {
         // 13-inch upright: 842 pt of wall; the door leaves it about 600.
-        let pieces: [WallPiece] = [.big, .big]
-        let measure = Self.heights(pieces, [Self.a4, 1.414])
-        let tall = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 300, measure: measure)
+        let pieces: [WallPiece] = [.big(aspect: Self.a4), .big(aspect: 1.414)]
+        let measure = Self.heights(pieces)
+        let tall = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 220, measure: measure)
         #expect(tall.height == 480 + Self.mats + Self.bigLabel)
         #expect(tall.places[0].frame.width == 407 && tall.places[1].frame.minX == 435)
         // An 11-inch one has less: the prints get smaller instead of the fridge longer.
-        let short = PadWallPlan.make(pieces, width: 644, height: 437, tallest: 480, shortest: 300, measure: measure)
+        let short = PadWallPlan.make(pieces, width: 644, height: 437, tallest: 480, shortest: 220, measure: measure)
         #expect(short.height <= 437)
         // No room at all: not below the limit (the page scrolls then).
-        let none = PadWallPlan.make(pieces, width: 644, height: 0, tallest: 480, shortest: 300, measure: measure)
-        #expect(none.height == 300 + Self.mats + Self.bigLabel)
+        let none = PadWallPlan.make(pieces, width: 644, height: 0, tallest: 480, shortest: 220, measure: measure)
+        #expect(none.height == 220 + Self.mats + Self.bigLabel)
     }
 
-    @Test func theSlotIsAsTallAsThePaperBesideIt() {
-        let pieces: [WallPiece] = [.big, .slot]
-        let plan = PadWallPlan.make(pieces, width: 842, height: 560, tallest: 480, shortest: 300,
-                                    measure: Self.heights(pieces, [Self.a4, 1]))
-        #expect(abs(plan.places[1].frame.height - (plan.places[0].frame.height - Self.bigLabel)) < 0.01)
-        #expect(plan.places[1].frame.width == plan.places[0].frame.width)
+    @Test func theSlotIsTheNextSheetOfPaper() {
+        func slot(beside aspect: CGFloat) -> (slot: CGRect, paper: CGSize) {
+            let pieces: [WallPiece] = [.big(aspect: aspect), .slot]
+            let plan = PadWallPlan.make(pieces, width: 842, height: 560, tallest: 480, shortest: 220,
+                                        measure: Self.heights([.big(aspect: aspect)]))
+            let art = PrintFit.artwork(aspect: aspect, width: 407 - Self.mats, cap: plan.places[0].offer)
+            return (plan.places[1].frame, CGSize(width: art.width + Self.mats, height: art.height + Self.mats))
+        }
+        // As big as the paper beside it, in the middle of its own column.
+        for aspect in [Self.a4, 1, 1.414] {
+            let (frame, paper) = slot(beside: aspect)
+            #expect(abs(frame.width - paper.width) < 6 && abs(frame.height - paper.height) < 0.01)
+            #expect(abs(frame.midX - (435 + 407 / 2)) < 0.01)
+        }
+        // Beside a long strip it is a page, not another strip.
+        #expect(slot(beside: 0.2).slot.width > 300)
         // Alone (landscape before anything is kept): the whole width.
-        let alone = PadWallPlan.make([.slot], width: 664, height: 430, tallest: 380, shortest: 220) { _, _, _ in 0 }
+        let alone = PadWallPlan.make([.slot], width: 664, height: 430, tallest: 380, shortest: 150) { _, _, _ in 0 }
         #expect(alone.places[0].frame.width == 664 && alone.places[0].frame.height == 380 + Self.mats)
     }
 
     @Test func theSmallPrintsEndWhereTheBigOneDoes() {
-        let pieces: [WallPiece] = [.big, .small, .small, .small, .small]
-        let plan = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 300,
-                                    measure: Self.heights(pieces, [Self.a4, Self.a4, 1, Self.a4, Self.a4]))
+        let pieces: [WallPiece] = [.big(aspect: Self.a4), .small, .small, .small, .small]
+        let plan = PadWallPlan.make(pieces, width: 842, height: 600, tallest: 480, shortest: 220,
+                                    measure: Self.heights(pieces, small: [Self.a4, 1, Self.a4, Self.a4]))
         let hero = plan.places[0].frame
         #expect(plan.places[1...].allSatisfy { $0.frame.minX >= 435 && $0.frame.maxX <= 842.01 })
         #expect(abs(plan.places[3].frame.maxY - hero.maxY) < 2 && plan.places[3].frame.maxY <= hero.maxY + 0.01)
         #expect(plan.places[1].frame.minY == 0 && plan.places[2].frame.minX > plan.places[1].frame.maxX)
         // Two small ones: one row, no taller than the big print.
-        let two = PadWallPlan.make([.big, .small, .small], width: 842, height: 600, tallest: 480, shortest: 300,
-                                   measure: Self.heights([.big, .small, .small], [Self.a4, Self.a4, Self.a4]))
+        let few: [WallPiece] = [.big(aspect: Self.a4), .small, .small]
+        let two = PadWallPlan.make(few, width: 842, height: 600, tallest: 480, shortest: 220,
+                                   measure: Self.heights(few, small: [Self.a4, Self.a4]))
         #expect(two.places[1].frame.maxY <= two.places[0].frame.maxY && two.places[1].frame.minY == two.places[2].frame.minY)
     }
 
     @Test func theMuseumDoorsGridSharesTheHeight() {
-        let aspects = [CGFloat](repeating: Self.a4, count: 6)
         let pieces = [WallPiece](repeating: .small, count: 6)
-        let measure = Self.heights(pieces, aspects, placards: false)
+        let measure = Self.heights(pieces, small: [CGFloat](repeating: Self.a4, count: 6), placards: false)
         let grid = GridPlan.make(count: 6, columns: 3, width: 442, height: 369, gap: 16, rowGap: 24, shortest: 90, measure: measure)
         #expect(grid.height <= 369 && grid.height > 360)
         #expect(Set(grid.places.map(\.frame.minY)).count == 2)
@@ -538,11 +551,45 @@ struct TitleRowFitTests {
     }
 }
 
-/// WorkCellLayout with real views: the paper hugs the artwork, the placard keeps the column's width.
+/// One work: the paper hugs the artwork, and the placard under it is as wide as the paper.
+struct WorkCellPlanTests {
+    @Test func thePlacardIsAsWideAsThePrint() {
+        #expect(WorkCellPlan.placardWidth(paper: 353, column: 407, least: 200) == 353)
+        #expect(WorkCellPlan.placardWidth(paper: 120, column: 407, least: 200) == 200)   // room for a name
+        #expect(WorkCellPlan.placardWidth(paper: 120, column: 180, least: 200) == 180)   // never wider than the column
+        #expect(WorkCellPlan.placardWidth(paper: 146, column: 146, least: 122) == 146)   // a phone: paper = column
+    }
+
+    /// Placing starts from the height the cell got and must come to the plan that height was made from, also when the
+    /// placard needs another line once it is narrower.
+    @Test func placingFindsTheSamePlanAgain() {
+        let words: (CGFloat) -> CGFloat = { width in 16 + (width < 210 ? 102 : width < 290 ? 85 : 68) }
+        for least: CGFloat in [0, 122, 200] {
+            for column: CGFloat in [146, 195, 268, 308, 407] {
+                for aspect: CGFloat in [0.1, 0.25, 1 / 1.414, 1, 1.414, 6] {
+                    for cap: CGFloat? in [nil, 0, 90, 150, 221, 357, 413, 480] {
+                        let sized = WorkCellPlan.make(aspect: aspect, column: column, cap: cap, placardLeast: least, words: words)
+                        let placed = WorkCellPlan.make(aspect: aspect, column: column, height: sized.height, placardLeast: least, words: words)
+                        #expect(placed.height <= sized.height + 0.5, "\(column) \(aspect) \(cap ?? -1)")
+                        #expect(placed.artwork.height >= sized.artwork.height - 0.5)   // never smaller than promised
+                        #expect(placed.placard >= min(placed.artwork.width + 14, column) - 0.01 && placed.placard <= column)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func anOfferOfNothingAnswersEverythingButTheArtwork() {
+        let plan = WorkCellPlan.make(aspect: 0.7, column: 407, cap: 0, placardLeast: 200) { _ in 16 + 68 }
+        #expect(plan.height == 14 + 16 + 68 && plan.artwork == .zero)
+    }
+}
+
+/// WorkCellLayout with real views.
 @MainActor
 struct WorkCellLayoutTests {
     private func height(aspect: CGFloat, width: CGFloat, offered: CGFloat) -> CGFloat {
-        let cell = WorkCellLayout(aspect: aspect, gap: 12) {
+        let cell = WorkCellLayout(aspect: aspect, gap: 12, placardLeast: 122) {
             Color.clear
             Color.clear.frame(height: 51)
         }

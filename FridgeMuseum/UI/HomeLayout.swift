@@ -52,39 +52,76 @@ enum PrintFit {
     }
 }
 
-/// One work on the door: the print, hugging its artwork and centred in the column, over its placard (as wide as the
-/// column).
+/// One work on the door: the print, hugging its artwork and centred in the column, over its placard.
+struct WorkCellPlan: Equatable {
+    var artwork: CGSize
+    /// The placard's width. It is centred under the paper.
+    var placard: CGFloat
+    var height: CGFloat
+
+    /// The placard's width under a paper this wide: the same, so their edges line up (as wide as the column it stuck out on
+    /// both sides of a print that is narrower) — but at least `least`, for the words, and never wider than the column.
+    static func placardWidth(paper: CGFloat, column: CGFloat, least: CGFloat) -> CGFloat {
+        min(max(paper, least), column)
+    }
+
+    /// - Parameters:
+    ///   - cap: how tall the artwork may be (nil: PrintFit's own limit).
+    ///   - words: the gap and the placard under the print, for a width; 0 without a placard.
+    static func make(aspect: CGFloat, column: CGFloat, cap: CGFloat?, mat: CGFloat = HungPrintMetrics.homeMat,
+                     placardLeast: CGFloat, words: (CGFloat) -> CGFloat) -> WorkCellPlan {
+        let art = PrintFit.artwork(aspect: aspect, width: column - 2 * mat, cap: cap)
+        let placard = placardWidth(paper: art.width + 2 * mat, column: column, least: placardLeast)
+        return WorkCellPlan(artwork: art, placard: placard, height: art.height + 2 * mat + words(placard))
+    }
+
+    /// The plan that came out `height` tall. The artwork is what the placard leaves of it, and the placard is as wide as
+    /// the artwork: a narrower placard can only be taller, so a few rounds from the widest one settle it.
+    static func make(aspect: CGFloat, column: CGFloat, height: CGFloat, mat: CGFloat = HungPrintMetrics.homeMat,
+                     placardLeast: CGFloat, words: (CGFloat) -> CGFloat) -> WorkCellPlan {
+        var plan = make(aspect: aspect, column: column, cap: nil, mat: mat, placardLeast: placardLeast, words: words)
+        for _ in 0..<4 where plan.height > height + 0.5 {
+            plan = make(aspect: aspect, column: column, cap: height - (plan.height - plan.artwork.height), mat: mat,
+                        placardLeast: placardLeast, words: words)
+        }
+        return plan
+    }
+}
+
+/// WorkCellPlan with the real views: the print, then (when there is one) the placard.
 /// The height it is offered is how tall the *artwork* may be, not the whole cell: the door (phone) and the wall (iPad)
 /// choose it for a whole row, so the works of a row share one limit whatever their placards. An offer of 0 therefore
-/// answers everything but the artwork.
+/// answers everything but the artwork (with the placard at its narrowest, so at its tallest).
 struct WorkCellLayout: Layout {
     var aspect: CGFloat
     /// Between the paper and the placard.
     var gap: CGFloat
-    var mat: CGFloat = HungPrintMetrics.homeMat
+    var placardLeast: CGFloat
 
-    /// Everything but the artwork: the mats, the gap and the placard.
-    private func rest(_ subviews: Subviews, width: CGFloat) -> CGFloat {
-        guard subviews.count > 1 else { return 2 * mat }
-        return 2 * mat + gap + subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    private func words(_ subviews: Subviews, _ width: CGFloat) -> CGFloat {
+        subviews.count > 1 ? gap + subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height : 0
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.finiteWidth(or: 160)
-        let art = PrintFit.artwork(aspect: aspect, width: width - 2 * mat, cap: proposal.height)
-        return CGSize(width: width, height: art.height + rest(subviews, width: width))
+        let plan = WorkCellPlan.make(aspect: aspect, column: width, cap: proposal.height, placardLeast: placardLeast) {
+            words(subviews, $0)
+        }
+        return CGSize(width: width, height: plan.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let print = subviews.first else { return }
         // From the height this cell got (not the proposal, which a view around it may have changed on the way).
-        let art = PrintFit.artwork(aspect: aspect, width: bounds.width - 2 * mat,
-                                   cap: bounds.height - rest(subviews, width: bounds.width))
-        let paper = CGSize(width: art.width + 2 * mat, height: art.height + 2 * mat)
+        let plan = WorkCellPlan.make(aspect: aspect, column: bounds.width, height: bounds.height, placardLeast: placardLeast) {
+            words(subviews, $0)
+        }
+        let mats = 2 * HungPrintMetrics.homeMat
+        let paper = CGSize(width: plan.artwork.width + mats, height: plan.artwork.height + mats)
         print.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(paper))
         if subviews.count > 1 {
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + paper.height + gap), anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+            subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.minY + paper.height + gap), anchor: .top,
+                              proposal: ProposedViewSize(width: plan.placard, height: nil))
         }
     }
 }
@@ -143,7 +180,7 @@ enum SampleStrip {
     static let heights: [CGFloat] = [112, 104, 96, 88, 80, 72, 64, 56, 48]
     static let least: CGFloat = 48
     /// iPad: the tiles are 250–410 pt wide and the door is tall; the strips used to be 120 there.
-    static let padHeights: [CGFloat] = [280, 240, 200, 160, 120]
+    static let padHeights: [CGFloat] = [280, 240, 200, 160, 120, 96, 72]
     /// What the photos (3 : 4) are decoded at: an iPad's tile is up to 411 pt wide.
     @MainActor static var pixels: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1100 : 480 }
 }
@@ -174,8 +211,8 @@ struct PhoneDoorPlan: Equatable {
     /// Between a print and its placard.
     static let placardGap: CGFloat = Space.s
     /// What must show over the counter of a placard (its first line) and of a lower row's prints; with less, nothing does.
-    static let placardLeast: CGFloat = 32
-    static let printLeast: CGFloat = 14
+    static let placardShows: CGFloat = 32
+    static let printShows: CGFloat = 14
     /// How far a print's magnet (or tape) sticks up over its paper.
     static let printOverhang: CGFloat = 14
 
@@ -234,13 +271,14 @@ struct PhoneDoorPlan: Equatable {
         }
 
         /// `settle` for a row of works at `y`: their placards, and below the first row the prints themselves.
-        func settled(_ cells: [(index: Int, width: CGFloat, height: CGFloat)], y: CGFloat, first: Bool) -> CGFloat {
+        func settled(_ cells: [(index: Int, width: CGFloat, height: CGFloat)], offer: CGFloat?, y: CGFloat, first: Bool) -> CGFloat {
             guard let visible else { return 0 }
-            var edges = cells.map { cell in
-                let placard = measure(cell.index, cell.width, 0) - mats - placardGap
-                return Edge(top: y + cell.height - placard, least: min(placardLeast, placard))
+            var edges = cells.map { cell -> Edge in
+                guard case .work(let aspect) = pieces[cell.index] else { return Edge(top: y, least: 0) }
+                let above = PrintFit.artwork(aspect: aspect, width: cell.width - mats, cap: offer).height + mats + placardGap
+                return Edge(top: y + above, least: min(placardShows, max(cell.height - above, 0)))
             }
-            if !first { edges.append(Edge(top: y, least: printLeast, overhang: printOverhang)) }
+            if !first { edges.append(Edge(top: y, least: printShows, overhang: printOverhang)) }
             return settle(edges, visible: visible)
         }
 
@@ -265,7 +303,7 @@ struct PhoneDoorPlan: Equatable {
                 // the height (a tall strip: PrintFit.tallest goes by the column).
                 let own = max(column, art.width + mats, art.height / PrintFit.tallest + mats)
                 let height = measure(i, own, cap)
-                let moved = settled([(i, own, height)], y: top, first: true)
+                let moved = settled([(i, own, height)], offer: cap, y: top, first: true)
                 places[i] = Place(frame: CGRect(x: (width - own) / 2, y: top + moved, width: own, height: height), offer: cap)
                 return (top + moved + height, moved)
             }
@@ -295,7 +333,7 @@ struct PhoneDoorPlan: Equatable {
                     offer = cap.map { min($0, limit ?? .infinity) } ?? limit
                 }
                 let heights = cells.map { measure($0, column, offer) }
-                let shift = settled(zip(cells, heights).map { (index: $0, width: column, height: $1) }, y: y, first: first)
+                let shift = settled(zip(cells, heights).map { (index: $0, width: column, height: $1) }, offer: offer, y: y, first: first)
                 if first { moved = shift }
                 y += shift
                 for (n, i) in cells.enumerated() {
@@ -402,6 +440,8 @@ struct PadSizes: Equatable {
     var titleGap: CGFloat
     /// Between the fridge and the counter. Sideways it stands on it.
     var floor: CGFloat
+    /// An empty fridge: the 看範例 tiles' words and the how-to a size up, to go with their photos.
+    var largeTiles = true
 
     /// - Parameter room: from the status bar to the counter; 0 until it is measured.
     static func make(landscape: Bool, room: CGFloat) -> PadSizes {
@@ -409,7 +449,7 @@ struct PadSizes: Equatable {
         if landscape {
             return small
                 ? PadSizes(wordmark: 0.95, headerTop: 2, headerGap: 16, face: 130, freezerMargin: 6, doorMargin: 22,
-                           doorGap: 18, title: 28, titleGap: 18, floor: 4)
+                           doorGap: 18, title: 28, titleGap: 18, floor: 4, largeTiles: false)
                 : PadSizes(wordmark: 1.1, headerTop: 10, headerGap: 24, face: 150, freezerMargin: 8, doorMargin: 28,
                            doorGap: 24, title: 32, titleGap: 22, floor: 4)
         }
@@ -524,11 +564,17 @@ struct PadDoorLayout: Layout {
 
 /// What hangs on the iPad's wall of prints: big prints, the small ones beside a big one, the dashed 下一張貼這裡.
 enum WallPiece: Equatable, Sendable {
-    case big, small, slot
+    case big(aspect: CGFloat)
+    case small, slot
+
+    /// A big print's shape.
+    var bigAspect: CGFloat? {
+        if case .big(let aspect) = self { aspect } else { nil }
+    }
 }
 
 private struct WallPieceKey: LayoutValueKey {
-    static let defaultValue: WallPiece = .big
+    static let defaultValue: WallPiece = .small
 }
 
 extension View {
@@ -555,7 +601,7 @@ struct PadWallPlan: Equatable {
                      measure: (_ index: Int, _ width: CGFloat, _ offer: CGFloat?) -> CGFloat) -> PadWallPlan {
         var places = [Place](repeating: Place(), count: pieces.count)
         let mats = 2 * HungPrintMetrics.homeMat
-        let bigs = pieces.indices.filter { pieces[$0] == .big }
+        let bigs = pieces.indices.filter { pieces[$0].bigAspect != nil }
         let smalls = pieces.indices.filter { pieces[$0] == .small }
         guard !bigs.isEmpty else {
             // Only the slot (landscape, nothing kept yet this time): the whole width.
@@ -574,9 +620,11 @@ struct PadWallPlan: Equatable {
             bottom = max(bottom, h)
         }
         for i in pieces.indices where pieces[i] == .slot {
-            // As tall as the paper beside it.
-            let paper = measure(bigs[0], column, cap) - measure(bigs[0], column, 0) + mats
-            places[i] = Place(frame: CGRect(x: column + gap, y: 0, width: column, height: paper), offer: paper)
+            // The next sheet of paper: as big as the one beside it (beside a long strip, a page of that height).
+            let art = PrintFit.artwork(aspect: pieces[bigs[0]].bigAspect ?? 1, width: column - mats, cap: cap)
+            let height = art.height + mats
+            let width = min(max(art.width + mats, height / 1.414), column)
+            places[i] = Place(frame: CGRect(x: column + gap + (column - width) / 2, y: 0, width: width, height: height), offer: height)
         }
         if !smalls.isEmpty {
             let grid = GridPlan.make(count: smalls.count, columns: 2, width: column, height: bottom, gap: smallGap,

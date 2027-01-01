@@ -52,6 +52,8 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// iPad: 到美術館看全部 and the closed 拍照小技巧, growing with the text (PadDoorPlan).
     @ScaledMetric(relativeTo: .callout) private var closedFoot = PadDoorPlan.closedFoot
+    /// For the placards' least widths: 「小明 · 5歲10個月」 on one line takes 122 pt at the default text size.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
     @Query(sort: \Artwork.createdAt, order: .reverse) private var artworks: [Artwork]
 
     @State private var showCamera = false
@@ -383,7 +385,7 @@ struct HomeView: View {
             .doorPiece(.title)
         ForEach(items) { a in
             Button { open(.detail(a.id)) } label: {
-                FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id))
+                FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), placardLeast: 122 * textScale)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -513,7 +515,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: padSizes.titleGap) {
             CrayonHeader(title: title, count: count, size: padSizes.title)
             PadWallLayout(tallest: pad == .landscape ? 380 : 480, shortest: pad == .landscape ? 150 : 220) {
-                ForEach(items.prefix(items.count > 2 ? 1 : 2)) { bigWork($0).wallPiece(.big) }
+                ForEach(items.prefix(items.count > 2 ? 1 : 2)) { bigWork($0).wallPiece(.big(aspect: $0.aspectRatio)) }
                 if items.count < 2 { nextSlot.wallPiece(.slot) }
                 if items.count > 2 {
                     ForEach(Array(items.dropFirst().prefix(4).enumerated()), id: \.element.id) { i, a in
@@ -528,7 +530,8 @@ struct HomeView: View {
 
     private func bigWork(_ a: Artwork) -> some View {
         Button { open(.detail(a.id)) } label: {
-            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), compactPlacard: false)
+            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), compactPlacard: false,
+                       placardLeast: 200 * textScale)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -537,7 +540,8 @@ struct HomeView: View {
 
     private func smallWork(_ a: Artwork, magnet: String, placard: Bool = true) -> some View {
         Button { open(.detail(a.id)) } label: {
-            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), showsPlacard: placard, magnet: magnet)
+            FridgeWork(artwork: a, processing: app.processingIDs.contains(a.id), showsPlacard: placard, magnet: magnet,
+                       placardLeast: 122 * textScale)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -646,11 +650,11 @@ struct HomeView: View {
         VStack(spacing: 12) {
             emptyHeadline
             ViewThatFits(in: .vertical) {
-                ForEach(SampleStrip.padHeights, id: \.self) { sampleTiles(photo: $0) }
+                ForEach(SampleStrip.padHeights, id: \.self) { sampleTiles(photo: $0, large: padSizes.largeTiles) }
             }
-            .padding(.top, Space.s)
+            .padding(.top, Space.m)
             howToRow
-                .padding(.top, 6)
+                .padding(.top, Space.s)
         }
         .frame(maxWidth: .infinity)
     }
@@ -664,7 +668,7 @@ struct HomeView: View {
             Text(verbatim: CJKType.breakAfterFirstClause(headline))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(pad == nil ? .fmHeadlineD : .fmHero)
+        .font(pad == nil ? .fmHeadlineD : .fmDisplay(padSizes.title, relativeTo: .title))  // iPad: the door titles' size
         .foregroundStyle(Palette.doorInk)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -673,24 +677,25 @@ struct HomeView: View {
     }
 
     /// Side by side, equal heights set by the text (not stretched — on iPad they used to fill the door).
-    private func sampleTiles(photo: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            SampleTile(kind: .flat, photoHeight: photo) { openSample(.flat) }
-            SampleTile(kind: .craft, photoHeight: photo) { openSample(.craft) }
+    private func sampleTiles(photo: CGFloat, large: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: large ? PadWallPlan.gap : Space.s) {
+            SampleTile(kind: .flat, photoHeight: photo, large: large) { openSample(.flat) }
+            SampleTile(kind: .craft, photoHeight: photo, large: large) { openSample(.craft) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private var howToRow: some View {
-        HStack(alignment: .center, spacing: 10) {
+        let large = pad != nil && padSizes.largeTiles
+        return HStack(alignment: .center, spacing: large ? Space.m : 10) {
             Image(colorScheme == .dark ? "bibi-sleep" : "bibi-empty")
-                .resizable().scaledToFit().frame(height: 64)
+                .resizable().scaledToFit().frame(height: large ? 88 : 64)
                 .accessibilityHidden(true)
             // Round 3 (T6): 「收進這次」 never splits across the two lines.
             let howTo = String(localized: "按下方快門拍一張。整理好按「收進這次」，作品就會掛在這裡。")
             Text(verbatim: CJKType.bindQuoted(howTo))
                 .accessibilityLabel(Text(verbatim: howTo))
-                .font(pad == nil ? .fmFootnote() : .fmCallout())
+                .font(pad == nil ? .fmFootnote() : large ? .fmBody() : .fmCallout())
                 .foregroundStyle(Palette.doorMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: pad == nil ? .infinity : nil, alignment: .leading)  // iPad: Bibi and the words in the middle
@@ -762,6 +767,8 @@ struct FridgeWork: View {
     var compactPlacard = true
     var showsPlacard = true
     var magnet: String? = nil
+    /// The placard is as wide as the print, but at least this (WorkCellPlan).
+    var placardLeast: CGFloat = 122
 
     /// Drawings hang by tape; a craft — a photo of a thing — by a face magnet, always the same one.
     private var holder: String? {
@@ -772,7 +779,8 @@ struct FridgeWork: View {
     }
 
     var body: some View {
-        let card = WorkCellLayout(aspect: artwork.aspectRatio, gap: compactPlacard ? Space.s : Space.m) {
+        let card = WorkCellLayout(aspect: artwork.aspectRatio, gap: compactPlacard ? PhoneDoorPlan.placardGap : Space.m,
+                                  placardLeast: placardLeast) {
             // Round 4: hung almost straight, with less tape: the artwork fills its paper now.
             HungPrint(id: artwork.id, tilt: 1.2, magnet: holder, tapeWidth: compactPlacard ? 62 : 86,
                       magnetWidth: compactPlacard ? 28 : 36) {
@@ -1028,6 +1036,8 @@ struct BackupCard: View {
 struct SampleTile: View {
     let kind: ArtworkKind
     var photoHeight: CGFloat = SampleStrip.usual
+    /// iPad: the words a size up, with the photo.
+    var large = false
     let action: () -> Void
 
     var body: some View {
@@ -1048,28 +1058,28 @@ struct SampleTile: View {
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: kind.longTitle).font(.fmHeadlineD).foregroundStyle(Palette.cardInk)
+                    Text(verbatim: kind.longTitle).font(large ? .fmTitle : .fmHeadlineD).foregroundStyle(Palette.cardInk)
                     // Round 3 (T6): one line when it fits, otherwise after the first clause (not 「拉／正」).
                     ClauseText(kind == .flat ? String(localized: "找出紙張四角，拉正、修平光線")
                                              : String(localized: "AI 去掉桌面，換上乾淨背景和陰影"))
-                        .font(.fmCaption()).foregroundStyle(Palette.cardMuted)
+                        .font(large ? .fmSubhead() : .fmCaption()).foregroundStyle(Palette.cardMuted)
                     Spacer(minLength: 10)
                     HStack(spacing: 4) {
                         Text(kind == .flat ? "看範例畫作" as LocalizedStringKey : "看範例勞作")
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                     }
-                    .font(.fmCaption(true))
+                    .font(large ? .fmSubhead(true) : .fmCaption(true))
                     .foregroundStyle(Palette.color(for: kind))
                     .environment(\.colorScheme, .light)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(12)
+                .padding(large ? Space.m : 12)
                 .padding(.top, photo == nil ? 8 : 0)
             }
             .paperCard()
             .overlay(alignment: .topTrailing) {
-                Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: 36)
-                    .offset(x: 6, y: -16)
+                Image(kind == .flat ? "mag-cloud" : "mag-berry").resizable().scaledToFit().frame(width: large ? 46 : 36)
+                    .offset(x: 6, y: large ? -20 : -16)
             }
         }
         .buttonStyle(.plain)
