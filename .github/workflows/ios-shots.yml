@@ -27,7 +27,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-shots
+  group: ios-shots-26-x27-type-accept
   cancel-in-progress: true
 
 jobs:
@@ -89,6 +89,36 @@ jobs:
           fi
           set -e
           ci/summarize_log.sh build/shots.log "$status" 截圖
+      - name: 日文（同一個編譯）
+        if: always()
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots
+          TEST_RUNNER_SHOTS_ONLY: home-empty,paywall,share-card,kind-ask,duplicates
+          TEST_RUNNER_SHOTS_LANGS: ja
+          TEST_RUNNER_SHOTS_LOOKS: light
+        run: |
+          xcodebuild test-without-building -project FridgeMuseum.xcodeproj -scheme FridgeMuseumShots -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/DerivedData \
+            -resultBundlePath build/ShotsJa.xcresult CODE_SIGNING_ALLOWED=NO > build/shots-ja.log 2>&1 || true
+          tail -n 5 build/shots-ja.log
+      - name: iPad（同一個編譯）
+        if: always()
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/shots/ipad
+          TEST_RUNNER_SHOTS_ONLY: back-menu,museum
+          TEST_RUNNER_SHOTS_LANGS: zh
+          TEST_RUNNER_SHOTS_LOOKS: light
+        run: |
+          xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
+          UDID=$(xcrun simctl list devices available -j | python3 ci/pick_simulator.py --ipad "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M4)" "iPad Air 13-inch (M3)")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100 || true
+          mkdir -p shots/ipad
+          xcodebuild test-without-building -project FridgeMuseum.xcodeproj -scheme FridgeMuseumShots -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            -resultBundlePath build/ShotsPad.xcresult CODE_SIGNING_ALLOWED=NO > build/shots-pad.log 2>&1 || true
+          tail -n 5 build/shots-pad.log
       - name: 從結果包補收截圖
         if: always()
         run: |
@@ -114,7 +144,7 @@ jobs:
             for f in *.png; do echo "- [$f]($f)"; done
           } > README.md
           git init -q
-          OUT=ci-shots; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
+          OUT=ci-shots-26-x27-type-accept; [[ "$GITHUB_REF_NAME" == store/* ]] && OUT=ci-shots-store
           git checkout -q -b "$OUT"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
