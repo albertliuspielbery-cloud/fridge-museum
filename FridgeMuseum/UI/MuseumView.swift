@@ -128,34 +128,30 @@ struct MuseumView: View {
         kindFilter != nil || favoritesOnly || termFilter != nil || ageFilter != nil || tagFilter != nil
     }
 
-    /// The wall's inset for the shelf, the chips, 共 N 件, notices and section titles (round 3, P1-7): on iPad the
-    /// prints' own left edge (40 標準 / 48 大圖), on iPhone 20.
+    /// The wall's inset for the children, the chips, notices and section titles (round 3, P1-7): on iPad the prints' own
+    /// left edge (40 標準 / 48 大圖), on iPhone 20.
     private func wallInset(_ mode: MuseumViewMode) -> CGFloat { mode.wallInset(forWidth: contentWidth) }
 
     var body: some View {
         let _ = fridgeColor  // read it, so the body depends on 冰箱顏色
+        let list = filtered
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            // Round 4 (B1): the children, the filters and the first title sit close together (MuseumViewMode's
+            // headerRow… numbers), so the first prints start in the upper third of the screen.
+            VStack(alignment: .leading, spacing: 0) {
                 if duplicatePairs > duplicateNoticeDismissedAt && !selecting && !DemoMode.isActive {
-                    duplicateNotice
+                    duplicateNotice.padding(.vertical, Space.xs)
                 }
-                childShelf
-                filterBar
-                let list = filtered
+                wallHeader
                 if artworks.isEmpty {
                     emptyMuseum
                 } else if list.isEmpty {
                     noMatches
                 } else {
                     let mode = viewMode
-                    HStack {
-                        Text("共 \(list.count) 件").font(.fmFootnote(true)).foregroundStyle(Palette.muted)
-                        Spacer()
-                        sortMenu
-                    }
-                    .padding(.horizontal, wallInset(mode))
-                    ForEach(sections(list)) { section in
-                        sectionView(section, mode: mode)
+                    let groups = sections(list)
+                    ForEach(groups) { section in
+                        sectionView(section, mode: mode, isFirst: section.id == groups.first?.id)
                     }
                 }
                 // 最近刪除 (1.4.0): only when something is in it.
@@ -172,11 +168,10 @@ struct MuseumView: View {
                     .buttonStyle(.plain)
                     .hoverEffect(.lift)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                    .padding(.top, 24)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.bottom, 24)
+            .padding(.bottom, 32)
             // iPad landscape: the wall stops at 1180 pt and sits centered, so prints keep a sensible size.
             .frame(maxWidth: Self.maxWallWidth)
             .frame(maxWidth: .infinity)
@@ -200,14 +195,18 @@ struct MuseumView: View {
         // the wall is brighter at the top and glows on the left, so the flat bar showed as a step once prints scrolled
         // under it. The system bar background is hidden while the band is up (before the first measurement: as before).
         .overlay(alignment: .top) {
-            if barBottom > 0 { WallTopBand(height: barBottom) }
+            // It fades out over the 4 pt above the children's pills, so at rest it doesn't touch them (round 4).
+            if barBottom > 0 { WallTopBand(height: barBottom, fade: MuseumViewMode.headerRowPadding) }
         }
-        .fmNavigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
+        // `navigationTitle` stays for the back button, VoiceOver and the app switcher (as `fmNavigationTitle`).
+        .navigationTitle(selecting ? Text("已選 \(selectedArtworks.count) 件") : Text("美術館"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selecting)
         .toolbarBackground(Palette.wall, for: .navigationBar)
         .toolbarBackground(barBottom > 0 ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
+            // Round 4 (B1): the title in the display font with how many works the filters show (it was a row of its own).
+            ToolbarItem(placement: .principal) { barTitle(count: list.count) }
             ToolbarItem(placement: .topBarLeading) {
                 if selecting {
                     Button {
@@ -314,85 +313,143 @@ struct MuseumView: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if DemoMode.scene("museum", "museum-filter", "museum-small", "museum-large"), artworks.count >= 6, artworks.allSatisfy({ $0.thumbnailData != nil }) { ReadyMarker() }
+            if DemoMode.scene("museum", "museum-filter", "museum-small", "museum-large", "museum-long"), artworks.count >= 6, artworks.allSatisfy({ $0.thumbnailData != nil }) { ReadyMarker() }
         }
     }
 
-    // MARK: Child shelf
+    /// 美術館 and its count, or 已選 N 件 while selecting.
+    @ViewBuilder
+    private func barTitle(count: Int) -> some View {
+        if selecting {
+            NavigationTitleText(title: Text("已選 \(selectedArtworks.count) 件"))
+        } else {
+            MuseumTitle(count: artworks.isEmpty ? nil : count)
+        }
+    }
 
-    private var childShelf: some View {
-        FadingHScroll {
-            HStack(alignment: .top, spacing: 14) {
-                shelfItem(selected: childFilter == .all, title: String(localized: "全部"), count: artworks.count) {
-                    Image("bibi-head").resizable().scaledToFit().frame(width: 40)
-                        .frame(width: 58, height: 58)
-                        .background(Circle().fill(Palette.door))
+    // MARK: Children and filters (round 4, B1)
+
+    /// The children's pills, then the sort menu and the filter chips. iPad: one row when the children leave the chips
+    /// enough room (MuseumViewMode.minFilterWidth; the chips scroll in what is left, so choosing a filter never turns
+    /// one row into two); otherwise, and on iPhone, two rows.
+    @ViewBuilder
+    private var wallHeader: some View {
+        let inset = wallInset(viewMode)
+        if MuseumViewMode.isWide(contentWidth) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    childPills
+                        .padding(.leading, inset)
+                    Capsule().fill(Palette.line)
+                        .frame(width: 1, height: 26)
+                        .padding(.leading, 14)
+                        .accessibilityHidden(true)
+                    FadingHScroll {
+                        filterChips
+                            .padding(.leading, 14)
+                            .padding(.trailing, inset)
+                            .padding(.vertical, MuseumViewMode.headerRowPadding)
+                    }
+                    .frame(minWidth: MuseumViewMode.minFilterWidth, idealWidth: MuseumViewMode.minFilterWidth, maxWidth: .infinity)
+                }
+                headerRows(inset: inset)
+            }
+        } else {
+            headerRows(inset: inset)
+        }
+    }
+
+    private func headerRows(inset: CGFloat) -> some View {
+        // The chips' row is as tall as a finger (44 pt) around 36 pt chips, so the two rows look 8 pt apart.
+        VStack(alignment: .leading, spacing: MuseumViewMode.headerRowSpacing) {
+            FadingHScroll {
+                childPills
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, MuseumViewMode.headerRowPadding)   // room for the pills' shadow
+            }
+            FadingHScroll {
+                filterChips
+                    .padding(.horizontal, inset)
+            }
+        }
+    }
+
+    /// 全部, each child, 未分類 and ＋: 44 pt pills with a 34 pt avatar; the chosen one is solid teal. How many works a child
+    /// has is left to VoiceOver (the title's badge counts what is on the wall).
+    private var childPills: some View {
+        HStack(spacing: 8) {
+            childPill(selected: childFilter == .all, title: String(localized: "全部"), count: artworks.count) {
+                Image("bibi-face-smile").resizable().scaledToFit().frame(width: 27)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Palette.door))
+            } action: {
+                childFilter = .all
+            }
+            ForEach(children) { c in
+                childPill(selected: childFilter == .child(c.id), title: c.displayName,
+                          count: artworks.filter { $0.child?.id == c.id }.count) {
+                    ChildAvatar(child: c, size: 34)
                 } action: {
-                    childFilter = .all
+                    childFilter = .child(c.id)
                 }
-                ForEach(children) { c in
-                    shelfItem(selected: childFilter == .child(c.id), title: c.displayName,
-                              count: artworks.filter { $0.child?.id == c.id }.count) {
-                        ChildAvatar(child: c, size: 58)
-                    } action: {
-                        childFilter = .child(c.id)
-                    }
-                    .contextMenu {
-                        Button { editingChild = c } label: { Label("編輯 \(c.displayName)", systemImage: "pencil") }
-                    }
-                }
-                if artworks.contains(where: { $0.child == nil }) {
-                    shelfItem(selected: childFilter == .unassigned, title: String(localized: "未分類"),
-                              count: artworks.filter { $0.child == nil }.count) {
-                        Image(systemName: "questionmark")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 58, height: 58)
-                            .background(Circle().fill(Palette.surface2))
-                    } action: {
-                        childFilter = .unassigned
-                    }
-                }
-                shelfItem(selected: false, title: String(localized: "新增"), count: nil) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Palette.teal)
-                        .frame(width: 58, height: 58)
-                        .background(Circle().strokeBorder(Palette.teal, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
-                } action: {
-                    showNewChild = true
+                .contextMenu {
+                    Button { editingChild = c } label: { Label("編輯 \(c.displayName)", systemImage: "pencil") }
                 }
             }
-            .padding(.horizontal, wallInset(viewMode))
-            .padding(.vertical, 4)
+            if artworks.contains(where: { $0.child == nil }) {
+                childPill(selected: childFilter == .unassigned, title: String(localized: "未分類"),
+                          count: artworks.filter { $0.child == nil }.count) {
+                    Image(systemName: "questionmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Palette.surface2))
+                } action: {
+                    childFilter = .unassigned
+                }
+            }
+            Button { showNewChild = true } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Palette.tealInk)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().strokeBorder(Palette.teal, style: StrokeStyle(lineWidth: Border.outline, dash: [4, 3.5])))
+                    .contentShape([.interaction, .hoverEffect], Circle())
+            }
+            .buttonStyle(KnobPressStyle())
+            .hoverEffect(.lift)
+            .accessibilityLabel(Text("新增小朋友"))
         }
     }
 
-    private func shelfItem<Avatar: View>(selected: Bool, title: String, count: Int?, @ViewBuilder avatar: () -> Avatar,
+    private func childPill<Avatar: View>(selected: Bool, title: String, count: Int, @ViewBuilder avatar: () -> Avatar,
                                          action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.spring(duration: 0.25)) { action() }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { action() }
             termFilter = nil
             ageFilter = nil
             filterTaps += 1
         } label: {
-            VStack(spacing: 5) {
+            HStack(spacing: 7) {
                 avatar()
-                    .padding(3)
-                    .overlay(Circle().strokeBorder(selected ? Palette.teal : Color.clear, lineWidth: Border.selection))
-                    .elevation(.raised)
-                Text(verbatim: title)
-                    .font(.fmCaption(selected))
-                    .foregroundStyle(selected ? Palette.ink : Palette.muted)
+                Text(verbatim: MuseumViewMode.pillName(title))
+                    .font(.fmSubhead(true))
+                    .foregroundStyle(selected ? Palette.onAccent : Palette.ink)
                     .lineLimit(1)
-                if let count {
-                    // muted, not faint: faint is for icons / disabled only (2.98 : 1 read as disabled).
-                    Text("\(count) 件").font(.fmCaption2()).foregroundStyle(Palette.muted)
-                }
+                    .fixedSize()
             }
-            .frame(width: 72)
+            .padding(.leading, 5)
+            .padding(.trailing, 14)
+            .frame(minHeight: 44)
+            .background { Capsule().fill(selected ? Palette.accentTeal : Palette.surface).elevation(.raised) }
+            .overlay {
+                if !selected { Capsule().strokeBorder(Palette.line, lineWidth: Border.hairline) }
+            }
+            .contentShape([.interaction, .hoverEffect, .contextMenuPreview], Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KnobPressStyle())
+        .hoverEffect(.lift)
+        .accessibilityLabel(Text(verbatim: "\(title), \(String(localized: "\(count) 件"))"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -419,76 +476,79 @@ struct MuseumView: View {
         return out.sorted()
     }
 
-    private var filterBar: some View {
-        FadingHScroll {
-            HStack(spacing: 8) {
-                ForEach(ArtworkKind.allCases) { k in
-                    Chip(title: k.title, systemImage: nil, selected: kindFilter == k, tint: Palette.accent(for: k)) {
-                        kindFilter = kindFilter == k ? nil : k
-                        filterTaps += 1
-                    }
-                }
-                Chip(title: String(localized: "最愛"), systemImage: "star.fill", selected: favoritesOnly, tint: Palette.accentGold) {
-                    favoritesOnly.toggle()
+    /// The sort menu first, then 畫作, 勞作, 最愛, 學期, 年齡, 標籤 and 清除. 36 pt to the eye, 44 pt to the finger.
+    private var filterChips: some View {
+        HStack(spacing: 8) {
+            sortMenu
+            ForEach(ArtworkKind.allCases) { k in
+                Chip(title: k.title, systemImage: nil, selected: kindFilter == k, tint: Palette.accent(for: k), tapHeight: 44) {
+                    kindFilter = kindFilter == k ? nil : k
                     filterTaps += 1
                 }
+            }
+            Chip(title: String(localized: "最愛"), systemImage: "star.fill", selected: favoritesOnly, tint: Palette.accentGold,
+                 tapHeight: 44) {
+                favoritesOnly.toggle()
+                filterTaps += 1
+            }
+            Menu {
+                Button { termFilter = nil; filterTaps += 1 } label: { Text("全部學期") }
+                ForEach(terms, id: \.self) { t in
+                    Button { termFilter = t; filterTaps += 1 } label: {
+                        if termFilter == t { Label(t.localizedLabel, systemImage: "checkmark") } else { Text(verbatim: t.localizedLabel) }
+                    }
+                }
+            } label: {
+                ChipLabel(title: termFilter?.localizedLabel ?? String(localized: "學期"),
+                          selected: termFilter != nil, tint: Palette.accentBlue, showsMenuIndicator: true)
+                    .chipTapArea()
+            }
+            .disabled(terms.isEmpty)
+            if !ages.isEmpty {
                 Menu {
-                    Button { termFilter = nil; filterTaps += 1 } label: { Text("全部學期") }
-                    ForEach(terms, id: \.self) { t in
-                        Button { termFilter = t; filterTaps += 1 } label: {
-                            if termFilter == t { Label(t.localizedLabel, systemImage: "checkmark") } else { Text(verbatim: t.localizedLabel) }
+                    Button { ageFilter = nil; filterTaps += 1 } label: { Text("全部年齡") }
+                    ForEach(ages, id: \.self) { y in
+                        let label = ChildAge(years: y, months: 0).localizedYearLabel
+                        Button { ageFilter = y; filterTaps += 1 } label: {
+                            if ageFilter == y { Label(label, systemImage: "checkmark") } else { Text(verbatim: label) }
                         }
                     }
                 } label: {
-                    ChipLabel(title: termFilter?.localizedLabel ?? String(localized: "學期"), systemImage: "calendar",
-                              selected: termFilter != nil, tint: Palette.accentBlue, showsMenuIndicator: true)
-                }
-                .disabled(terms.isEmpty)
-                if !ages.isEmpty {
-                    Menu {
-                        Button { ageFilter = nil; filterTaps += 1 } label: { Text("全部年齡") }
-                        ForEach(ages, id: \.self) { y in
-                            let label = ChildAge(years: y, months: 0).localizedYearLabel
-                            Button { ageFilter = y; filterTaps += 1 } label: {
-                                if ageFilter == y { Label(label, systemImage: "checkmark") } else { Text(verbatim: label) }
-                            }
-                        }
-                    } label: {
-                        ChipLabel(title: ageFilter.map { ChildAge(years: $0, months: 0).localizedYearLabel } ?? String(localized: "年齡"),
-                                  systemImage: "birthday.cake", selected: ageFilter != nil, tint: Palette.accentPink, showsMenuIndicator: true)
-                    }
-                }
-                if !tags.isEmpty {
-                    Menu {
-                        Button { tagFilter = nil; filterTaps += 1 } label: { Text("全部標籤") }
-                        ForEach(tags, id: \.self) { t in
-                            Button { tagFilter = t; filterTaps += 1 } label: {
-                                if tagFilter == t { Label(String("#\(t)"), systemImage: "checkmark") } else { Text(verbatim: "#\(t)") }
-                            }
-                        }
-                    } label: {
-                        ChipLabel(title: tagFilter.map { "#\($0)" } ?? String(localized: "標籤"), systemImage: "tag",
-                                  selected: tagFilter != nil, tint: Palette.accentGreen, showsMenuIndicator: true)
-                    }
-                }
-                if hasFilters {
-                    Button {
-                        withAnimation {
-                            kindFilter = nil; favoritesOnly = false; termFilter = nil; ageFilter = nil; tagFilter = nil
-                        }
-                        filterTaps += 1
-                    } label: {
-                        Label("清除", systemImage: "xmark.circle.fill")
-                            .font(.fmFootnote(true))
-                            .foregroundStyle(Palette.muted)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 36)
-                    }
-                    .buttonStyle(.plain)
+                    ChipLabel(title: ageFilter.map { ChildAge(years: $0, months: 0).localizedYearLabel } ?? String(localized: "年齡"),
+                              selected: ageFilter != nil, tint: Palette.accentPink, showsMenuIndicator: true)
+                        .chipTapArea()
                 }
             }
-            .padding(.horizontal, wallInset(viewMode))
-            .padding(.vertical, 2)
+            if !tags.isEmpty {
+                Menu {
+                    Button { tagFilter = nil; filterTaps += 1 } label: { Text("全部標籤") }
+                    ForEach(tags, id: \.self) { t in
+                        Button { tagFilter = t; filterTaps += 1 } label: {
+                            if tagFilter == t { Label(String("#\(t)"), systemImage: "checkmark") } else { Text(verbatim: "#\(t)") }
+                        }
+                    }
+                } label: {
+                    ChipLabel(title: tagFilter.map { "#\($0)" } ?? String(localized: "標籤"),
+                              selected: tagFilter != nil, tint: Palette.accentGreen, showsMenuIndicator: true)
+                        .chipTapArea()
+                }
+            }
+            if hasFilters {
+                Button {
+                    withAnimation {
+                        kindFilter = nil; favoritesOnly = false; termFilter = nil; ageFilter = nil; tagFilter = nil
+                    }
+                    filterTaps += 1
+                } label: {
+                    Label("清除", systemImage: "xmark.circle.fill")
+                        .font(.fmFootnote(true))
+                        .foregroundStyle(Palette.muted)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 36)
+                        .chipTapArea()
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -506,13 +566,13 @@ struct MuseumView: View {
                 Text("分組")
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.up.arrow.down")
-                Text(newestFirst ? "新的在前" as LocalizedStringKey : "舊的在前")
-            }
-            .font(.fmFootnote(true))
-            .foregroundStyle(Palette.tealInk)
+            // Teal: it arranges the wall, the chips after it filter it.
+            ChipLabel(title: newestFirst ? String(localized: "新的在前") : String(localized: "舊的在前"),
+                      systemImage: "arrow.up.arrow.down", selected: false, ink: Palette.tealInk)
+                .chipTapArea()
         }
+        .accessibilityLabel(Text("排序"))
+        .accessibilityValue(newestFirst ? Text("新的在前") : Text("舊的在前"))
     }
 
     // MARK: View mode (大圖 / 標準 / 小圖)
@@ -661,12 +721,11 @@ struct MuseumView: View {
         }
     }
 
-    private func sectionView(_ section: Section, mode: MuseumViewMode) -> some View {
+    private func sectionView(_ section: Section, mode: MuseumViewMode, isFirst: Bool) -> some View {
         let width = contentWidth
         // iPad (≥ 760 pt): the title lines up with the prints under it (40 / 48 pt in from the wall's edge).
         let headerPadding = wallInset(mode)
-        // UI polish phase 2: 32 pt above each section (16 + the wall's 16 between rows), 16 from the title to the prints.
-        return VStack(alignment: .leading, spacing: mode == .small ? 8 : Space.m) {
+        return VStack(alignment: .leading, spacing: mode.titleSpacing(forWidth: width)) {
             if mode == .small {
                 CompactSectionHeader(title: section.title, subtitle: section.subtitle, count: section.items.count)
                     .padding(.horizontal, Metrics.gutter + 4)
@@ -722,7 +781,7 @@ struct MuseumView: View {
             }
             .padding(.horizontal, mode.horizontalPadding(forWidth: width))
         }
-        .padding(.top, mode == .small ? 4 : Space.m)
+        .padding(.top, mode.sectionSpacing(isFirst: isFirst, forWidth: width))
     }
 
     // MARK: Selection (選取)
@@ -814,7 +873,52 @@ struct MuseumView: View {
             .frame(width: 200)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 30)
+        .padding(.top, 40)
+    }
+}
+
+/// The museum's navigation title (round 4, B1): 美術館 in the display font and how many works the filters show. It gets
+/// what the bar's buttons leave, so it steps down: a smaller title, the bare number, the title alone. VoiceOver reads
+/// both as one header. The bar doesn't grow with Dynamic Type, so neither does this beyond XL.
+struct MuseumTitle: View {
+    /// nil: an empty museum has nothing to count.
+    var count: Int?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(.fmTitle, badge: .full)
+            row(.fmTitle3, badge: .full)
+            row(.fmTitle3, badge: .number)
+            row(.fmHeadlineD, badge: .number)
+            row(.fmHeadlineD, badge: .none)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private enum Badge { case full, number, none }
+
+    private var spoken: Text {
+        let title = String(localized: "美術館")
+        guard let count else { return Text(verbatim: title) }
+        return Text(verbatim: "\(title), \(String(localized: "\(count) 件"))")
+    }
+
+    private func row(_ font: Font, badge: Badge) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text("美術館")
+                .font(font)
+                .tracking(AppLanguage.isChinese ? 0.6 : 0)
+                .foregroundStyle(Palette.title)
+                .lineLimit(1)
+                .fixedSize()
+            if let count, badge != .none {
+                CountBadge(count: count, numberOnly: badge == .number)
+                    .fixedSize()
+            }
+        }
     }
 }
 

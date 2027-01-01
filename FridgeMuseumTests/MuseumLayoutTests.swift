@@ -151,6 +151,35 @@ struct MuseumLayoutTests {
         #expect(MuseumViewMode.small.wallInset(forWidth: 1024) == 20)
     }
 
+    @Test func theFirstPrintsStartInTheUpperThird() {
+        // UI round 4 (B1): on an iPhone 18 Pro (navigation bar down to 116 pt) the first prints used to start at 429 pt;
+        // the goal was 285.
+        #expect(116 + MuseumViewMode.standard.firstPrintTop(forWidth: 402) <= 285)
+        #expect(116 + MuseumViewMode.large.firstPrintTop(forWidth: 402) <= 285)
+        // iPhone SE (bar down to 74 pt).
+        #expect(74 + MuseumViewMode.standard.firstPrintTop(forWidth: 375) <= 245)
+    }
+
+    @Test func sectionsStandFurtherApartThanTheirRows() {
+        for width: CGFloat in [375, 402, 700, 820, 1180] {
+            for mode in MuseumViewMode.allCases {
+                let first = mode.sectionSpacing(isFirst: true, forWidth: width), next = mode.sectionSpacing(isFirst: false, forWidth: width)
+                #expect(first < next)
+                #expect(next > mode.rowSpacing(forWidth: width))
+                // A magnet reaches 16 pt above its print, towards the title.
+                if mode != .small { #expect(mode.titleSpacing(forWidth: width) > 16) }
+            }
+        }
+    }
+
+    @Test func veryLongNamesAreShortenedOnPills() {
+        #expect(MuseumViewMode.pillName("小明") == "小明")
+        #expect(MuseumViewMode.pillName("Alexander") == "Alexander")
+        #expect(MuseumViewMode.pillName("Bartholomew Jr") == "Bartholomew Jr")   // 14
+        #expect(MuseumViewMode.pillName("Bartholomew the 3rd") == "Bartholomew t…")
+        #expect(MuseumViewMode.pillName("") == "")
+    }
+
     @Test func viewerDecodeSizeIsTheScreenLongEdge() {
         #expect(MuseumViewMode.viewerPixelSize(for: CGSize(width: 393, height: 852), scale: 3) == 2400)
         #expect(MuseumViewMode.viewerPixelSize(for: CGSize(width: 375, height: 667), scale: 2) == 1334)

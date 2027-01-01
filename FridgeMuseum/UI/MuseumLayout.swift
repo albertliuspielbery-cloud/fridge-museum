@@ -86,12 +86,51 @@ enum MuseumViewMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The wall's left / right inset for everything above and between the grids — the child shelf, the filter chips,
-    /// 共 N 件, notices and the section titles (round 3, P1-7): on a wide wall (≥ 760 pt, not 小圖) the grid's own side
+    /// The wall's left / right inset for everything above and between the grids — the children's pills, the filter
+    /// chips, notices and the section titles (round 3, P1-7): on a wide wall (≥ 760 pt, not 小圖) the grid's own side
     /// padding (40 標準, 48 大圖), so they all start on the prints' left edge; otherwise the phone's 20. Split View below
     /// 760 pt switches everything back together (the same `isWide`).
     func wallInset(forWidth width: CGFloat) -> CGFloat {
         Self.isWide(width) && self != .small ? horizontalPadding(forWidth: width) : Metrics.gutter + 4
+    }
+
+    // MARK: The top of the wall (UI round 4, B1)
+
+    /// Above and below the children's 44 pt pills (their shadow, and the navigation bar's fade).
+    static let headerRowPadding: CGFloat = 4
+    /// Between the children's row and the chips' row (44 pt around 36 pt chips): 8 pt to the eye.
+    static let headerRowSpacing: CGFloat = 0
+    /// iPad: the chips share the children's row when they get at least this much of it (about 排序 to 學期).
+    static let minFilterWidth: CGFloat = 420
+
+    /// Above a section: the first sits close under the chips, the others stand apart from the prints above them (more
+    /// than the rows of one section do).
+    func sectionSpacing(isFirst: Bool, forWidth width: CGFloat) -> CGFloat {
+        let wide = Self.isWide(width)
+        switch self {
+        case .small: return isFirst ? 8 : 20
+        case .standard: return isFirst ? (wide ? 24 : 16) : (wide ? 52 : 32)
+        case .large: return isFirst ? (wide ? 24 : 16) : (wide ? 64 : 48)
+        }
+    }
+
+    /// From a section's title to its prints: a magnet reaches 16 pt above its print.
+    func titleSpacing(forWidth width: CGFloat) -> CGFloat {
+        if self == .small { return 8 }
+        return Self.isWide(width) ? 26 : 20
+    }
+
+    /// Where the first section's prints start, below the navigation bar, when the title takes one line.
+    /// `titleHeight`: the title row (24 pt type: about 28 pt).
+    func firstPrintTop(forWidth width: CGFloat, titleHeight: CGFloat = 28) -> CGFloat {
+        let children = Self.headerRowPadding * 2 + 44
+        let chips: CGFloat = Self.headerRowSpacing + 44
+        return children + chips + sectionSpacing(isFirst: true, forWidth: width) + titleHeight + titleSpacing(forWidth: width)
+    }
+
+    /// A child's name on a pill: a very long one ends in “…” (VoiceOver still reads all of it).
+    static func pillName(_ name: String, limit: Int = 14) -> String {
+        name.count > limit ? String(name.prefix(limit - 1)) + "…" : name
     }
 
     /// The 選取 checkmark, sized to the tile.
@@ -246,7 +285,7 @@ struct CompactSectionHeader: View {
                 Text(verbatim: subtitle).font(.fmCaption()).foregroundStyle(Palette.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text("\(count) 張").font(.fmCaption(true)).foregroundStyle(Palette.muted)
+            Text("\(count) 件").font(.fmCaption(true)).foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
